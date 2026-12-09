@@ -19,3 +19,5 @@ Describe engagement and threat features in software terms (UI, simulation logic,
 Notes for Laurence
 - If the new chat gets flagged, open with the first paragraph above again.
 - The artifacts can only be updated from a chat that can see them. If that fails, a new URL will be created.
+
+GitHub: the project is at https://github.com/SirYetz/Sonar3 (PUBLIC). Layout: src/ tests/ tools/ docs/ blueprint/ + the .md files + build.mjs/package.json, with the two offline builds at the top (sonar-tda-offline.html, sonar-tda-section.html); dist/ and node_modules/ are ignored. First push 2026-12-10 (v80).
