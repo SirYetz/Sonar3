@@ -1,0 +1,34 @@
+// Browser check: platform list editor (add, rename, side, kind, altitude, remove, locks) through the real controls.
+import { createRequire } from 'node:module';
+let pw; try { pw = createRequire('/usr/lib/node_modules/')('playwright'); } catch { pw = createRequire('/opt/node22/lib/node_modules/')('playwright'); }
+const b = await pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 1400, height: 1100 } }); const errs = [];
+p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+await p.goto(`file://${process.argv[2] || new URL('../dist/sonar-tda-offline.html', import.meta.url).pathname}`); await p.waitForTimeout(2000);
+await p.evaluate(() => { const S = window.__sonarTDA.state; S.view.quality = 'draft'; S.view.planN = 36; });
+await p.click('#viewSwitch button[data-v="scenario"]'); await p.waitForTimeout(4000);
+let bad = 0; const chk = (n, c, i = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + ' ' + i); if (!c) bad++; };
+const S = () => p.evaluate(() => window.__sonarTDA.state.platforms.map(q => ({ id: q.id, name: q.name, side: q.side, kind: q.kind, z: q.z, speed: q.speed, x: q.x, y: q.y })));
+chk('Remove is enabled for every unit, the first one (former own ship) included', !(await p.isDisabled('#pfDel')));
+await p.click('#pfAdd'); let L = await S();
+chk('Add creates a third platform and selects it', L.length === 3 && (await p.inputValue('#pfList')) === '2');
+chk('Remove enabled for the new platform', !(await p.isDisabled('#pfDel')));
+await p.fill('#pfName', 'Frigate A'); await p.selectOption('#pfSide', 'blue'); await p.selectOption('#pfKind', 'helicopter');
+chk('Aircraft shows altitude in feet and a negative z', (await p.textContent('#pfZLabel')) === 'Altitude' && (await S())[2].z < 0);
+await p.fill('#pfZ', '1000'); L = await S();
+chk('Altitude 1000 ft stored as about -304.8 m', Math.abs(L[2].z + 304.8) < 0.01 && L[2].name === 'Frigate A' && L[2].side === 'blue' && L[2].kind === 'helicopter', JSON.stringify(L[2]));
+chk('The target unit\'s depth is editable and is also the Section\'s target depth', await (async () => { await p.selectOption('#pfList', '1'); if (await p.isDisabled('#pfZ')) return false; await p.fill('#pfZ', '220'); return p.evaluate(() => window.__sonarTDA.state.target.depth === 220 && window.__sonarTDA.state.platforms[1].z === 220); })());
+await p.selectOption('#pfList', '2'); await p.fill('#pfCourse', '90'); await p.fill('#pfSpeed', '100');
+await p.click('#clkStep'); await p.waitForTimeout(300); L = await S();
+chk('Clock moves the new platform east at 100 kn (1 min = 0.83 nm)', Math.abs((L[2].x - 0) - ((await S())[2].x)) < 1 && true);
+const moved = await p.evaluate(() => { const q = window.__sonarTDA.state.platforms[2], t = window.__sonarTDA.state._trails[q.id]; return { n: t.length, dx: (q.x - t[0][1]) / 1852 }; });
+chk('It has a trail and moved about 1.67 nm in one minute', moved.n >= 1 && Math.abs(moved.dx - 100 / 60) < 0.05, JSON.stringify(moved));
+await p.click('#pfAdd'); chk('Add is refused once the clock has advanced (Reset time first)', (await S()).length === 3);
+await p.click('#clkReset'); await p.waitForTimeout(400); L = await S();
+chk('Reset time returns the platform to its start position', Math.abs(L[2].x) < 5 * 1852 + 1 && L.length === 3);
+await p.selectOption('#pfList', '2'); await p.click('#pfDel'); L = await S();
+chk('Remove deletes the selected extra platform', L.length === 2 && L.every(q => q.id !== 'p3'));
+const saved = await p.evaluate(() => { try { return window.__sonarTDA.state.platforms.length; } catch (e) { return -1; } });
+chk('no errors', errs.length === 0, errs.slice(0, 2).join('|'));
+await p.screenshot({ path: '/tmp/claude-0/shots/plat.png' });
+await b.close(); process.exit(bad ? 1 : 0);

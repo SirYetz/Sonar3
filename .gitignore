@@ -1,0 +1,4 @@
+node_modules/
+dist/
+*.whl
+__pycache__/

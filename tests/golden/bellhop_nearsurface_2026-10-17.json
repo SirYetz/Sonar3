@@ -1,0 +1,458 @@
+[
+ {
+  "D": 100,
+  "fHz": 50,
+  "zs": 3,
+  "wind": 0,
+  "lambdas": 0.1,
+  "noLloyd": {
+   "n": 11200,
+   "bias": -17.91,
+   "medAbs": 18.71,
+   "p90Abs": 22.32
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": 6.84,
+   "medAbs": 5.12,
+   "p90Abs": 16.11
+  }
+ },
+ {
+  "D": 100,
+  "fHz": 50,
+  "zs": 10,
+  "wind": 0,
+  "lambdas": 0.33,
+  "noLloyd": {
+   "n": 11200,
+   "bias": -10.17,
+   "medAbs": 10.04,
+   "p90Abs": 15.44
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": 4.67,
+   "medAbs": 3.67,
+   "p90Abs": 12.35
+  }
+ },
+ {
+  "D": 100,
+  "fHz": 50,
+  "zs": 25,
+  "wind": 0,
+  "lambdas": 0.83,
+  "noLloyd": {
+   "n": 11200,
+   "bias": -5.11,
+   "medAbs": 4.35,
+   "p90Abs": 10.73
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": 2.65,
+   "medAbs": 3.29,
+   "p90Abs": 7.78
+  }
+ },
+ {
+  "D": 100,
+  "fHz": 100,
+  "zs": 3,
+  "wind": 0,
+  "lambdas": 0.2,
+  "noLloyd": {
+   "n": 11200,
+   "bias": -14.88,
+   "medAbs": 15.46,
+   "p90Abs": 18.52
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": 4.01,
+   "medAbs": 3.18,
+   "p90Abs": 10.55
+  }
+ },
+ {
+  "D": 100,
+  "fHz": 100,
+  "zs": 10,
+  "wind": 0,
+  "lambdas": 0.67,
+  "noLloyd": {
+   "n": 11200,
+   "bias": -6.37,
+   "medAbs": 6.44,
+   "p90Abs": 10.25
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": 2.68,
+   "medAbs": 2.54,
+   "p90Abs": 6.91
+  }
+ },
+ {
+  "D": 100,
+  "fHz": 100,
+  "zs": 25,
+  "wind": 0,
+  "lambdas": 1.67,
+  "noLloyd": {
+   "n": 11200,
+   "bias": -0.69,
+   "medAbs": 1.54,
+   "p90Abs": 4.89
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": 2.24,
+   "medAbs": 2.94,
+   "p90Abs": 5.14
+  }
+ },
+ {
+  "D": 100,
+  "fHz": 200,
+  "zs": 3,
+  "wind": 0,
+  "lambdas": 0.4,
+  "noLloyd": {
+   "n": 11200,
+   "bias": -12.11,
+   "medAbs": 12.11,
+   "p90Abs": 16.61
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": 0.88,
+   "medAbs": 1.72,
+   "p90Abs": 5.89
+  }
+ },
+ {
+  "D": 100,
+  "fHz": 200,
+  "zs": 10,
+  "wind": 0,
+  "lambdas": 1.33,
+  "noLloyd": {
+   "n": 11200,
+   "bias": -3.75,
+   "medAbs": 3.41,
+   "p90Abs": 8.37
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": 0.1,
+   "medAbs": 1.84,
+   "p90Abs": 5.15
+  }
+ },
+ {
+  "D": 100,
+  "fHz": 200,
+  "zs": 25,
+  "wind": 0,
+  "lambdas": 3.33,
+  "noLloyd": {
+   "n": 11200,
+   "bias": -0.19,
+   "medAbs": 2.2,
+   "p90Abs": 5.49
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": 0.1,
+   "medAbs": 2.23,
+   "p90Abs": 5.32
+  }
+ },
+ {
+  "D": 100,
+  "fHz": 500,
+  "zs": 3,
+  "wind": 0,
+  "lambdas": 1,
+  "noLloyd": {
+   "n": 11200,
+   "bias": -6.19,
+   "medAbs": 5.94,
+   "p90Abs": 10.74
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": -0.61,
+   "medAbs": 1.19,
+   "p90Abs": 4.09
+  }
+ },
+ {
+  "D": 100,
+  "fHz": 500,
+  "zs": 10,
+  "wind": 0,
+  "lambdas": 3.33,
+  "noLloyd": {
+   "n": 11200,
+   "bias": -0.56,
+   "medAbs": 2.04,
+   "p90Abs": 5.35
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": -0.54,
+   "medAbs": 1.93,
+   "p90Abs": 5.15
+  }
+ },
+ {
+  "D": 100,
+  "fHz": 500,
+  "zs": 25,
+  "wind": 0,
+  "lambdas": 8.33,
+  "noLloyd": {
+   "n": 11200,
+   "bias": 0.23,
+   "medAbs": 2.25,
+   "p90Abs": 5.61
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": 0.31,
+   "medAbs": 2.27,
+   "p90Abs": 5.75
+  }
+ },
+ {
+  "D": 300,
+  "fHz": 50,
+  "zs": 3,
+  "wind": 0,
+  "lambdas": 0.1,
+  "noLloyd": {
+   "n": 8006,
+   "bias": -19.08,
+   "medAbs": 19.31,
+   "p90Abs": 24.25
+  },
+  "lloyd": {
+   "n": 8006,
+   "bias": 3.36,
+   "medAbs": 2.92,
+   "p90Abs": 10.39
+  }
+ },
+ {
+  "D": 300,
+  "fHz": 50,
+  "zs": 10,
+  "wind": 0,
+  "lambdas": 0.33,
+  "noLloyd": {
+   "n": 10662,
+   "bias": -11.05,
+   "medAbs": 11.01,
+   "p90Abs": 16.49
+  },
+  "lloyd": {
+   "n": 10662,
+   "bias": 2.64,
+   "medAbs": 3.23,
+   "p90Abs": 8.67
+  }
+ },
+ {
+  "D": 300,
+  "fHz": 50,
+  "zs": 25,
+  "wind": 0,
+  "lambdas": 0.83,
+  "noLloyd": {
+   "n": 11144,
+   "bias": -5.35,
+   "medAbs": 4.65,
+   "p90Abs": 11.03
+  },
+  "lloyd": {
+   "n": 11144,
+   "bias": 1.75,
+   "medAbs": 3.34,
+   "p90Abs": 7.64
+  }
+ },
+ {
+  "D": 300,
+  "fHz": 100,
+  "zs": 3,
+  "wind": 0,
+  "lambdas": 0.2,
+  "noLloyd": {
+   "n": 9167,
+   "bias": -15.35,
+   "medAbs": 15.45,
+   "p90Abs": 20.61
+  },
+  "lloyd": {
+   "n": 9167,
+   "bias": 1.93,
+   "medAbs": 2.14,
+   "p90Abs": 7.4
+  }
+ },
+ {
+  "D": 300,
+  "fHz": 100,
+  "zs": 10,
+  "wind": 0,
+  "lambdas": 0.67,
+  "noLloyd": {
+   "n": 10881,
+   "bias": -7.78,
+   "medAbs": 7.82,
+   "p90Abs": 13.22
+  },
+  "lloyd": {
+   "n": 10881,
+   "bias": 0.41,
+   "medAbs": 2.08,
+   "p90Abs": 6.54
+  }
+ },
+ {
+  "D": 300,
+  "fHz": 100,
+  "zs": 25,
+  "wind": 0,
+  "lambdas": 1.67,
+  "noLloyd": {
+   "n": 11175,
+   "bias": -3.46,
+   "medAbs": 3.35,
+   "p90Abs": 9.01
+  },
+  "lloyd": {
+   "n": 11175,
+   "bias": -0.87,
+   "medAbs": 2.39,
+   "p90Abs": 6.5
+  }
+ },
+ {
+  "D": 300,
+  "fHz": 200,
+  "zs": 3,
+  "wind": 0,
+  "lambdas": 0.4,
+  "noLloyd": {
+   "n": 11025,
+   "bias": -10.9,
+   "medAbs": 10.78,
+   "p90Abs": 15.55
+  },
+  "lloyd": {
+   "n": 11025,
+   "bias": 1.14,
+   "medAbs": 1.75,
+   "p90Abs": 5.4
+  }
+ },
+ {
+  "D": 300,
+  "fHz": 200,
+  "zs": 10,
+  "wind": 0,
+  "lambdas": 1.33,
+  "noLloyd": {
+   "n": 11195,
+   "bias": -3.47,
+   "medAbs": 3.24,
+   "p90Abs": 8.39
+  },
+  "lloyd": {
+   "n": 11195,
+   "bias": -0.13,
+   "medAbs": 1.96,
+   "p90Abs": 5.49
+  }
+ },
+ {
+  "D": 300,
+  "fHz": 200,
+  "zs": 25,
+  "wind": 0,
+  "lambdas": 3.33,
+  "noLloyd": {
+   "n": 11200,
+   "bias": -0.65,
+   "medAbs": 2.68,
+   "p90Abs": 6.41
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": -0.49,
+   "medAbs": 2.58,
+   "p90Abs": 6.33
+  }
+ },
+ {
+  "D": 300,
+  "fHz": 500,
+  "zs": 3,
+  "wind": 0,
+  "lambdas": 1,
+  "noLloyd": {
+   "n": 11200,
+   "bias": -4.67,
+   "medAbs": 4.12,
+   "p90Abs": 9.26
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": 0.35,
+   "medAbs": 1.27,
+   "p90Abs": 3.77
+  }
+ },
+ {
+  "D": 300,
+  "fHz": 500,
+  "zs": 10,
+  "wind": 0,
+  "lambdas": 3.33,
+  "noLloyd": {
+   "n": 11200,
+   "bias": 0.57,
+   "medAbs": 2.1,
+   "p90Abs": 4.79
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": 0.43,
+   "medAbs": 1.89,
+   "p90Abs": 4.51
+  }
+ },
+ {
+  "D": 300,
+  "fHz": 500,
+  "zs": 25,
+  "wind": 0,
+  "lambdas": 8.33,
+  "noLloyd": {
+   "n": 11200,
+   "bias": 0.21,
+   "medAbs": 2.14,
+   "p90Abs": 5.24
+  },
+  "lloyd": {
+   "n": 11200,
+   "bias": 0.35,
+   "medAbs": 2.22,
+   "p90Abs": 5.37
+  }
+ }
+]

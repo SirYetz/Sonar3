@@ -1,0 +1,202 @@
+[
+ {
+  "label": "convention",
+  "base": 65.26255187876609,
+  "tabbed": 70.93179549297327
+ },
+ {
+  "label": "bottom rock 100 m",
+  "fHz": 1000,
+  "zs": 50,
+  "windMS": 0,
+  "ours-BellhopIncoh": {
+   "n": 22020,
+   "bias": 0.84,
+   "medAbs": 0.84,
+   "p90Abs": 1.64,
+   "maxAbs": 3.9
+  }
+ },
+ {
+  "label": "bottom gravel 100 m",
+  "fHz": 1000,
+  "zs": 50,
+  "windMS": 0,
+  "ours-BellhopIncoh": {
+   "n": 22020,
+   "bias": 0.23,
+   "medAbs": 0.13,
+   "p90Abs": 0.72,
+   "maxAbs": 6.1
+  }
+ },
+ {
+  "label": "bottom coarseSand 100 m",
+  "fHz": 1000,
+  "zs": 50,
+  "windMS": 0,
+  "ours-BellhopIncoh": {
+   "n": 22020,
+   "bias": 0.25,
+   "medAbs": 0.17,
+   "p90Abs": 0.71,
+   "maxAbs": 7
+  }
+ },
+ {
+  "label": "bottom fineSand 100 m",
+  "fHz": 1000,
+  "zs": 50,
+  "windMS": 0,
+  "ours-BellhopIncoh": {
+   "n": 22020,
+   "bias": 0.27,
+   "medAbs": 0.22,
+   "p90Abs": 0.74,
+   "maxAbs": 7.4
+  }
+ },
+ {
+  "label": "bottom silt 100 m",
+  "fHz": 1000,
+  "zs": 50,
+  "windMS": 0,
+  "ours-BellhopIncoh": {
+   "n": 22020,
+   "bias": 0.43,
+   "medAbs": 0.36,
+   "p90Abs": 1.17,
+   "maxAbs": 7.6
+  }
+ },
+ {
+  "label": "bottom clay 100 m",
+  "fHz": 1000,
+  "zs": 50,
+  "windMS": 0,
+  "ours-BellhopIncoh": {
+   "n": 10282,
+   "bias": 0.31,
+   "medAbs": 0.57,
+   "p90Abs": 2.34,
+   "maxAbs": 7.3
+  }
+ },
+ {
+  "label": "bottom rock 3000 m",
+  "fHz": 1000,
+  "zs": 150,
+  "windMS": 0,
+  "ours-BellhopIncoh": {
+   "n": 22020,
+   "bias": -0.05,
+   "medAbs": 0.07,
+   "p90Abs": 0.15,
+   "maxAbs": 8
+  }
+ },
+ {
+  "label": "bottom fineSand 3000 m",
+  "fHz": 1000,
+  "zs": 150,
+  "windMS": 0,
+  "ours-BellhopIncoh": {
+   "n": 22020,
+   "bias": -0.02,
+   "medAbs": 0.05,
+   "p90Abs": 0.28,
+   "maxAbs": 11.5
+  }
+ },
+ {
+  "label": "bottom clay 3000 m",
+  "fHz": 1000,
+  "zs": 150,
+  "windMS": 0,
+  "ours-BellhopIncoh": {
+   "n": 18383,
+   "bias": 0.07,
+   "medAbs": 0.6,
+   "p90Abs": 1.47,
+   "maxAbs": 18.8
+  }
+ },
+ {
+  "label": "wind 5 m/s 1000 Hz 100 m",
+  "fHz": 1000,
+  "zs": 10,
+  "windMS": 5,
+  "ours-BellhopIncoh": {
+   "n": 22020,
+   "bias": 0.43,
+   "medAbs": 0.4,
+   "p90Abs": 1.95,
+   "maxAbs": 9
+  }
+ },
+ {
+  "label": "wind 5 m/s 3500 Hz 100 m",
+  "fHz": 3500,
+  "zs": 10,
+  "windMS": 5,
+  "ours-BellhopIncoh": {
+   "n": 22020,
+   "bias": 0.43,
+   "medAbs": 0.39,
+   "p90Abs": 2.09,
+   "maxAbs": 9
+  }
+ },
+ {
+  "label": "wind 10 m/s 1000 Hz 100 m",
+  "fHz": 1000,
+  "zs": 10,
+  "windMS": 10,
+  "ours-BellhopIncoh": {
+   "n": 22020,
+   "bias": 0.43,
+   "medAbs": 0.39,
+   "p90Abs": 2.13,
+   "maxAbs": 9
+  }
+ },
+ {
+  "label": "wind 10 m/s 3500 Hz 100 m",
+  "fHz": 3500,
+  "zs": 10,
+  "windMS": 10,
+  "ours-BellhopIncoh": {
+   "n": 21443,
+   "bias": 0.41,
+   "medAbs": 0.45,
+   "p90Abs": 3.11,
+   "maxAbs": 10.9
+  }
+ },
+ {
+  "label": "wind 15 m/s 1000 Hz 100 m",
+  "fHz": 1000,
+  "zs": 10,
+  "windMS": 15,
+  "ours-BellhopIncoh": {
+   "n": 22020,
+   "bias": 0.44,
+   "medAbs": 0.39,
+   "p90Abs": 2.59,
+   "maxAbs": 10.1
+  }
+ },
+ {
+  "label": "wind 15 m/s 3500 Hz 100 m",
+  "fHz": 3500,
+  "zs": 10,
+  "windMS": 15,
+  "ours-BellhopIncoh": {
+   "n": 14510,
+   "bias": -0.51,
+   "medAbs": 0.85,
+   "p90Abs": 2.56,
+   "maxAbs": 9.3
+  }
+ }
+]

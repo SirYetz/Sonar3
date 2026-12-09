@@ -1,0 +1,511 @@
+<meta charset="utf-8">
+<title>Sonar Tactical Decision Aid</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Saira+Condensed:wght@500;600;700&display=swap">
+<style>
+/* Layout: control rail left, range-depth plot with aligned profile panels centre, PD chart and readouts below. */
+:root {
+  --bg:#0a1317; --panel:#0f1b21; --panel2:#142329; --line:#223640; --fg:#dce8ec; --fg2:#b4c6cc; --muted:#7f98a1;
+  --accent:#5fd3b4; --plotbg:#0b171c; --grid:rgba(160,200,215,.11); --axis:#3d5762;
+  --seabed:#2b2620; --seabed-line:#a58f72; --sonar:#ffd166; --tgt:#ff6b81; --c1:#4cc9f0; --c2:#f4a259;
+  --cT:#ff7b54; --cS:#6fd38d; --cC:#5fd3b4; --ray0:#a9c7d1; --ray1:#ffd166; --ray2:#e58bd8; --ray3:#8be0a0;
+  --legendbg:rgba(10,19,23,.78); --warm:#ff8a5c; --cold:#5aa9ff; --fdata:#c9a0ff; --fbtext:#0a1317; --divmid:#2e3b41;
+  --pa1:#3987e5; --pa2:#d95926; --pa3:#199e70; --pa4:#c98500; --pa5:#d55181; --pa6:#9085e9; --warnbg:rgba(201,133,0,.16);
+  --display:'Saira Condensed','Arial Narrow',sans-serif; --body:'IBM Plex Sans',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg:#edf2f4; --panel:#ffffff; --panel2:#f3f7f8; --line:#cfdce1; --fg:#14262c; --fg2:#33494f; --muted:#5d767e;
+  --accent:#0b7d68; --plotbg:#f8fbfc; --grid:rgba(20,50,60,.10); --axis:#8aa1a9;
+  --seabed:#cdbfab; --seabed-line:#74634d; --sonar:#a86d00; --tgt:#d11f45; --c1:#0a74a3; --c2:#bf5e0c;
+  --cT:#d1471f; --cS:#2a8f4e; --cC:#0b7d68; --ray0:#4f7684; --ray1:#a67c00; --ray2:#a73f98; --ray3:#2e8a45; --legendbg:rgba(255,255,255,.82); --warm:#c8431f; --cold:#1f63c4; --fdata:#6a3fb5; --fbtext:#ffffff; --divmid:#f2f2f2; --pa1:#2a78d6; --pa2:#eb6834; --pa3:#1baf7a; --pa4:#eda100; --pa5:#e87ba4; --pa6:#6250d6; --warnbg:rgba(237,161,0,.14); color-scheme: light; } }
+:root[data-theme="light"] {
+  --bg:#edf2f4; --panel:#ffffff; --panel2:#f3f7f8; --line:#cfdce1; --fg:#14262c; --fg2:#33494f; --muted:#5d767e;
+  --accent:#0b7d68; --plotbg:#f8fbfc; --grid:rgba(20,50,60,.10); --axis:#8aa1a9;
+  --seabed:#cdbfab; --seabed-line:#74634d; --sonar:#a86d00; --tgt:#d11f45; --c1:#0a74a3; --c2:#bf5e0c;
+  --cT:#d1471f; --cS:#2a8f4e; --cC:#0b7d68; --ray0:#4f7684; --ray1:#a67c00; --ray2:#a73f98; --ray3:#2e8a45; --legendbg:rgba(255,255,255,.82); --warm:#c8431f; --cold:#1f63c4; --fdata:#6a3fb5; --fbtext:#ffffff; --divmid:#f2f2f2; --pa1:#2a78d6; --pa2:#eb6834; --pa3:#1baf7a; --pa4:#eda100; --pa5:#e87ba4; --pa6:#6250d6; --warnbg:rgba(237,161,0,.14); color-scheme: light; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.4 var(--body); padding-inline: 16px; padding-block: 12px 24px; }
+header { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 18px; padding-bottom:10px; }
+/* v76: the Manual button made the header wrap on a 1366 px laptop: tighter gaps and a capped status line (full text in its tooltip) below 1500 px */
+@media (max-width: 1500px) { header { column-gap:10px; } header > button, header .bar button { padding-left:7px; padding-right:7px; } #status { max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; vertical-align:baseline; } }
+h1 { font: 700 26px/1 var(--display); letter-spacing:.04em; text-transform:uppercase; margin:0; }
+h1 span { color: var(--accent); }
+#status { font: 12px var(--mono); color: var(--muted); }
+#status[data-busy="1"] { color: var(--sonar); }
+#selfCheck { font: 12px var(--mono); color: var(--accent); cursor: help; margin-left: -12px; } #selfCheck.bad { color: var(--tgt); font-weight: 700; background: var(--warnbg); padding: 2px 6px; border-radius: 4px; }
+.spacer { flex:1; }
+button { font: 500 13px var(--body); color: var(--fg); background: var(--panel2); border:1px solid var(--line); border-radius:5px; padding:6px 11px; cursor:pointer; }
+button:hover { border-color: var(--accent); }
+button[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight:600; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.layout { display:grid; grid-template-columns: minmax(0,1fr); gap:14px; }
+@media (min-width: 1000px) { .layout { grid-template-columns: 310px minmax(0,1fr); }
+  #controls { position:sticky; top:8px; max-height:calc(100vh - 16px); overflow:auto; } }
+#controls { background: var(--panel); border:1px solid var(--line); border-radius:8px; align-self:start; }
+.sec { border-bottom:1px solid var(--line); }
+.sec:last-child { border-bottom:0; }
+summary { cursor:pointer; padding:10px 12px; font:600 15px var(--display); letter-spacing:.06em; text-transform:uppercase; color:var(--fg2); list-style:none; display:flex; justify-content:space-between; }
+summary::after { content:'+'; color:var(--muted); font-family:var(--mono); }
+details[open] > summary::after { content:'–'; }
+summary::-webkit-details-marker { display:none; }
+.secbody { padding: 0 12px 12px; display:flex; flex-direction:column; gap:10px; }
+.row label { display:block; font-size:12px; color:var(--fg2); margin-bottom:3px; white-space:pre; }
+.row.check { display:flex; align-items:center; gap:8px; } .row.check label { margin:0; }
+.slide { display:grid; grid-template-columns: minmax(0,1fr) 62px auto; gap:8px; align-items:center; }
+.unit { font:11px var(--mono); color:var(--muted); max-width:70px; line-height:1.15; }
+input[type=text], textarea { background:var(--panel2); color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:5px 7px; font:12px var(--mono); width:100%; }
+textarea { resize: vertical; }
+.btnrow { display:flex; flex-wrap:wrap; gap:6px; }
+.btnrow button, .slot button { padding:4px 9px; font-size:12px; }
+.slot { display:grid; grid-template-columns: minmax(0,1fr) auto auto; gap:6px; align-items:center; font-size:12px; }
+.slot span { overflow-wrap:anywhere; }
+input[type=range] { width:100%; accent-color: var(--accent); }
+input[type=number], select { background:var(--panel2); color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:4px 6px; font:12px var(--mono); width:100%; }
+select { font-family: var(--body); }
+.hint { font-size:11px; color:var(--muted); margin-top:2px; }
+.center { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.bar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.bar label { font-size:12px; color:var(--fg2); display:flex; gap:6px; align-items:center; margin-left:8px; }
+.plotrow { display:grid; grid-template-columns: minmax(0,1fr); gap:8px; grid-template-areas: 'tabs' 'main' 'rtabs' 'ssp'; }
+@media (min-width: 1250px) { .plotrow { grid-template-columns: minmax(0,1fr) 330px; grid-template-areas: 'tabs rtabs' 'main ssp'; } }
+#tabsbar { grid-area: tabs; } #rtabs { grid-area: rtabs; align-content:start; } #main { grid-area: main; } #ssp { grid-area: ssp; }
+#rtabs button { padding:5px 8px; font-size:12px; }
+canvas { display:block; width:100%; background:var(--panel); border:1px solid var(--line); border-radius:6px; }
+#main, #ssp { height: clamp(340px, 52vh, 540px); cursor: crosshair; }
+#ssp { cursor: default; }
+.plotrow.big { grid-template-columns:minmax(0,1fr); grid-template-areas:'tabs' 'rtabs' 'main' 'ssp'; } .plotrow.big #ssp { height: clamp(460px, 72vh, 760px); }
+@media (min-width: 1250px) { .plotrow.big { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:'tabs rtabs' 'main main' 'ssp ssp'; } }
+.cbrow { display:grid; grid-template-columns: minmax(180px, 360px) 1fr; gap:14px; align-items:start; }
+@media (max-width: 700px) { .cbrow { grid-template-columns: 1fr; } }
+#cbar { height:34px; border:0; background:transparent; }
+#hover { font:12px var(--mono); color:var(--fg2); min-height:34px; }
+#pd, #lvl { height: 250px; }
+#plan { height: clamp(360px, 70vh, 740px); cursor: crosshair; touch-action: none; } #planView { display:flex; flex-direction:column; gap:10px; } #planView[hidden] { display:none; }
+#bfdBox{margin-top:8px;border-top:1px solid var(--line);padding-top:6px} #bfdOut .bfdT{overflow-x:auto;max-width:100%} #bfdOut table{border-collapse:collapse;font-size:12px;margin:4px 0} #bfdOut td,#bfdOut th{padding:2px 6px;border-top:1px solid var(--line);text-align:right;white-space:nowrap} #bfdOut th{color:var(--muted);font-weight:500} #bfdOut td:first-child,#bfdOut th:first-child{text-align:left} #bfdOut tr.on td{background:var(--panel2);font-weight:600} #bfdOut tr[data-n]{cursor:pointer} #bfdOut button{font-size:11px}
+#secBanner { display:flex; gap:10px; align-items:center; flex-wrap:wrap; } #planSensor[hidden], #planCover[hidden], label[hidden] { display:none !important; } #secBanner[hidden], .center.plan #secBanner { display:none; }
+.center.plan .plotrow, .center.plan .cbrow, .center.plan .lower, .center.plan .secview { display:none; }
+#viewSwitch { margin-left: 8px; }
+.viewHint { font-size:12px; color:var(--muted); margin:-6px 0 8px; min-height:1.2em; }
+#planView.planner .scnOnly, #planView:not(.planner) .plnOnly { display:none !important; }
+#planView.planner #planTabs { display:none; }
+.mapLayers { position:relative; } .mapLayers > summary { font:500 13px var(--body); letter-spacing:0; text-transform:none; color:var(--fg); background:var(--panel2); border:1px solid var(--line); border-radius:5px; padding:6px 11px; gap:8px; }
+.mapLayers > summary::after { content:'▾'; } .mapLayers[open] > summary { border-color:var(--accent); } .mapLayers[open] > summary::after { content:'▴'; }
+.mapLayers .mlBody { position:absolute; z-index:20; top:calc(100% + 4px); left:0; min-width:290px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; box-shadow:0 8px 24px rgba(0,0,0,.3); }
+.mapLayers .mlBody label { margin-left:0; } .mapLayers .mlBody select { width:auto; }
+.clkLab { font:600 12px var(--display); letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-right:2px; }
+#planPlat { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; } .ppRow { display:flex; flex-wrap:wrap; gap:6px; align-items:end; } .ppRow button { padding:5px 9px; font-size:12px; }
+.ppList { flex:1 1 110px; display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--fg2); min-width:0; }
+.ppGrid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px 10px; } .ppGrid > label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--fg2); min-width:0; } .ppGrid .ofin input { width:100%; min-width:0; }
+.ppGrid .ppChk { justify-content:flex-end; } .ppChk span { display:flex; gap:6px; align-items:center; padding-bottom:5px; }
+#planSensor { border-top:1px solid var(--line); padding-top:8px; margin-bottom:6px; }
+.roleBox { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px 10px; padding:8px 9px; margin-bottom:8px; border:1px solid var(--line); border-left:3px solid var(--c1); border-radius:7px; background:var(--panel2); }
+.roleBox label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--fg2); min-width:0; } .roleBox .hint { grid-column:1 / -1; margin:0; }
+#unitMenu { position:absolute; z-index:60; width:min(280px, calc(100vw - 16px)); background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:6px; box-shadow:0 10px 32px rgba(0,0,0,.35); display:flex; flex-direction:column; gap:2px; }
+#unitMenu[hidden] { display:none; } #unitMenu .dmHead { font:600 13px var(--display); letter-spacing:.08em; text-transform:uppercase; color:var(--accent); padding:4px 8px 4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#unitMenu button { display:flex; flex-direction:column; align-items:flex-start; gap:1px; text-align:left; background:transparent; border:1px solid transparent; padding:5px 8px; }
+#unitMenu button:hover:not(:disabled), #unitMenu button:focus-visible { background:var(--panel2); border-color:var(--line); } #unitMenu button:disabled { opacity:.45; cursor:default; }
+#unitMenu button b { font-weight:600; font-size:13px; } #unitMenu button span { font-size:11px; color:var(--muted); line-height:1.3; }
+body.busy #main { opacity:.72; transition: opacity .15s; }
+.charts { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.lower { display:grid; grid-template-columns: minmax(0,1fr); gap:12px; }
+@media (min-width: 1250px) { .lower { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } }
+#readout .vw { margin:0; padding-left:16px; font-size:12px; line-height:1.4 } #readout .vw li { margin:4px 0 } #readout .vw li.warn b { color:#c0392b } #readout .vw li.caution b { color:#b9770e }
+#readout { display:grid; grid-template-columns: repeat(auto-fit, minmax(230px,1fr)); gap:10px; align-content:start; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px; min-width:0; }
+.card h3 { margin:0; font:600 15px var(--display); letter-spacing:.06em; text-transform:uppercase; }
+.card.c1 h3 { color:var(--c1); } .card.c2 h3 { color:var(--c2); } .card.marker h3 { color:var(--tgt); }
+.sub { margin:2px 0 6px; font-size:12px; color:var(--muted); }
+.big { font:600 40px/1 var(--mono); font-variant-numeric:tabular-nums; } .big small { font-size:15px; margin-left:6px; color:var(--muted); }
+.lab { margin:2px 0 8px; font-size:11px; color:var(--muted); }
+dl { margin:0; display:grid; grid-template-columns: auto 1fr; gap:3px 10px; font-size:12px; }
+dt { color:var(--muted); } dd { margin:0; font-family:var(--mono); text-align:right; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.note { font-size:11px; color:var(--muted); max-width:90ch; }
+
+#planTop { display:flex; flex-direction:column; gap:6px; position:sticky; top:0; z-index:5; background:var(--bg); padding:4px 0; }
+#planMain { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+#planMap #plan { height: clamp(320px, 60vh, 640px); }
+#planSide { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px; min-width:0; overflow-anchor:none; }
+#planTabs { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:8px; }
+#planTabs button[aria-selected="true"] { background:var(--accent); color:var(--bg); border-color:var(--accent); font-weight:600; }
+.tabpanel[hidden] { display:none !important; }
+.tabpanel .bar { margin-bottom:8px; } .tabpanel .bar label { margin-left:0; }
+#planMap { position:relative; }
+#ofTip { position:absolute; z-index:6; pointer-events:none; background:var(--legendbg); border:1px solid var(--line); border-radius:6px; padding:6px 9px; font:11px/1.45 var(--mono); color:var(--fg); max-width:260px; box-shadow:0 2px 10px rgba(0,0,0,.25); backdrop-filter:blur(3px); }
+#ofTip[hidden] { display:none; } #ofTip b { font-family:var(--body); font-weight:600; }
+.ofIntro { margin-bottom:8px; } .ofIntro .hint { margin-top:4px; }
+.ofAddRow { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:end; margin:6px 0 10px; } .ofAddRow > label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--fg2); flex:1 1 180px; min-width:0; } .ofAddRow .hint { flex-basis:100%; }
+#ofList { display:flex; flex-direction:column; gap:8px; }
+.ofEmpty { font-size:12px; color:var(--muted); border:1px dashed var(--line); border-radius:6px; padding:10px; }
+.ofItem { border:1px solid var(--line); border-radius:7px; padding:8px 9px; background:var(--panel2); cursor:pointer; transition:border-color .12s; }
+.ofItem[aria-selected="true"] { border-color:var(--accent); box-shadow:inset 3px 0 0 var(--accent); }
+.ofHead { display:flex; gap:7px; align-items:center; } .ofHead input[type=text] { flex:1; min-width:0; font:600 13px var(--body); padding:3px 6px; }
+.ofDel { padding:3px 8px; font-size:12px; } .ofDel:hover { border-color:var(--tgt); color:var(--tgt); }
+.ofSw { width:12px; height:12px; border-radius:50%; flex:none; background:var(--warm); box-shadow:0 0 0 2px var(--panel2), 0 0 0 3px var(--warm); } .ofSw.cold { background:var(--cold); box-shadow:0 0 0 2px var(--panel2), 0 0 0 3px var(--cold); }
+.ofKind { font-size:11px; color:var(--muted); margin:4px 0 6px 19px; }
+.ofGrid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px 10px; } .ofGrid label { display:flex; flex-direction:column; gap:2px; font-size:11px; color:var(--fg2); min-width:0; } .ofGrid .ofStr { grid-column:1 / -1; }
+.ofin { display:flex; gap:5px; align-items:center; font:11px var(--mono); color:var(--muted); } .ofin input[type=number] { width:100%; min-width:0; } .ofin output { font:11px var(--mono); color:var(--fg2); white-space:nowrap; min-width:118px; text-align:right; } .ofro { color:var(--fg); padding:4px 0; }
+.ofItem .hint { margin-top:6px; }
+.row.note { font-size:11px; color:var(--muted); line-height:1.4; } .row.note.warn { color:var(--fg2); background:var(--panel2); border-left:3px solid var(--sonar); padding:6px 8px; border-radius:4px; }
+.row.off { opacity:.5; }
+#cmpRows .cmpR { display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:12px; margin:2px 0; } #cmpRows .cmpR input[type=number] { width:52px; } #cmpRows .cmpR b { min-width:1.2em; } table.swt .ci { color:var(--muted); } table.swt tr.cmpWorse td { color:var(--muted); }
+table.swt { border-collapse:collapse; margin:4px 0; font:11px var(--mono); } table.swt td, table.swt th { padding:2px 6px; text-align:right; border-bottom:1px solid var(--line); } table.swt th { color:var(--fg2); font-weight:600; } tr.swbest td { color:var(--accent); font-weight:600; } .swbar { display:inline-block; height:8px; background:var(--accent); vertical-align:middle; max-width:100px; }
+#planDrawer { border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+#planDrawer > .card { margin:0 10px 10px; }
+@media (min-width: 1000px) { #planMain { grid-template-columns:minmax(0,1fr) 340px; align-items:start; }
+  #planMap #plan { height: calc(100vh - 215px); min-height:420px; max-height:900px; }
+  #planView.planner #planMap #plan { height: calc(100vh - 170px); }
+  #planView.planner #planMain { grid-template-columns:minmax(0,1fr) 384px; }
+  #planSide { max-height:calc(100vh - 150px); overflow:auto; position:sticky; top:90px; } }
+/* Planner v2 (ui/planner2.js) */
+/* Planner custom mission (v61): templates, objective and threat rows, objective rows on the Command card */
+.p2Tpls { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:5px; margin:2px 0 6px; }
+.p2Tpl { display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; padding:7px 9px; border-radius:7px; background:var(--panel2); font-size:12px; min-width:0; }
+.p2Tpl .hint { margin:0; line-height:1.3; } .p2Tpl[aria-pressed="true"] { border-color:var(--accent); box-shadow:inset 3px 0 0 var(--accent); } .p2Tpl[data-tpl="blank"] { grid-column:1 / -1; }
+.p2Now { margin:6px 0 0; font-size:12px; }
+.p2Objs { list-style:none; margin:0 0 6px; padding:0; display:flex; flex-direction:column; gap:6px; }
+.p2Obj, .p2Thr { border:1px solid var(--line); border-radius:7px; padding:6px 8px; background:var(--panel2); display:flex; flex-direction:column; gap:4px; font-size:12px; }
+.p2Obj .hint, .p2Thr .hint { margin:0; }
+.p2ObjHd { display:flex; align-items:center; gap:6px; min-width:0; } .p2ObjHd b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.p2ObjHd select { flex:1; min-width:0; }
+.p2ObjN { display:inline-grid; place-items:center; min-width:20px; height:20px; border-radius:5px; background:var(--accent); color:var(--bg); font:700 12px var(--mono); padding:0 3px; flex:none; }
+.p2ThrN { background:var(--tgt); }
+.p2ObjBtns { display:flex; gap:2px; flex:none; } .p2Ic { padding:1px 6px; min-width:24px; font-size:12px; line-height:1.3; }
+.p2Chips { display:flex; flex-wrap:wrap; gap:4px 10px; } .p2Chip { display:flex; gap:4px; align-items:center; }
+.p2Must { font-size:11px; display:flex; flex-direction:row; align-items:center; gap:6px; } .p2Must .ofin { flex:none; } .p2Must input { width:62px; }
+.p2TRow { display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center; } .p2TRow > span:first-child { color:var(--fg2); min-width:40px; } .p2TRow select { max-width:100%; } .p2TRow .p2F { flex-direction:row; align-items:center; gap:4px; } .p2TRow input { width:56px; }
+.p2ORows { list-style:none; margin:4px 0 2px; padding:0; display:flex; flex-direction:column; gap:3px; border-top:1px solid var(--line); padding-top:6px; }
+.p2ORow { display:flex; align-items:center; gap:7px; font-size:12px; } .p2OLbl { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--fg2); } .p2ORow b { font-family:var(--mono); }
+.p2Was { font:11px var(--mono); color:var(--muted); }
+.p2Mm { font:600 11px var(--mono); padding:1px 5px; border-radius:9px; white-space:nowrap; } .p2MmOk { color:#1f9d55; border:1px solid #1f9d55; } .p2MmNo { color:#d23c3c; border:1px solid #d23c3c; }
+.p2MmNote { margin:4px 0; font-size:12px; background:var(--warnbg); border-left:3px solid #d99a06; padding:4px 8px; border-radius:4px; }
+.p2ObjTag { font:500 11px var(--body); color:var(--muted); white-space:nowrap; }
+.p2Err { border-left-color:#d23c3c; }
+.p2Steps { list-style:none; display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:3px; margin:0 0 10px; padding:0; counter-reset:none; }
+.p2Steps button { width:100%; display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px 1px 5px; font:500 10.5px var(--body); color:var(--fg2); background:var(--panel2); border:1px solid var(--line); border-radius:6px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.p2Steps button span { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:var(--line); color:var(--fg); font:700 11px var(--mono); }
+.p2Steps button.done span { background:var(--accent); color:var(--bg); opacity:.75; } .p2Steps button[aria-current="step"] { border-color:var(--accent); color:var(--fg); box-shadow:inset 0 -3px 0 var(--accent); } .p2Steps button[aria-current="step"] span { background:var(--accent); color:var(--bg); } .p2Steps button:disabled { opacity:.45; cursor:default; }
+.p2H { margin:0 0 8px; font:600 15px var(--display); letter-spacing:.06em; text-transform:uppercase; }
+.p2Body { display:flex; flex-direction:column; gap:8px; font-size:13px; } .p2Body p { margin:0; line-height:1.45; } .p2Intro { color:var(--fg2); }
+.p2Nav { display:flex; justify-content:space-between; gap:8px; margin-top:12px; padding-top:10px; border-top:1px solid var(--line); } .p2Nav button { min-width:84px; }
+.p2Mis { border:0; padding:0; margin:0; display:flex; flex-direction:column; gap:8px; } .p2Mis legend { font:600 12px var(--display); color:var(--fg2); letter-spacing:.06em; text-transform:uppercase; margin-bottom:4px; }
+.p2Soon { border:1px dashed var(--line); border-radius:7px; padding:8px 10px; font-size:12px; color:var(--fg2); } .p2Soon ul { margin:4px 0 6px; padding-left:18px; color:var(--muted); }
+button.p2Link { background:none; border:0; padding:0; color:var(--accent); text-decoration:underline; font:600 12px var(--body); cursor:pointer; margin-right:6px; }
+.p2Grp { border:1px solid var(--line); border-radius:7px; padding:8px 10px; display:flex; flex-direction:column; gap:7px; background:var(--panel); } .p2Grp h4 { margin:0; font:600 12px var(--display); letter-spacing:.08em; text-transform:uppercase; color:var(--fg2); }
+.p2F { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--fg2); min-width:0; } .p2F .hint { margin:0; }
+.p2Force { display:flex; flex-direction:column; gap:3px; } .p2Unit { display:flex; gap:7px; align-items:baseline; font-size:12.5px; } .p2Unit .hint { margin:0; } .p2Unit input, .p2Chk input, .p2Radio input { accent-color:var(--accent); }
+.p2Chk { display:flex; gap:6px; align-items:center; font-size:12px; color:var(--fg2); } .p2Radio { display:flex; flex-direction:column; gap:3px; font-size:12.5px; } .p2Radio label { display:flex; gap:7px; align-items:baseline; }
+.p2Sl { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--fg2); } .p2SlRow { display:flex; gap:8px; align-items:center; } .p2SlRow output { font:600 12px var(--mono); color:var(--fg); min-width:58px; text-align:right; } .p2Sl .hint { margin:0; }
+.p2SeedRow { display:flex; gap:8px; align-items:end; } .p2SeedRow .p2F { flex:1; }
+.p2Warn { border-left:3px solid var(--sonar); background:var(--warnbg); padding:6px 9px; border-radius:4px; font-size:12px; color:var(--fg); }
+.p2Note, .p2Ok { font-size:12px; color:var(--fg); background:var(--panel2); border-left:3px solid var(--accent); padding:6px 9px; border-radius:4px; }
+.p2Body > #p2Op { align-self:flex-start; }
+.p2Prog { display:flex; flex-direction:column; gap:6px; } .p2Stage { font:12px var(--mono); color:var(--fg2); } .p2Prog button { align-self:flex-start; }
+.p2Card { border:1px solid var(--line); border-radius:10px; background:var(--panel2); padding:11px 13px 9px; display:flex; flex-direction:column; gap:7px; }
+.p2CardHd { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .p2Tag { font:600 11px var(--display); letter-spacing:.1em; text-transform:uppercase; color:var(--accent); } .p2Stale { font-size:11px; background:var(--warnbg); border-left:3px solid var(--sonar); padding:1px 6px; border-radius:3px; }
+.p2Figs { display:grid; grid-template-columns:auto minmax(0,1fr); gap:12px; align-items:center; }
+.p2Lbl { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--fg2); font-weight:600; }
+.p2Big { font:700 52px/1 var(--mono); font-variant-numeric:tabular-nums; color:var(--fg); } .p2Big small { font-size:22px; margin-left:2px; color:var(--fg2); }
+.p2Ci { font:500 12px var(--mono); color:var(--muted); }
+.p2Side { display:flex; flex-direction:column; gap:6px; align-items:flex-start; font-size:12px; color:var(--fg2); min-width:0; }
+.p2Light { display:inline-flex; gap:6px; align-items:center; font:700 12px var(--display); letter-spacing:.1em; text-transform:uppercase; padding:3px 9px 3px 6px; border-radius:12px; border:1px solid currentColor; }
+.p2Lt { display:inline-block; width:12px; height:12px; border-radius:50%; flex:none; }
+.p2Lt.p2Lt-green { background:#1f9d55; } .p2Lt.p2Lt-amber { background:#d99a06; } .p2Lt.p2Lt-red { background:#d23c3c; }
+.p2Light.p2Lt-green { color:#1f9d55; } .p2Light.p2Lt-amber { color:#b07c00; } .p2Light.p2Lt-red { color:#d23c3c; }
+:root[data-theme="dark"] .p2Light.p2Lt-amber { color:#f0b429; } :root[data-theme="dark"] .p2Light.p2Lt-green { color:#3ccf7e; } :root[data-theme="dark"] .p2Light.p2Lt-red { color:#ff6b6b; }
+.p2Cmp, .p2Esc { display:flex; gap:2px 6px; align-items:baseline; flex-wrap:wrap; } .p2Nw { white-space:nowrap; display:inline-flex; gap:4px; align-items:center; } .p2Sub { flex-basis:100%; font-size:11px; color:var(--muted); } .p2Cmp b, .p2Esc b { font:700 15px var(--mono); color:var(--fg); }
+.p2Head { font-size:14px !important; font-weight:600; color:var(--fg); line-height:1.4 !important; border-left:3px solid var(--accent); padding-left:8px; }
+.p2Card h4 { margin:2px 0 0; font:600 11px var(--display); letter-spacing:.1em; text-transform:uppercase; color:var(--fg2); }
+.p2Why { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:5px; } .p2Why li { display:grid; grid-template-columns:50px minmax(0,1fr); gap:8px; font-size:12.5px; line-height:1.35; align-items:baseline; }
+.p2Delta { font:700 12px var(--mono); color:var(--accent); text-align:right; white-space:nowrap; } .p2Delta.p2Neg { color:var(--tgt); }
+.p2Risk { border-left:3px solid var(--sonar); padding:3px 0 3px 8px; font-size:12.5px; } .p2Risk.p2Risk-environment { border-left-color:var(--tgt); } .p2Risk p + p { margin-top:3px; } .p2Where { color:var(--muted); font-size:11.5px; }
+.p2Conf { font-size:11.5px !important; color:var(--fg2); line-height:1.35 !important; }
+.p2Head .p2Lead { font-size:16px; font-weight:700; margin:0 0 3px; line-height:1.3; } .p2Head .p2Chg { font-size:13px; font-weight:500; margin:0; line-height:1.4; } .p2Head .p2Chg span { color:var(--fg2); font-weight:600; }
+.p2ConfD { margin:6px 0 2px; } .p2ConfD summary { cursor:pointer; font-size:12.5px; font-weight:600; color:var(--fg); text-transform:none; letter-spacing:0; } .p2ConfD .p2CfMk { display:inline-block; min-width:14px; font-weight:700; } .p2ConfD .p2Conf { margin:4px 0 0; }
+.p2Disc { font-size:10.5px !important; color:var(--muted); line-height:1.35 !important; }
+/* short screens (1366x768 laptops): a tighter Command card so the main remaining risk is visible without scrolling the side panel */
+@media (max-height: 860px) and (min-width: 900px) {
+  .p2Card { padding:8px 11px 7px; gap:5px; } .p2Big { font-size:42px; } .p2Big small { font-size:18px; } .p2Figs { gap:10px; } .p2Side { gap:4px; }
+  .p2Head { font-size:13px !important; line-height:1.32 !important; } .p2Why { gap:3px; } .p2Why li { font-size:12px; line-height:1.3; }
+  .p2Risk { padding:2px 0 2px 8px; font-size:12px; } .p2Conf { font-size:11px !important; line-height:1.3 !important; } .p2Disc { font-size:10px !important; line-height:1.3 !important; }
+  .p2H { margin-bottom:4px; }
+}
+.p2Cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(128px, 1fr)); gap:7px; }
+.p2Col { display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; padding:8px 9px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; font:inherit; color:var(--fg); min-width:0; }
+.p2Col[aria-checked="true"] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); } .p2ColHd { font:600 11px var(--display); letter-spacing:.08em; text-transform:uppercase; color:var(--fg2); } .p2ColBig { font:700 26px/1 var(--mono); }
+.p2ColEsc { font-size:12px; color:var(--fg2); } .p2ColDiff { font-size:11.5px; color:var(--muted); line-height:1.3; } .p2Col .p2Light { font-size:10px; padding:1px 7px 1px 4px; } .p2Col .p2Lt { width:10px; height:10px; }
+.p2Decide { display:flex; flex-direction:column; gap:9px; } .p2Sum { font-size:13px; display:flex; gap:6px; align-items:baseline; flex-wrap:wrap; } .p2Sum b { font:700 16px var(--mono); }
+.p2Act { display:flex; gap:7px; flex-wrap:wrap; }
+.p2Detail[hidden] { display:none !important; }
+.p2Detail { border:1px solid var(--line); border-radius:8px; background:var(--panel); padding:10px 14px 14px; display:flex; flex-direction:column; gap:10px; }
+.p2DHd { display:flex; flex-wrap:wrap; gap:8px 18px; align-items:baseline; } .p2DHd h3 { margin:0; font:600 15px var(--display); letter-spacing:.06em; text-transform:uppercase; } .p2Layers { display:flex; gap:12px; align-items:center; flex-wrap:wrap; font-size:12px; color:var(--fg2); } .p2Layers label { display:flex; gap:5px; align-items:center; }
+.p2Tabs { display:flex; flex-wrap:wrap; gap:4px; } .p2Tabs button { font-size:12px; padding:5px 9px; }
+.p2DBody { overflow-x:auto; } .p2DBody h4 { margin:10px 0 4px; font:600 13px var(--display); letter-spacing:.06em; text-transform:uppercase; } .p2DBody h4 .hint { text-transform:none; letter-spacing:0; font-family:var(--body); }
+.p2T { border-collapse:collapse; font-size:12.5px; margin:0 0 10px; min-width:min(100%, 560px); } .p2T caption { text-align:left; font-size:12px; color:var(--fg2); padding-bottom:5px; } .p2T th { text-align:left; color:var(--fg2); font-weight:600; padding:3px 10px 3px 0; border-bottom:1px solid var(--line); } .p2T td:first-child { white-space:nowrap; } .p2T td { padding:4px 10px 4px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+.p2Bar { display:inline-block; width:70px; height:7px; background:var(--line); border-radius:4px; vertical-align:middle; overflow:hidden; } .p2Bar span { display:block; height:100%; background:var(--tgt); opacity:.75; }
+.p2BL, .p2L { margin:0 0 6px; padding-left:18px; font-size:12.5px; line-height:1.45; } .p2BL li { margin-bottom:5px; }
+.p2DL { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:3px 14px; font-size:12.5px; margin:0; } .p2DL dt { color:var(--fg2); } .p2DL dd { margin:0; font-family:var(--mono); }
+.p2Legend { font-size:12px; color:var(--fg2); display:flex; gap:6px; align-items:center; flex-wrap:wrap; } .p2Sw { display:inline-block; width:16px; height:10px; } .p2SwRisk { background:var(--tgt); opacity:.5; } .p2SwHatch { border:1px solid var(--fg); background:repeating-linear-gradient(45deg, var(--fg) 0 1px, transparent 1px 4px); } .p2SwArrow { height:2px; background:var(--accent); }
+/* Planner tab */
+#planTabs .plnTab { border-color: var(--accent); }
+.plnMis { display:flex; gap:8px; align-items:flex-start; border:1px solid var(--line); border-radius:7px; padding:7px 9px; background:var(--panel2); cursor:pointer; font-size:12px; }
+.plnMis:has(input:checked) { border-color:var(--accent); box-shadow:inset 3px 0 0 var(--accent); }
+.plnMis input { margin:2px 0 0; accent-color:var(--accent); } .plnMis > span { display:flex; flex-direction:column; gap:2px; min-width:0; } .plnMis .hint { margin:0; line-height:1.3; }
+button.plnPrimary { background:var(--accent); color:var(--bg); border-color:var(--accent); font-weight:600; } button.plnPrimary:disabled { opacity:.5; cursor:default; }
+.plnTrack { height:8px; border-radius:4px; background:var(--line); overflow:hidden; } .plnFill { height:100%; width:0; background:var(--accent); border-radius:4px; transition:width .2s; }
+/* Engagement view (ui/engageui.js): full-width playback of the living engagements */
+.center.eng .plotrow, .center.eng .cbrow, .center.eng .lower, .center.eng .secview, .center.eng #secBanner { display:none !important; }
+body.engMode:not(.engRail) #controls { display:none; } body.engMode:not(.engRail) .layout { grid-template-columns:minmax(0,1fr); }
+#engView { display:flex; flex-direction:column; gap:8px; min-width:0; } #engView[hidden] { display:none; }
+#engTop { display:flex; flex-direction:column; gap:6px; position:sticky; top:0; z-index:5; background:var(--bg); padding:4px 0 0; }
+#engBar, #engBar2 { gap:6px 8px; } #engBar label, #engBar2 label { margin-left:0; } .engSep { width:6px; }
+#engClock { font:600 20px var(--mono); font-variant-numeric:tabular-nums; margin-left:auto; color:var(--fg); letter-spacing:.02em; }
+button.engPrimary { background:var(--accent); color:var(--bg); border-color:var(--accent); font-weight:600; min-width:92px; } button.engPrimary:disabled { opacity:.5; cursor:default; }
+#engPlay[aria-pressed="true"] { background:var(--panel2); color:var(--accent); }
+#engSim { margin-left:auto; font-family:var(--mono); }
+#engTimeWrap { position:relative; } #engTime { height:36px; border:0; background:transparent; cursor:pointer; touch-action:none; border-radius:0; }
+#engTimeTip, #engTip { position:absolute; z-index:6; pointer-events:none; background:var(--legendbg); border:1px solid var(--line); border-radius:6px; padding:6px 9px; font:11px/1.45 var(--mono); color:var(--fg); max-width:280px; box-shadow:0 2px 10px rgba(0,0,0,.25); backdrop-filter:blur(3px); }
+#engTimeTip { bottom:38px; } #engTimeTip[hidden], #engTip[hidden] { display:none; } #engTip b, #engTimeTip b { font-family:var(--body); }
+#engMain { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+#engMapWrap { position:relative; min-width:0; }
+#engMap { height:clamp(320px, 64vh, 900px); background:var(--plotbg); cursor:grab; touch-action:none; }
+#engMap:active { cursor:grabbing; }
+#engBanner { position:absolute; top:10px; right:10px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; background:var(--legendbg); border:1px solid var(--line); border-left:5px solid var(--muted); border-radius:7px; padding:7px 10px; backdrop-filter:blur(3px); max-width:calc(100% - 20px); }
+#engBanner[hidden] { display:none; } #engBanner b { font:700 18px var(--display); letter-spacing:.06em; } #engBanner span { font-size:12px; color:var(--fg2); } #engBanner button { padding:3px 9px; font-size:12px; }
+#engBanner.w-blue { border-left-color:var(--c1); } #engBanner.w-blue b { color:var(--c1); } #engBanner.w-red { border-left-color:var(--tgt); } #engBanner.w-red b { color:var(--tgt); }
+#engToast { position:absolute; left:50%; bottom:40px; transform:translateX(-50%); width:max-content; max-width:min(640px, calc(100% - 24px)); background:var(--legendbg); border:1px solid var(--line); border-left:4px solid var(--muted); border-radius:6px; padding:7px 11px; font-size:13px; line-height:1.35; box-shadow:0 4px 18px rgba(0,0,0,.25); backdrop-filter:blur(4px); pointer-events:none; }
+#engToast[hidden] { display:none; } #engToast b { font-family:var(--mono); margin-right:6px; } #engToast.side-blue { border-left-color:var(--c1); } #engToast.side-red { border-left-color:var(--tgt); } #engToast.k-kill, #engToast.k-outcome, #engToast.k-hit { border-left-width:7px; font-weight:600; }
+#engSide { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px; min-width:0; }
+#engTabs { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:8px; } #engTabs button { padding:5px 9px; font-size:12px; }
+#engTabs button[aria-selected="true"] { background:var(--accent); color:var(--bg); border-color:var(--accent); font-weight:600; }
+.engH { margin:2px 0 6px; font:600 18px var(--display); letter-spacing:.05em; text-transform:uppercase; } .engH4 { margin:12px 0 5px; font:600 13px var(--display); letter-spacing:.1em; text-transform:uppercase; color:var(--accent); }
+.engP { margin:0 0 8px; font-size:13px; line-height:1.5; } .engStory { margin:0 0 8px; font-size:12px; line-height:1.45; background:var(--panel2); border-left:3px solid var(--accent); border-radius:5px; padding:7px 9px; }
+table.engForces { width:100%; table-layout:fixed; border-collapse:collapse; font-size:11px; margin:4px 0 8px; } .engForces th { text-align:left; color:var(--muted); font-weight:500; padding:2px 4px; border-bottom:1px solid var(--line); }
+.engForces td { padding:3px 4px; border-bottom:1px solid var(--line); overflow-wrap:break-word; hyphens:auto; vertical-align:top; } .engForces th:first-child { width:24%; } .engForces th:nth-child(2) { width:18%; }
+.engForces tr.s-blue td:first-child { color:var(--c1); font-weight:600; } .engForces tr.s-red td:first-child { color:var(--tgt); font-weight:600; }
+.engFilters { margin-bottom:6px; gap:4px 10px; } .engFilters label { margin-left:0; } .engF.b { color:var(--c1); } .engF.r { color:var(--tgt); } .engF.u { color:var(--fg2); }
+#engLog { list-style:none; margin:0; padding:0; max-height:52vh; overflow:auto; font-size:12px; line-height:1.38; display:flex; flex-direction:column; gap:1px; }
+#engLog li { display:grid; grid-template-columns:auto 14px minmax(0,1fr); gap:6px; align-items:baseline; padding:3px 6px 3px 5px; border-left:3px solid transparent; border-radius:3px; }
+#engLog li .tx { overflow-wrap:anywhere; color:var(--fg2); } #engLog li .ic { color:var(--muted); text-align:center; font-size:11px; }
+#engLog li button { padding:1px 5px; font:11px var(--mono); border-radius:4px; background:transparent; color:var(--muted); }
+#engLog li.s-blue button { color:var(--c1); } #engLog li.s-red button { color:var(--tgt); }
+#engLog li.key { background:var(--panel2); } #engLog li.key .tx { color:var(--fg); font-weight:600; }
+#engLog li.key.s-blue { border-left-color:var(--c1); } #engLog li.key.s-red { border-left-color:var(--tgt); } #engLog li.key.s-umpire { border-left-color:var(--sonar); }
+#engLog li.k-kill, #engLog li.k-outcome, #engLog li.k-hit { background:var(--warnbg); } #engLog li.key .ic { color:var(--fg); }
+.engRes { border-left:6px solid var(--muted); background:var(--panel2); border-radius:7px; padding:9px 12px; margin-bottom:10px; } .engRes.w-blue { border-left-color:var(--c1); } .engRes.w-red { border-left-color:var(--tgt); }
+.engResHd { font:700 28px/1 var(--display); letter-spacing:.06em; } .engRes.w-blue .engResHd { color:var(--c1); } .engRes.w-red .engResHd { color:var(--tgt); } .engResSub { font:600 13px var(--mono); margin:4px 0 2px; }
+dl.engStats { grid-template-columns:minmax(0,1fr) auto; }
+.engStack { display:flex; height:30px; border-radius:6px; overflow:hidden; margin:4px 0 6px; } .engStack button { border:0; border-radius:0; padding:0; font:600 12px var(--mono); color:var(--bg); min-width:28px; }
+.w-blue.engChipW, .engStack .w-blue, .engHB i.w-blue { background:var(--c1); } .engStack .w-red, .engHB i.w-red, .w-red.engChipW { background:var(--tgt); } .engStack .w-draw, .engHB i.w-draw, .w-draw.engChipW { background:var(--muted); }
+.engStackLeg { display:flex; flex-wrap:wrap; gap:6px; } .engChipW { color:var(--bg); border:0; font-size:12px; padding:3px 9px; font-weight:600; }
+ul.engCauses { list-style:none; margin:0; padding:0; font-size:12px; } .engCauses li { display:flex; justify-content:space-between; gap:8px; padding:3px 0 3px 8px; border-bottom:1px solid var(--line); border-left:3px solid var(--muted); }
+.engCauses li.w-blue { border-left-color:var(--c1); } .engCauses li.w-red { border-left-color:var(--tgt); } .engCauses b { font-family:var(--mono); }
+.engHist { display:flex; align-items:stretch; gap:2px; height:90px; border-bottom:1px solid var(--axis); } .engHB { flex:1; display:flex; flex-direction:column; justify-content:flex-end; min-width:0; } .engHB i { display:block; width:100%; }
+.engHAx { display:flex; justify-content:space-between; font:10px var(--mono); color:var(--muted); margin-top:2px; }
+.engSeeds { display:grid; grid-template-columns:repeat(auto-fill, minmax(62px, 1fr)); gap:4px; } .engSeeds button { padding:3px 4px; font:600 12px var(--mono); display:flex; flex-direction:column; align-items:center; line-height:1.2; } .engSeeds small { font:10px var(--mono); color:var(--muted); }
+#engBatchProg { margin:8px 0; } #engBatchProg[hidden] { display:none; }
+#engLegend { border:1px solid var(--line); border-radius:8px; background:var(--panel); } #engLegend > summary { padding:7px 10px; font-size:13px; }
+ul.engKey { margin:0; padding:0 12px 10px; list-style:none; display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:5px 18px; font-size:12px; color:var(--fg2); }
+.engKey i.k { display:inline-block; width:14px; height:10px; margin:0 6px 0 2px; vertical-align:middle; border-radius:2px; }
+.k.ship { background:var(--c1); clip-path:polygon(0 50%,30% 0,100% 0,100% 100%,30% 100%); } .k.helo { border:2px solid var(--c1); border-radius:50% !important; width:10px !important; }
+.k.buoyp { border:1.5px solid var(--c1); border-radius:50% !important; width:9px !important; height:9px !important; } .k.buoya { background:var(--c1); transform:rotate(45deg); width:8px !important; height:8px !important; }
+.k.poss { border-bottom:3px solid var(--sonar); } .k.prob { border-bottom:3px solid var(--c2); } .k.cert { border-bottom:3px solid var(--tgt); } .k.datum { border:1.5px dashed var(--sonar); border-radius:50% !important; }
+.k.torpb { height:3px !important; background:var(--accent); } .k.torpr { height:3px !important; background:var(--tgt); } .k.sau { border-top:2px dashed var(--accent); height:0 !important; } .k.zz { border-top:2px dotted var(--c1); height:0 !important; opacity:.6; }
+.k.truth { border-top:2px dashed var(--tgt); height:0 !important; } .k.redpic { border:2px solid var(--pa5); width:9px !important; height:9px !important; }
+@media (min-width: 1000px) { #engMain { grid-template-columns:minmax(0,1fr) 370px; align-items:start; } #engMap { height:calc(100vh - 205px); min-height:440px; max-height:960px; }
+  #engSide { max-height:calc(100vh - 205px); overflow:auto; position:sticky; top:150px; padding-top:0; } #engLog { max-height:none; }
+  #engTabs { position:sticky; top:0; z-index:2; background:var(--panel); padding:8px 0 6px; margin-bottom:2px; } .engFilters { position:sticky; top:42px; z-index:2; background:var(--panel); padding:2px 0 6px; } }
+@media (max-width: 640px) { #engClock { font-size:16px; margin-left:0; } #engSim { margin-left:0; flex-basis:100%; } #engBar label, #engBar2 label { font-size:11px; } #engMap { height:62vh; } #engTop { position:static; } }
+#demoMenu { position:absolute; z-index:60; width:min(390px, calc(100vw - 16px)); background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:6px; box-shadow:0 10px 32px rgba(0,0,0,.35); display:flex; flex-direction:column; gap:3px; }
+#demoMenu[hidden] { display:none; } #demoMenu .dmHead { font:600 12px var(--display); letter-spacing:.1em; text-transform:uppercase; color:var(--accent); padding:6px 8px 2px; display:flex; justify-content:space-between; gap:8px; } #demoMenu .dmHead span { text-transform:none; letter-spacing:0; font:11px var(--body); color:var(--muted); }
+#demoMenu button { display:flex; flex-direction:column; align-items:flex-start; gap:1px; text-align:left; background:transparent; border:1px solid transparent; padding:6px 8px; } #demoMenu button:hover, #demoMenu button:focus-visible { background:var(--panel2); border-color:var(--line); }
+#demoMenu button b { font-weight:600; font-size:13px; } #demoMenu button span { font-size:11px; color:var(--muted); line-height:1.3; }
+/* v62: theme switch, About, frequency modes (Sonar group and the bar above the Section plot), Section exports */
+.thmBar button { padding:4px 8px; font-size:12px; } .thmBar { gap:0; } .thmBar button { border-radius:0; margin-left:-1px; } .thmBar button:first-child { border-radius:5px 0 0 5px; } .thmBar button:last-child { border-radius:0 5px 5px 0; }
+#fqBox { display:flex; flex-direction:column; gap:7px; border:1px solid var(--line); border-radius:7px; padding:8px 9px; background:var(--panel2); }
+#fqBox [hidden] { display:none !important; } #fqBox .fqGrid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px 10px; } #fqBox label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--fg2); min-width:0; }
+#fqBox .fqWarn { font-size:11px; color:var(--fg2); background:var(--warnbg); border-left:3px solid var(--sonar); padding:4px 7px; border-radius:4px; }
+#fqBar { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:12px; }
+#fqBar[hidden] { display:none; } #fqBar input[type=range] { width:min(260px, 40vw); } #fqBar b { font:600 13px var(--mono); min-width:70px; } #fqBar .hint { margin:0; }
+#fqBar button { padding:3px 9px; font-size:12px; } #fqPlot { height:220px; } #fqPlot[hidden] { display:none; }
+.card .fqBest { color:var(--accent); }
+#secExport { position:relative; } #secExport .mlBody { right:0; left:auto; min-width:220px; } #secExport .mlBody button { text-align:left; }
+.center.plan #fqBar, .center.plan #fqPlot { display:none; }
+/* v64 Section field features: export details, input checks, assumptions line, A/B compare, print palette (light, red-light safe; ui/secfield.js SF_PRINT_TOKENS) */
+#secExport .mlBody { min-width:290px; } #secExport .sfXd { border-top:1px solid var(--line); padding-top:8px; display:flex; flex-direction:column; gap:6px; }
+#secExport .sfXd h4 { margin:0; font:600 12px var(--display); letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+#secExport .sfXd label { display:grid; grid-template-columns:62px minmax(0,1fr); gap:6px; align-items:center; font-size:12px; } #secExport .sfXd input[type=text] { width:100%; min-width:0; font:12px var(--mono); padding:3px 5px; }
+#secExport .sfDtgRow { display:flex; gap:4px; min-width:0; } #secExport .sfDtgRow button { padding:2px 7px; font-size:12px; } #secExport .sfXd input.bad { outline:2px solid var(--sonar); }
+#sfAssume { font-size:11.5px; color:var(--muted); line-height:1.4; margin:2px 0 4px; }
+.card.rc table.rcT { border-collapse:collapse; width:100%; font-size:12px; margin:4px 0; } .card.rc table.rcT th, .card.rc table.rcT td { padding:2px 4px; border-bottom:1px solid var(--line); text-align:right; } .card.rc table.rcT th:first-child { text-align:left; font-weight:500; } .card.rc .warnTxt { color:var(--fg); font-weight:600; font-size:12px; }
+#slowHint { font-size:12px; border-left:3px solid var(--accent); background:var(--panel2); border-radius:4px; padding:6px 10px; margin:0 0 8px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; } #slowHint[hidden] { display:none; } #slowHint span { flex:1; min-width:240px; }
+#sfChecks { font-size:12px; border-left:3px solid var(--sonar); background:var(--warnbg); border-radius:4px; padding:5px 9px; margin:4px 0 8px; } #sfChecks[hidden] { display:none; }
+#sfChecks b { font:600 11px var(--display); letter-spacing:.08em; text-transform:uppercase; margin-right:6px; } #sfChecks ul { margin:2px 0 0; padding-left:16px; } #sfChecks li { margin:2px 0; } #sfChecks li.warn { font-weight:600; }
+.sfWarn { font-size:11px; color:var(--fg2); background:var(--warnbg); border-left:3px solid var(--sonar); padding:3px 7px; border-radius:4px; margin:-2px 0 6px; }
+.card .sfSpread { font:12px var(--mono); color:var(--fg2); margin:2px 0 0; } .card .sfSpreadWhy { font-size:11px; color:var(--muted); margin:1px 0 4px; } .card .sfSpread button { padding:1px 6px; font-size:11px; }
+#cmpInfo, #mainA, #diffWrap { display:none; }
+.plotrow.cmp #cmpInfo { display:flex; grid-area:cmp; flex-wrap:wrap; gap:4px 12px; align-items:center; font-size:12px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 10px; }
+#cmpInfo .cmpAB { flex:1 1 320px; min-width:0; } #cmpInfo .cmpAB div { overflow-wrap:anywhere; } #cmpInfo .cmpDiff { color:var(--accent); font-weight:600; } #cmpInfo button { padding:3px 9px; font-size:12px; }
+.plotrow.cmp #mainA { display:block; grid-area:mainA; } .plotrow.cmp.cmpD #diffWrap { display:block; grid-area:diff; } #diff { height:clamp(240px, 34vh, 380px); width:100%; display:block; } #cbarD { height:28px; width:min(360px, 100%); display:block; }
+.plotrow.cmp, .plotrow.cmp.big { grid-template-columns:minmax(0,1fr); grid-template-areas:'tabs' 'cmp' 'mainA' 'main' 'diff' 'rtabs' 'ssp'; }
+@media (min-width: 1000px) { .plotrow.cmp, .plotrow.cmp.big { grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-areas:'tabs tabs' 'cmp cmp' 'mainA main' 'diff diff' 'rtabs rtabs' 'ssp ssp'; } }
+#mainA, .plotrow.cmp #main { height: clamp(300px, 46vh, 500px); width:100%; }
+#tabsbar #pinA { padding:4px 10px; font-size:12px; }
+#printFoot { display:none; }
+html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f4; --line:#b8b8b8; --fg:#000000; --fg2:#1a1a1a; --muted:#3c3c3c; --accent:#0b4a2a; --plotbg:#ffffff; --grid:rgba(0,0,0,.14); --axis:#404040; --seabed:#bdbdbd; --seabed-line:#303030; --sonar:#000000; --tgt:#0b2a8a; --c1:#000000; --c2:#0b2a8a; --cT:#000000; --cS:#0b5a2a; --cC:#0b2a8a; --ray0:#5a5a5a; --ray1:#0b2a8a; --ray2:#0b5a2a; --ray3:#000000; --legendbg:rgba(255,255,255,.9); --warm:#0b5a2a; --cold:#0b2a8a; --fdata:#4a4a4a; --fbtext:#ffffff; --divmid:#e8e8e8; --warnbg:#eeeeee; color-scheme: light; }
+@media print { html:root:not([data-never]) { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f4; --line:#b8b8b8; --fg:#000000; --fg2:#1a1a1a; --muted:#3c3c3c; --accent:#0b4a2a; --plotbg:#ffffff; --grid:rgba(0,0,0,.14); --axis:#404040; --seabed:#bdbdbd; --seabed-line:#303030; --sonar:#000000; --tgt:#0b2a8a; --c1:#000000; --c2:#0b2a8a; --cT:#000000; --cS:#0b5a2a; --cC:#0b2a8a; --ray0:#5a5a5a; --ray1:#0b2a8a; --ray2:#0b5a2a; --ray3:#000000; --legendbg:rgba(255,255,255,.9); --warm:#0b5a2a; --cold:#0b2a8a; --fdata:#4a4a4a; --fbtext:#ffffff; --divmid:#e8e8e8; --warnbg:#eeeeee; color-scheme: light; } #printFoot { display:block; font:11px/1.4 system-ui,sans-serif; color:#000; border-top:1px solid #999; margin-top:8px; padding-top:4px; } #sfChecks, #cmpInfo button, #pinA, .sfWarn, .card .sfSpread button { display:none !important; } .plotrow.cmp #cmpInfo { display:block; }
+  .plotrow.cmp { grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important; grid-template-areas:'cmp cmp' 'mainA main' 'diff diff' !important; } .plotrow.cmp #ssp { display:none; } }
+@media print { header, #controls, #viewHint, #secBanner, #tabsbar, #rtabs, #fqBar, .gdHelpBtn, #secExport { display:none !important; } .layout { display:block; } body { padding:0; }
+  #main, #ssp { height:420px; } .plotrow { grid-template-columns:minmax(0,1fr) 300px !important; grid-template-areas:'main ssp' !important; } canvas { break-inside:avoid; } }
+</style>
+<header>
+  <h1>Sonar <span>TDA</span></h1>
+  <span id="status" role="status">Starting…</span>
+  <div class="bar" id="viewSwitch" role="group" aria-label="Workspace view"><button type="button" data-v="section" aria-pressed="true" title="Range-depth section: what the sensor unit's sonar hears toward the target unit">Section</button><button type="button" data-v="scenario" aria-pressed="false" title="Build the situation on the map: units, sensors and buoys, ocean, coverage, weapons and the scenario clock">Scenario</button><button type="button" data-v="planner" aria-pressed="false" title="Fleet force planner: let the offline solver propose plans for your forces">Planner</button><button type="button" data-v="engage" aria-pressed="false" title="Living engagements: watch a scripted, simulated submarine engagement play out">Engagement</button></div>
+  <span class="spacer"></span>
+  <button type="button" id="mnBtn" title="Training manual: from first principles to fluent use, with exercises, model answers and a PDF download">Manual</button><button type="button" id="gdBtn" title="User guide: every feature explained, guided tours, keyboard shortcuts">Guide</button>
+  <button type="button" id="demoBtn" title="Living engagements to watch, and ready-made planner set-ups">Demonstrations</button>
+  <button type="button" id="reset">Reset to defaults</button>
+  <span id="themeHost"></span><button type="button" id="aboutBtn" title="About this tool: name, version and credit">About</button>
+</header>
+<div id="viewHint" class="viewHint" aria-live="polite"></div>
+<div class="layout">
+  <aside id="controls" aria-label="Parameters"></aside>
+  <main class="center">
+    <div id="secBanner" class="card" hidden><span id="secBannerText" style="flex:1;min-width:220px;font-size:12px"></span><button type="button" id="secBack">Follow the target again</button><button type="button" id="secToPlan">Back to Scenario</button></div>
+    <div id="slowHint" role="status" hidden></div>
+    <div id="fqBar" hidden role="group" aria-label="Frequency shown"></div>
+    <div class="plotrow" id="plotRow">
+      <div class="bar" id="tabsbar"><div class="bar" id="tabs" role="group" aria-label="Plot layer"></div>
+        <label><input type="checkbox" id="showRays" checked> Ray paths</label><label title="Mark where this section crosses a front or an eddy (map features, the Range dependence group, or a strong sound speed gradient in an imported gridded ocean)"><input type="checkbox" id="showFeat" checked> Show fronts &amp; eddies</label><label title="Hatch where the model is least trustworthy: shadow zones (no ray reaches; the level is the assumed leakage and is not reciprocal). See the Model validity card and Check both directions."><input type="checkbox" id="showLim" checked> Model limits</label>
+        <button type="button" id="sec3d" title="See this Section in 3D: the seabed, the units at depth and the Section standing as a curtain along its bearing">3D</button>
+        <button type="button" id="secFanBtn" title="Work out this Section on every bearing round the sensor: detection range by bearing, a small section for each, and the fan in 3D">Every bearing…</button>
+        <details id="secExport" class="mapLayers"><summary title="Save or print the Section with the classification bar">Export</summary><div class="mlBody"><button type="button" id="secPng">Picture (PNG)</button><button type="button" id="secBrief">Brief (HTML)</button><button type="button" id="secPrint">Print…</button><label title="Black, dark blue, dark green and grey with line styles on a light background: readable under red light. Print always uses these colours."><input type="checkbox" id="sfPrintSafe" checked> Print-safe colours (PNG)</label>
+          <div class="sfXd" id="sfXd"><h4>Export details</h4><label>DTG <span class="sfDtgRow"><input type="text" id="sfDtg" maxlength="24" placeholder="now (time of export)" spellcheck="false" aria-label="Date-time group (UTC)"><button type="button" id="sfDtgNow" title="Set to the current time (UTC)">Now</button></span></label>
+          <label>Position <input type="text" id="sfPlace" maxlength="80" placeholder="position or area name"></label>
+          <label>SSP <input type="text" id="sfSsp" maxlength="80" placeholder="automatic" title="Sound-speed profile source; empty = automatic"></label>
+          <label>Note <input type="text" id="sfNote" maxlength="120" placeholder="one-line operator note"></label>
+          <div class="hint">Printed in a footer on every Section export with the classification bar, and saved in the scenario.</div></div></div></details>
+        <button type="button" id="pinA" title="Keep the current picture as A, then change anything (cast, sonar depth, frequency) to compare B with it side by side">Pin as A</button></div>
+      <div class="bar" id="rtabs" role="group" aria-label="Side panel"><button type="button" data-s="profiles">Profiles</button><button type="button" data-s="rangedepth">Range vs target depth</button><button type="button" data-s="sweep">Sonar depth sweep</button><button type="button" id="runSweep" hidden>Run sweep</button><button type="button" id="sspBig" aria-pressed="false" title="Give the side chart (temperature, salinity, sound speed, and the other side views) the full width and more height">Larger</button></div>
+      <div id="cmpInfo" role="group" aria-label="Compare A and B"></div>
+      <canvas id="mainA" aria-label="Range-depth plot A (pinned)"></canvas>
+      <canvas id="main" aria-label="Range-depth plot"></canvas>
+      <div id="diffWrap"><canvas id="diff" aria-label="Difference B minus A"></canvas><canvas id="cbarD" aria-hidden="true"></canvas></div>
+      <canvas id="ssp" aria-label="Side panel chart"></canvas>
+    </div>
+    <div class="cbrow"><canvas id="cbar" aria-hidden="true"></canvas><div id="hover"></div></div>
+    <div id="sfAssume" class="secview"></div><div id="sfChecks" class="secview" hidden role="status"></div>
+    <div class="lower"><div class="charts"><canvas id="fqPlot" hidden aria-label="Detection range against frequency"></canvas><canvas id="pd" aria-label="Probability of detection versus range"></canvas><canvas id="lvl" aria-label="Echo, reverberation and noise levels versus range"></canvas></div><div id="readout"></div></div><div id="printFoot" class="secview"></div>
+    <section id="planView" hidden>
+      <div id="planTop"><div class="bar" id="planBar">
+        <label class="scnOnly" title="Colour the map with what the sensor unit's sonar detects (or the force coverage of every sensor on your side)">Coverage <select id="planLayer"><option value="none">None</option><option value="pd1">Passive PD (1-way), sensor unit</option><option value="pd2">Active PD (2-way), sensor unit</option><option value="tl">Transmission loss, sensor unit</option><option value="cover">Force coverage, all your sensors</option></select></label>
+        <details id="mapLayers" class="mapLayers"><summary title="Seabed shading, range rings, military symbols">Map layers</summary><div class="mlBody">
+          <label><input type="checkbox" id="planBathy"> Seabed shading and depth contours</label>
+          <label class="scnOnly"><input type="checkbox" id="planRings"> Range rings around the sensor unit (kyd)</label>
+          <label title="Draw units as APP-6A / NATO military symbols (frame shape and colour = affiliation and dimension); shared with the Engagement view"><input type="checkbox" id="planMilSym"> Military symbols (APP-6A)</label>
+          <label class="scnOnly" title="Number of bearings computed for the coverage overlay">Overlay bearings <select id="planN"><option value="36">36 (faster)</option><option value="72">72</option></select></label>
+        </div></details>
+        <span class="zm"><button type="button" id="zmOut" title="Zoom out (or scroll the mouse wheel)">−</button><button type="button" id="zmIn" title="Zoom in (or scroll the mouse wheel over the map)">+</button><button type="button" id="zmFit" title="Show the whole map">Fit</button><button type="button" id="pvWorld" title="Place the scenario on a world map (Japan to Australia): drag the box, place units at real positions, cut the seabed from the built-in grid">World</button><button type="button" id="pv3d" title="See the scenario in 3D: seabed, units at depth or altitude, the Section as a curtain and coverage at the target depth">3D</button> <span class="hint" id="zmTxt">whole map</span></span>
+        <button type="button" id="planOpenSec" class="scnOnly" title="Open the range-depth section from the sensor unit toward the target unit (or double-click the map for any bearing)">Open section</button>
+      </div>
+      <div class="bar scnOnly" id="planClock">
+        <span class="clkLab">Scenario clock</span><button type="button" id="clkPlay" aria-pressed="false">&#9654; Run</button><button type="button" id="clkStep" title="Advance one minute">+1 min</button><button type="button" id="clkReset" title="Return to the start time and start positions">Reset time</button>
+        <label>Rate <select id="clkRate"><option value="1">1×</option><option value="10">10×</option><option value="60">60×</option><option value="300">300×</option><option value="1800">1800×</option></select></label>
+        <span id="clkTime" class="mono">T+00:00:00</span> <span id="clkEvents" class="hint" aria-live="polite"></span>
+      </div>
+      </div>
+      <div id="planMain">
+        <div id="planMap">
+      <canvas id="plan" tabindex="0" aria-label="Scenario map: drag the units, right-click one for its menu; arrow keys move the selected one, space selects the next. In the Ocean tab, drag fronts and eddies. In the Planner, drag the mission geometry"></canvas>
+      <div id="ofTip" role="tooltip" hidden></div>
+        </div>
+        <aside id="planSide" aria-label="Scenario tools">
+          <div class="tabs scnOnly" role="tablist" id="planTabs"><button type="button" role="tab" data-t="plat" aria-selected="true">Units</button><button type="button" role="tab" data-t="buoy" aria-selected="false">Sensors and buoys</button><button type="button" role="tab" data-t="cov" aria-selected="false">Coverage</button><button type="button" role="tab" data-t="ocean" aria-selected="false">Ocean</button><button type="button" role="tab" data-t="wpn" aria-selected="false">Weapons</button></div>
+          <div class="tabpanel" data-t="plat">
+      <div class="roleBox" role="group" aria-label="Section roles">
+        <label title="The unit whose sonar the Section view, the left Sonar group and the coverage overlay use. Any unit can be the sensor (it gets a default sonar if it has none)">Sensor unit <select id="roleSensor"></select></label>
+        <label title="The unit the Section view looks toward; None = a bearing you choose by double-clicking the map">Target unit <select id="roleTarget"></select></label>
+        <div class="hint">All units are yours to place. Right-click a unit on the map for a quick menu.</div>
+      </div>
+      <div id="planPlat">
+        <div class="ppRow"><label class="ppList"><b>Unit</b> <select id="pfList"></select></label><button type="button" id="pfAdd" title="Add a unit near the centre of the map">Add</button><button type="button" id="pfDel" title="Remove the selected unit (one unit is always kept)">Remove</button><button type="button" id="pfUp" title="Move the selected unit up the list" aria-label="Move unit up">↑</button><button type="button" id="pfDown" title="Move the selected unit down the list" aria-label="Move unit down">↓</button></div>
+        <div class="ppGrid">
+        <label>Name <input type="text" id="pfName" maxlength="40"></label>
+        <label>Side <select id="pfSide"><option value="blue">Blue</option><option value="red">Red</option><option value="neutral">Neutral</option></select></label>
+        <label>Kind <select id="pfKind"><option value="surface">Surface ship</option><option value="submarine">Submarine</option><option value="helicopter">Helicopter</option><option value="fixedwing">Fixed-wing aircraft</option><option value="buoy">Sonobuoy</option></select></label>
+        <label title="Platform class: turning circle, acceleration, depth rate, self-noise and radiated noise versus speed (generic placeholders). None = moves instantly as ordered.">Class <select id="pfCls"></select></label>
+        <label>Course <span class="ofin"><input type="number" id="pfCourse" min="0" max="359" step="5"> °</span></label>
+        <label>Speed <span class="ofin"><input type="number" id="pfSpeed" min="0" max="700" step="1"> kn</span></label>
+        <label><span id="pfZLabel">Depth</span> <span class="ofin"><input type="number" id="pfZ" step="10"> <span id="pfZUnit">m</span></span></label>
+        <label id="pfPosL" style="grid-column:1/-1" title="Real position (when the area has one: Ocean tab or World map). Type e.g. 35 07.4 S and 151 48.2 E, or decimals; Enter to move the unit there">Position <span class="ofin"><input type="text" id="pfLat" style="width:112px" aria-label="Unit latitude"> <input type="text" id="pfLon" style="width:122px" aria-label="Unit longitude"></span></label>
+        <label class="ppChk" title="Give this unit its own sonar so it detects other-side ships and submarines (the sensor unit's sonar is also the Sonar group at left)"><span><input type="checkbox" id="pfIsSensor"> Has sonar</span></label>
+        </div>
+        <div class="ppRow"><button type="button" id="pfWp" aria-pressed="false" title="Click the map to add waypoints for the selected unit; it steers through them in order">Add waypoints</button><button type="button" id="pfWpUndo" title="Remove the last waypoint">Undo waypoint</button><button type="button" id="pfWpClear" title="Remove all waypoints of the selected unit">Clear waypoints</button></div>
+      </div>
+      <div id="planSensor" hidden>
+        <div class="ppRow"><label class="ppList"><b>Sonar of this unit</b> <select id="psPreset"></select></label></div>
+        <div class="ppGrid"><label>Depth <span class="ofin"><input type="number" id="psDepth"> m</span></label><label>Frequency <span class="ofin"><input type="number" id="psF"> Hz</span></label><label>Bandwidth <span class="ofin"><input type="number" id="psB"> Hz</span></label><label>Directivity <span class="ofin"><input type="number" id="psDI"> dB</span></label><label>Source level <span class="ofin"><input type="number" id="psSL"> dB</span></label><label>Vertical beam <span class="ofin"><input type="number" id="psBeamV"> °</span></label><label>Tilt (+ down) <span class="ofin"><input type="number" id="psTilt"> °</span></label></div>
+        <div class="hint">Source level 0 = passive only.</div>
+      </div>
+      <div id="pfNote" class="hint" style="min-height:2.8em;margin:0 2px"></div>
+          </div>
+          <div class="tabpanel" data-t="buoy" hidden>
+      <div class="bar" id="planBuoys">
+        <b>Sonobuoy field</b> <label>Pattern <select id="bfKind"></select></label><label>Buoys <input type="number" id="bfN" min="1" max="40" value="8" style="width:56px"></label><label>Spacing <input type="number" id="bfSp" min="0.1" max="30" step="0.5" value="3" style="width:60px"> nm</label><label>Row bearing <input type="number" id="bfOr" min="0" max="359" value="90" style="width:60px"> °</label><label>Depth <input type="number" id="bfZ" min="10" max="400" value="30" style="width:56px"> m</label>
+        <button type="button" id="bfLay" title="Lay the pattern centred on the selected platform (blue side, passive sonobuoys); needs the clock at T+0">Lay field</button><button type="button" id="bfClear" title="Remove every sonobuoy that was laid as part of a field">Remove laid buoys</button><span class="hint" id="bfNote"></span>
+      </div>
+      <div id="bfdBox" aria-label="Design a buoy field">
+        <div class="bar"><b>Design a field</b><span class="hint">spacing, number, depth and drop plan from the propagation physics. Uses the search box (Coverage tab) when one is drawn, otherwise the selected unit as the centre.</span></div>
+        <div class="bar"><label>Purpose <select id="bfdPurpose"></select></label><label title="Barrier: line length; area: side of the square; ring: radius about the centre">Size <input type="number" id="bfdSize" min="1" max="120" step="1" value="20" style="width:56px"> nm</label><label title="Barrier line bearing (ignored for an area or a ring)">Line bearing <input type="number" id="bfdBrg" min="0" max="359" value="90" style="width:56px"> °</label><label>Sensor <select id="bfdPreset"></select></label><label>Listen <select id="bfdMode"><option value="passive">passive</option><option value="active">active</option><option value="either">passive or active</option></select></label></div>
+        <div class="bar"><label title="Buoy depths to compare, in metres, comma separated">Depths <input type="text" id="bfdDepths" value="30, 90, 150, 300" style="width:130px"> m</label><label title="Speed of the crossing or escaping submarine (sets how often it is looked at: every 5 min of its track)">Target speed <input type="number" id="bfdKn" min="1" max="30" value="6" style="width:52px"> kn</label><label title="Barrier / ring: share of tracks held at the probable threshold at their best moment; area: share of the box at probable">Goal <input type="number" id="bfdGoal" min="10" max="100" value="80" style="width:52px"> %</label><label>Most buoys <input type="number" id="bfdMax" min="2" max="40" value="20" style="width:52px"></label><label>Aircraft <input type="number" id="bfdAc" min="60" max="400" value="120" style="width:56px"> kn</label><label>Buoy life <input type="number" id="bfdLife" min="0.5" max="24" step="0.5" value="4" style="width:52px"> h</label></div>
+        <div class="bar"><button type="button" id="bfdRun">Design field</button><button type="button" id="bfdStop" hidden>Stop</button><button type="button" id="bfdLay" disabled title="Lay the chosen field (blue side) at the chosen depth; needs the clock at T+0">Lay this field</button><button type="button" id="bfdClear" disabled>Clear preview</button></div>
+        <div id="bfdOut" class="hint" aria-live="polite"></div>
+      </div>
+          </div>
+          <div class="tabpanel" data-t="cov" hidden>
+            <div class="hint" id="cvTabHint">Choose <b>Coverage: Force coverage</b> in the bar above to use the stoplight map of every sensor on your side.</div>
+      <div class="bar" id="planCover" hidden>
+        <b>Force coverage</b> <label>Detection by <select id="cvMode"><option value="either">Passive or active</option><option value="passive">Passive only</option><option value="active">Active only</option></select></label>
+        <label>Possible from <input type="number" id="cvLo" min="1" max="98" value="10" style="width:56px"> %</label><label>Probable from <input type="number" id="cvHi" min="2" max="99" value="50" style="width:56px"> %</label>
+        <label>Over time <select id="cvSpan"><option value="0">Now only</option><option value="1800">Next 30 min</option><option value="3600">Next 1 h</option><option value="7200">Next 2 h</option><option value="14400">Next 4 h</option></select></label><label id="cvHowL">Count as <select id="cvHow"><option value="any">Detected at some point</option><option value="best">Best single moment</option></select></label><button type="button" id="cvUpdate" title="Recompute the map from the sensors as they are now (the sensor unit and every sensor on your side)">Update coverage</button><button type="button" id="cvBox" aria-pressed="false" title="Drag a rectangle on the map to see the coverage inside it (a search area)">Draw search box</button><button type="button" id="cvBoxClear">Clear box</button><button type="button" id="cvPng" title="Save the map with its legend as a PNG picture">Save picture</button><span class="hint" id="cvStat"></span>
+      </div>
+      <div class="bar" id="planRank" hidden title="Try an extra sensor at a grid of positions (inside the search box if you drew one, otherwise anywhere on the map) and rank them by how much each improves the force coverage"><b>Best place for one more sensor</b><label>Sensor <select id="rkPreset"></select></label><label>Depth <input type="number" id="rkDepth" min="0" max="6000" step="10" value="30" style="width:64px"> m</label><label>Grid <input type="number" id="rkGrid" min="2" max="7" step="1" value="5" style="width:48px"> × grid</label><button type="button" id="rkRun">Rank positions</button><button type="button" id="rkStop" hidden>Stop</button><div id="rkOut" class="hint" style="width:100%"></div></div>
+          </div>
+          <div class="tabpanel" data-t="ocean" hidden>
+            <div class="ofIntro"><b>Fronts and eddies</b> <span class="hint" id="ofCount"></span><div class="hint">Water features placed on the map change the sound speed along every bearing of the plan view and in the Section view. Drag the round handle to move one; select it for rotate and size handles. Keys: arrows move it 1 nm (Shift 5 nm), [ ] turn a front, + − resize, Esc deselects.</div></div>
+            <div class="ofAddRow"><label>Kind <select id="ofPreset"></select></label><div class="btnrow"><button type="button" id="ofAdd">Add at map centre</button><button type="button" id="ofPlace" aria-pressed="false">Place on map</button></div></div>
+            <div id="ofList" aria-label="Fronts and eddies on the map"></div>
+            <div class="ofAddRow"><label>Map background <select id="ofBg"></select></label><div class="hint">Shaded where the water differs from the main ocean (Water column group); hover the map to read the local surface temperature and sonic layer depth.</div></div>
+            <div class="hint">Feature waters are the main ocean shifted by typical values for that kind of feature, scaled by Strength (generic placeholders until real data files are loaded).</div>
+          </div>
+          <div class="tabpanel" data-t="pln" hidden><div id="p2Panel" aria-label="Planner"></div></div>
+          <div class="tabpanel" data-t="wpn" hidden>
+            <div class="bar"><label>Launcher <select id="wpLauncher"></select></label><label>Bearing <input type="number" id="wpBrg" min="0" max="359" step="5" value="0" style="width:64px"> °</label><button type="button" id="wpToTgt" title="Set the bearing to the nearest hostile surface ship or submarine">Bearing to contact</button></div>
+            <div class="bar"><label>Search <select id="wpPat"><option value="snake">Snake</option><option value="straight">Straight</option><option value="circle">Circle</option></select></label><label title="Acoustic: detection curve from the transmission-loss chain with a placeholder active seeker. Simple: a logistic curve in range">Seeker <select id="wpSeek"><option value="acoustic">Acoustic</option><option value="simple">Simple range curve</option></select></label><label title="Range at which the seeker detects half of the time (placeholder curve)">Simple-curve range <input type="number" id="wpRng" min="0.5" max="10" step="0.5" value="2" style="width:60px"> kyd</label></div>
+            <div class="bar" id="wpSeekSet" title="Settings of the active seeker on torpedoes launched from now on. Generic placeholders, not a real weapon."><b>Seeker sonar</b><label>Frequency <input type="number" id="skF" min="1000" max="20000" step="500" style="width:70px"> Hz</label><label>Bandwidth <input type="number" id="skB" min="10" max="5000" step="100" style="width:70px"> Hz</label><label>Directivity <input type="number" id="skDI" min="0" max="35" step="1" style="width:70px"> dB</label><label>Source level <input type="number" id="skSL" min="100" max="250" step="1" style="width:70px"> dB</label><label>Horizontal beam <input type="number" id="skBH" min="10" max="180" step="5" style="width:70px"> °</label><label>Vertical beam <input type="number" id="skBV" min="5" max="120" step="5" style="width:70px"> °</label><button type="button" id="skReset" title="Back to the generic placeholder values">Defaults</button></div>
+            <div class="bar" id="wpCm" title="Countermeasures: generic placeholders"><b>Decoy</b><label>Echo strength <input type="number" id="cmTS" min="0" max="60" step="1" value="30" style="width:60px"> dB</label><label>Life <input type="number" id="cmLife" min="30" max="3600" step="30" value="600" style="width:70px"> s</label><button type="button" id="cmDeploy" title="Leave a stationary decoy at the launcher's position: a torpedo seeker sees it as another echo">Deploy decoy from launcher</button></div>
+            <div class="bar" id="wpEv"><b>Evasion</b><label title="A ship or submarine that a torpedo is homing on evades it"><input type="checkbox" id="wpEvade"> Hostiles evade a homing torpedo</label><label>Rule <select id="wpEvRule"><option value="turn">Steady turn away</option><option value="zigzag">Zig-zag</option><option value="toward">Turn toward</option><option value="sprintDrift">Sprint and drift</option></select></label><label>Speed <input type="number" id="wpEvadeKn" min="1" max="60" step="1" value="25" style="width:56px"> kn</label><label title="Angle off the direct-away bearing (the torpedo ends up this far off the ship's tail)">Off tail <input type="number" id="wpEvOff" min="10" max="90" step="5" value="45" style="width:56px"> °</label><label title="Zig-zag: seconds on each side; sprint and drift: seconds per sprint and per drift">Leg <input type="number" id="wpEvLeg" min="10" max="600" step="10" value="60" style="width:60px"> s</label><label title="Sprint and drift: speed while drifting (quieter for a passive seeker)">Drift <input type="number" id="wpEvDrift" min="0" max="15" step="1" value="5" style="width:50px"> kn</label><label title="Drop a decoy once a torpedo that is homing on it is within 3 kyd"><input type="checkbox" id="wpAutoDecoy"> and drop a decoy</label></div>
+            <div class="bar"><button type="button" id="wpLaunch">Launch torpedo</button><button type="button" id="wpClear">Remove torpedoes and decoys</button></div>
+            <div class="hint">Generic placeholder torpedo (30 kn search, 40 kn attack, 30 km endurance, 60° seeker) and a placeholder active seeker by default (edit under Seeker sonar; applies to torpedoes launched afterwards; no self-noise): not a real weapon. Acoustic mode uses your ocean, seabed, noise and target strength. A hit is recorded but the target is not removed. Live torpedoes and decoys are not saved; the seeker, decoy and evasion settings and the recorded script are.</div>
+            <div class="bar" id="labBar" title="The lab replays everything you have launched or dropped, from the start positions, without the screen: many random seeds, one summary"><b>Lab</b><span id="labScript" class="hint"></span><button type="button" id="labClear" title="Forget the recorded launches and decoy drops">Clear script</button><label>Seeds <input type="number" id="labSeeds" min="1" max="200" step="1" value="20" style="width:60px"></label><label>Run for <input type="number" id="labEnd" min="60" max="14400" step="60" value="3600" style="width:70px"> s</label><button type="button" id="labRun">Run script (all seeds)</button></div>
+            <div id="labOut" class="hint"></div>
+            <div class="bar" id="swBar" title="Vary one setting over a range and compare the hit rate; every value uses the same seeds"><b>Sweep</b><select id="swParam"></select><label>from <input type="number" id="swFrom" style="width:64px"></label><label>to <input type="number" id="swTo" style="width:64px"></label><span id="swUnit" class="hint"></span><label>Values <input type="number" id="swSteps" min="2" max="9" step="1" value="5" style="width:50px"></label><button type="button" id="swRun">Sweep</button></div>
+            <div id="swOut" class="hint"></div>
+            <div class="bar" id="cmpBar" title="Run up to four evasion manoeuvres against the same recorded launches and the same seeds, side by side, with 95 % confidence bounds"><b>Compare manoeuvres</b><button type="button" id="cmpAdd">Add</button><button type="button" id="cmpDefaults">Defaults</button><button type="button" id="cmpRun">Compare</button></div>
+            <div id="cmpRows"></div>
+            <div id="cmpOut" class="hint"></div>
+            <div id="wpSkrInfo" class="hint" style="margin-top:6px"></div><div id="wpList" class="hint" style="margin-top:6px"></div>
+          </div>
+        </aside>
+      </div>
+      <section id="p2Detail" class="plnOnly p2Detail" hidden aria-label="Planner operator detail"></section>
+      <details id="planDrawer" class="scnOnly" open><summary>Detections, tracks and notes</summary>
+      <div id="planInfo" class="card"></div>
+      <div id="detCard" class="card"><h3 style="margin:0 0 6px">Detections over time (scenario clock)</h3><div class="bar" style="margin-bottom:6px"><label hidden>Sensor <select id="detSensor"></select></label><label>Show <select id="detMode"><option value="both">Passive and active</option><option value="passive">Passive only</option><option value="active">Active only</option></select></label><label title="Draw each detection at random from its probability and track the contacts from the resulting measurements"><input type="checkbox" id="trkShow" checked> Tracker</label><label title="Seed of the random detection draws: the same seed always gives the same detections">Seed <input type="number" id="trkSeed" value="1" min="0" max="999999" step="1" style="width:70px"></label><button type="button" id="detCsv" title="Download the recorded samples as a CSV file">Download CSV</button></div><canvas id="detChart" style="width:100%;height:170px;display:block" aria-label="Probability of detection versus time"></canvas><div id="detText" class="hint"></div></div>
+      </details>
+    </section>
+    <section id="engView" hidden aria-label="Engagement playback"></section>
+    <p class="note secview">Two-dimensional range-independent sound speed, ray-based incoherent transmission loss (triangular beams), Francois-Garrison absorption, Rayleigh seabed loss, rough-surface loss, Wenz ambient noise, first-order surface, bottom and volume reverberation, and a vertical transmit/receive beam for active sonar. Presets are illustrative placeholders, not validated platform data.</p>
+  </main>
+</div>

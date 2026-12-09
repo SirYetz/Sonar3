@@ -1,0 +1,20 @@
+import { rankPlacements, candidateGrid, NOGO, GREEN } from '../src/sim/coverage.js';
+let pass = 0, fail = 0; const ok = (n, c, i = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + ' ' + i); c ? pass++ : fail++; };
+const n = 10, half = 5000, cell = 1000;
+const mkBase = (f, nogo = () => false) => { const pd = new Float32Array(n * n), band = new Uint8Array(n * n); for (let iy = 0; iy < n; iy++) for (let ix = 0; ix < n; ix++) { const c = iy * n + ix, x = -half + (ix + .5) * cell, y = -half + (iy + .5) * cell; pd[c] = f(x, y); band[c] = nogo(x, y) ? NOGO : 0; } return { n, half, cell, pd, band, possible: .1, probable: .5 }; };
+const disc = (cx, cy, r, p = 0.9) => { const pd = new Float32Array(n * n); for (let iy = 0; iy < n; iy++) for (let ix = 0; ix < n; ix++) { const x = -half + (ix + .5) * cell, y = -half + (iy + .5) * cell; if (Math.hypot(x - cx, y - cy) <= r) pd[iy * n + ix] = p; } return pd; };
+const base = mkBase((x, y) => Math.hypot(x + 3500, y + 3500) < 2500 ? 0.9 : 0);          // a covered corner in the south-west
+const cands = [{ x: -3500, y: -3500, pd: disc(-3500, -3500, 2500) }, { x: 3500, y: 3500, pd: disc(3500, 3500, 2500) }, { x: 0, y: 0, pd: disc(0, 0, 1500) }];
+const r = rankPlacements(base, cands, null);
+ok('a candidate on top of existing coverage ranks last; the one covering new ground ranks first', r[0].x === 3500 && r[r.length - 1].x === -3500, JSON.stringify(r.map(q => [q.x, q.y, +q.greenGain.toFixed(3)])));
+ok('a candidate on top of existing coverage adds no new probable cells and the smallest mean gain (a second 0.9 over 0.9 gives 0.99, so the mean rises a little under independence)', Math.abs(r[r.length - 1].greenGain) < 1e-9 && r[r.length - 1].meanGain > 0 && r[r.length - 1].meanGain < r[0].meanGain, JSON.stringify(r.map(q => [q.x, +q.meanGain.toFixed(4), +q.greenGain.toFixed(4)])));
+ok('gains are positive for useful candidates and green fraction rises by about the disc area', r[0].greenGain > 0.1 && r[0].meanGain > 0.1 && r[0].green > r[0].greenGain);
+const reg = rankPlacements(base, cands, { x0: -5000, y0: -5000, x1: 0, y1: 0 });
+ok('a region restricts the score to cells inside it (the north-east disc is worth nothing in a south-west box)', reg.find(q => q.x === 3500).greenGain === 0 && reg.find(q => q.x === 0 && q.y === 0).greenGain > 0, JSON.stringify(reg.map(q => [q.x, +q.greenGain.toFixed(3)])));
+const nb = mkBase(() => 0, (x, y) => x > 0); const rn = rankPlacements(nb, [{ x: 3500, y: 3500, pd: disc(3500, 3500, 2500) }, { x: -3500, y: 3500, pd: disc(-3500, 3500, 2500) }], null);
+ok('no-go cells in the base are ignored (a candidate over land scores nothing)', rn[0].x === -3500 && rn[1].greenGain === 0 && rn[0].validCells === 50, JSON.stringify(rn.map(q => [q.x, q.greenGain, q.validCells])));
+ok('combination is 1 - (1-a)(1-b): two 0.5 chances give 0.75', (() => { const b2 = mkBase(() => 0.5), c = [{ x: 0, y: 0, pd: new Float32Array(n * n).fill(0.5) }]; return Math.abs(rankPlacements(b2, c, null)[0].meanPd - 0.75) < 1e-6; })());
+ok('empty candidate list gives an empty result', rankPlacements(base, [], null).length === 0);
+const g = candidateGrid({ sizeM: 10000 }, null, 2, 2); ok('candidateGrid is cell centres: 2x2 over 10000 m gives +-2500', g.length === 4 && g.every(q => Math.abs(q.x) === 2500 && Math.abs(q.y) === 2500));
+const g2 = candidateGrid({ sizeM: 10000 }, { x0: 1000, y0: 0, x1: 3000, y1: 2000 }, 2, 1); ok('candidateGrid over a box (any corner order)', g2.length === 2 && g2[0].x === 1500 && g2[1].x === 2500 && g2[0].y === 1000);
+console.log(`${pass} pass, ${fail} fail`); process.exit(fail ? 1 : 0);

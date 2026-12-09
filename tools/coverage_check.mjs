@@ -1,0 +1,30 @@
+// Browser check: several sensors. A friendly frigate gets a dipping sonar; a red sub is its contact; pairs, selector, per-sensor settings and CSV are checked.
+import { createRequire } from 'node:module';
+let pw; try { pw = createRequire('/usr/lib/node_modules/')('playwright'); } catch { pw = createRequire('/opt/node22/lib/node_modules/')('playwright'); }
+const b = await pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 1400, height: 1200 }, acceptDownloads: true }); const errs = [];
+p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+await p.goto(`file://${process.argv[2] || new URL('../dist/sonar-tda-offline.html', import.meta.url).pathname}`); await p.waitForTimeout(2000);
+await p.evaluate(() => { const S = window.__sonarTDA.state; S.view.quality = 'draft'; S.view.planN = 36; });
+await p.click('#viewSwitch button[data-v="scenario"]'); await p.waitForTimeout(4000);
+await p.evaluate(() => window.__sonarTDA.plan.tab('all'));
+let bad = 0; const chk = (n, c, i = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + ' ' + i); if (!c) bad++; };
+await p.selectOption('#planLayer', 'cover'); await p.waitForTimeout(6000);
+chk('coverage controls shown', await p.isVisible('#planCover'));
+let st = await p.inputValue('#cvLo'); const t1 = await p.textContent('#cvStat'); console.log(t1);
+chk('computed with one sensor (own ship)', /Probable .*possible .*not detectable/.test(t1) && /1 sensor/.test(t1));
+const r1 = await p.evaluate(() => window.__sonarTDA.plan.cov ? 1 : 0);
+await p.screenshot({ path: '/tmp/claude-0/shots/cover1.png', fullPage: true });
+await p.selectOption('#bfKind', 'grid'); await p.fill('#bfN', '16'); await p.fill('#bfSp', '4'); await p.click('#bfLay'); await p.waitForTimeout(500);
+const t2 = await p.textContent('#cvStat'); chk('adding buoys marks the map out of date', /OUT OF DATE/.test(t2), t2);
+await p.click('#cvUpdate'); await p.waitForTimeout(8000);
+const t3 = await p.textContent('#cvStat'); console.log(t3); chk('updated with 17 sensors, no stale flag', /17 sensors/.test(t3) && !/OUT OF DATE/.test(t3), t3);
+const g = s => +(/Probable (\d+(?:\.\d)?)%/.exec(s) || [])[1]; chk('more sensors give at least as much probable coverage', g(t3) >= g(t1), g(t1) + ' -> ' + g(t3));
+await p.fill('#cvHi', '90'); await p.waitForTimeout(500); const t4 = await p.textContent('#cvStat'); chk('raising the probable threshold re-bands without recomputing and lowers green', g(t4) <= g(t3) && !/Computing/.test(t4), g(t3) + ' -> ' + g(t4));
+await p.fill('#cvHi', '50'); await p.selectOption('#cvMode', 'passive'); await p.waitForTimeout(8000);
+const t5 = await p.textContent('#cvStat'); chk('passive-only mode recomputed', /17 sensors/.test(t5), t5);
+await p.screenshot({ path: '/tmp/claude-0/shots/cover2.png', fullPage: true });
+const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#cvPng')]); const f = await dl.path(); chk('picture saved as PNG', (await import('node:fs')).readFileSync(f).slice(1, 4).toString() === 'PNG');
+await p.selectOption('#planLayer', 'pd1'); await p.waitForTimeout(500); chk('switching overlay hides the coverage controls', !(await p.isVisible('#planCover')));
+chk('no errors', errs.length === 0, errs.slice(0, 2).join('|'));
+await b.close(); process.exit(bad ? 1 : 0);
