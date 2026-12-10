@@ -4,9 +4,10 @@
 // Prefix ndg. Pure and DOM-free apart from the Blob/File it is given.
 import { ncDetect, ncOpen, ncOpenBlob, ncReadAsync, ncSelection, NcError } from './netcdf.js';
 import { h5Signature, H5_CODE_TEXT, H5_FILTER_NAMES } from './hdf5.js';
-import { nciSummary } from './oceanimport.js';
+import { nciSummary, nciIdentify } from './oceanimport.js';
+import { cvgBuild, cvgBuildAsync } from './curvi.js';
 
-const NDG_MEM_LIMIT = 256 * 1048576;
+const NDG_MEM_LIMIT = 64 * 1048576;
 const ndgHex = u8 => Array.from(u8, b => b.toString(16).padStart(2, '0')).join(' ');
 const ndgCode = e => (e && (e.h5code || e.code)) || 'ERROR';
 const ndgMsg = e => String(e && e.message ? e.message : e).replace(/^H5-\d\d: /, '').replace(/\s+/g, ' ').slice(0, 300);
@@ -71,9 +72,19 @@ export async function ndgCheck(file, { app = '', maxVars = 80 } = {}) {
       catch (e) { fail(`read a sample of ${v.name}`, e); }
     }
     step(`read a sample of every variable`, varsOk === varsTried, `${varsOk} of ${varsTried}`);
+    // v82: curvilinear model grids are seen through a regular-grid view
+    let G = F;
+    if (nciIdentify(F).layout === 'curvilinear') {
+      try {
+        G = F.src && F.src.kind === 'mem' ? cvgBuild(F) : await cvgBuildAsync(F);
+        const c = G.curvilinear; step('resample the curvilinear grid', true, `${c.ni} x ${c.nj} model cells -> ${c.nLat} x ${c.nLon} regular`);
+        L.push(`Curvilinear: ${G.notes.join(' ')}`); sig = (sig ? sig + ' ' : '') + `cv${c.ni}x${c.nj}`;
+        const tv = G.vars.find(v => v.gridded && v.dims.length >= 3); if (tv) { const s = ndgSample(tv); s.start = s.start.map((x, k) => (k >= s.start.length - 2 ? Math.floor(tv.shape[k] / 2) - Math.floor(s.count[k] / 2) : x)); await ncReadAsync(G, tv.name, s, { raw: true }); step(`read ${tv.name} through the regular grid`, true); }
+      } catch (e) { fail('resample the curvilinear grid', e); G = F; }
+    }
     // what the importer would use
     try {
-      const S = nciSummary(F), id = S.roles;
+      const S = nciSummary(G), id = S.roles;
       roles = [id.T.length ? 'T' : '', id.S.length ? 'S' : '', id.c.length ? 'c' : '', id.z ? 'z' : '', id.lat ? 'lat' : '', id.lon ? 'lon' : '', id.bathy ? 'bathy' : '', id.time ? 'time' : ''].filter(Boolean).join(' ');
       step('identify what the importer can use', true, `${S.layout}; ${roles || 'nothing recognised'}`);
       L.push(`Importer view: layout ${S.layout}; recognised ${roles || 'nothing'}`);

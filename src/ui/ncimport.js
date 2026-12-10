@@ -15,6 +15,7 @@ import { drawProfiles } from './draw.js';
 import { gtfIsTiff, gtfIsZip, gtfImportFiles, gtfTidShares, gtfTidSentence } from '../data/geotiff.js';
 import { oclNetcdf, oclCovers, OCL_READY, OCL_MONTH_NAMES } from '../data/oceanclim.js';
 import { ndgCheck } from '../data/ncdiag.js';
+import { cvgBuild, cvgBuildAsync, cvgWith } from '../data/curvi.js';
 import { BRAND } from './branding.js';
 
 // Files up to this size are read into memory at once; larger ones are opened lazily (header only) and only the byte ranges a profile or a seabed
@@ -72,11 +73,14 @@ export function nciSeabedLabel(state) {
 export async function nciOpenFile(blob, opts = {}) {
   const name = blob.name || opts.name || 'file.nc', limit = opts.memLimit ?? NCI_MEM_LIMIT;
   try {
-    if (blob.size <= limit) return { file: ncOpen(new Uint8Array(await blob.arrayBuffer()), { name }), lazy: false, name, error: null };
+    if (blob.size <= limit) { let file = ncOpen(new Uint8Array(await blob.arrayBuffer()), { name }); if (nciIdentify(file).layout === 'curvilinear') file = cvgBuild(file); return { file, lazy: false, name, error: null }; }
     const head = await ncOpenBlob(blob, { name });
     const lz = { head, blob, ranges: [] };
     const small = head.vars.filter(v => v.dims.length <= 1 || (v.slabBytes || 0) * Math.max(1, v.isRecord ? head.numrecs : 1) <= 1048576).map(v => ({ name: v.name }));
-    return { file: await nciPrefetch(lz, small), lazy: lz, name, error: null };
+    let file = await nciPrefetch(lz, small);
+    /* v82: curvilinear model grids: a regular-grid view; later prefetches are translated to the model cells they need */
+    if (nciIdentify(head).layout === 'curvilinear') { lz.vfile = await cvgBuildAsync(head); file = cvgWith(lz.vfile, file); }
+    return { file, lazy: lz, name, error: null };
   } catch (e) {
     return { file: null, lazy: false, name, error: { code: e.code || 'ERROR', message: e.message || String(e), hint: e.hint || '', h5code: e.h5code || '', format: e.format || '', where: e.where || '' } };
   }
@@ -99,6 +103,10 @@ export async function nciOpenAny(list, opts = {}) {
 }
 /** Lazy files: fetch the byte ranges of the given reads ({ name, sel }) and return a file object whose reads are served from everything fetched so far. */
 export async function nciPrefetch(lz, reqs) {
+  if (lz.vfile) { const src = await nciPrefetchSrc(lz, reqs.flatMap(q => lz.vfile.virtual.sourceReqs(q.name, q.sel))); return cvgWith(lz.vfile, src); }
+  return nciPrefetchSrc(lz, reqs);
+}
+async function nciPrefetchSrc(lz, reqs) {
   if (lz.head.format === 'hdf5') { for (const q of reqs) await ncPrefetchH5(lz.head, q.name, q.sel); return lz.head; }
   for (const q of reqs) for (const r of ncByteRanges(lz.head, q.name, q.sel)) {
     if (lz.ranges.some(h => r.off >= h.off && r.off + r.len <= h.off + h.u8.length)) continue;
@@ -143,6 +151,28 @@ export async function nciPrefetchBox(lz, file, area, timeIndex, names) {
     reqs.push({ name, sel });
   }
   return nciPrefetch(lz, reqs);
+}
+
+/** v81: the file check report (data/ncdiag.js) in its own dialog, with Copy and Save (also used by the Ocean data view). */
+export async function nciReportDialog(f) {
+  const $ = id => document.getElementById(id), el = (tag, attrs) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); return e; };
+  if (!document.getElementById('nciStyle')) { const st = el('style', { id: 'nciStyle' }); st.textContent = NCI_CSS; document.head.appendChild(st); }
+  let d = $('ndgDlg');
+  if (!d) {
+    d = el('dialog', { id: 'ndgDlg', 'aria-labelledby': 'ndgTitle' });
+    d.innerHTML = `<div class="nciHead"><h2 id="ndgTitle">File check report</h2><span class="sp"></span><button type="button" id="ndgCopy">Copy</button><button type="button" id="ndgSave">Save as text</button><button type="button" id="ndgClose">Close</button></div>
+      <div class="ndgLine"><span class="hint">Feedback line:</span> <code id="ndgLine"></code></div><pre id="ndgText" tabindex="0"></pre><div id="ndgMsg" class="hint" aria-live="polite"></div>`;
+    document.body.appendChild(d);
+    $('ndgClose').addEventListener('click', () => d.close());
+    $('ndgCopy').addEventListener('click', async () => { const t = $('ndgText').textContent; try { await navigator.clipboard.writeText(t); $('ndgMsg').textContent = 'Copied.'; } catch (e) { const r = document.createRange(); r.selectNodeContents($('ndgText')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); $('ndgMsg').textContent = 'Copying is blocked here: the report is selected, press Ctrl+C.'; } });
+    $('ndgSave').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('ndgText').textContent], { type: 'text/plain' })); a.download = (d.dataset.name || 'file').replace(/[^A-Za-z0-9._-]+/g, '_') + '_check.txt'; document.body.appendChild(a); a.click(); a.remove(); });
+  }
+  d.dataset.name = f.name || 'file';
+  $('ndgLine').textContent = ''; $('ndgText').textContent = `Checking ${f.name} (${(f.size / 1048576).toFixed(1)} MB)…`; $('ndgMsg').textContent = '';
+  if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+  const r = await ndgCheck(f, { app: BRAND.version });
+  $('ndgLine').textContent = r.line; $('ndgText').textContent = r.text;
+  d.dataset.code = r.code;
 }
 
 // ---------- pure pipeline ----------
@@ -544,25 +574,7 @@ export function createNcImport(ctx) {
       ${conv}<div class="nciRow"><button type="button" id="nciErrReport">File check report…</button><span class="hint">Lists what was found in the file and the step that failed (no data values), with one line to send back.</span></div>Nothing in the scenario was changed.</div>`;
     $('nciErrReport').addEventListener('click', () => showReport(f));
   }
-  /** v81: the file check report (data/ncdiag.js) in its own dialog, with Copy and Save. */
-  async function showReport(f) {
-    let d = $('ndgDlg');
-    if (!d) {
-      d = el('dialog', { id: 'ndgDlg', 'aria-labelledby': 'ndgTitle' });
-      d.innerHTML = `<div class="nciHead"><h2 id="ndgTitle">File check report</h2><span class="sp"></span><button type="button" id="ndgCopy">Copy</button><button type="button" id="ndgSave">Save as text</button><button type="button" id="ndgClose">Close</button></div>
-        <div class="ndgLine"><span class="hint">Feedback line:</span> <code id="ndgLine"></code></div><pre id="ndgText" tabindex="0"></pre><div id="ndgMsg" class="hint" aria-live="polite"></div>`;
-      document.body.appendChild(d);
-      $('ndgClose').addEventListener('click', () => d.close());
-      $('ndgCopy').addEventListener('click', async () => { const t = $('ndgText').textContent; try { await navigator.clipboard.writeText(t); $('ndgMsg').textContent = 'Copied.'; } catch (e) { const r = document.createRange(); r.selectNodeContents($('ndgText')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); $('ndgMsg').textContent = 'Copying is blocked here: the report is selected, press Ctrl+C.'; } });
-      $('ndgSave').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('ndgText').textContent], { type: 'text/plain' })); a.download = (d.dataset.name || 'file').replace(/[^A-Za-z0-9._-]+/g, '_') + '_check.txt'; document.body.appendChild(a); a.click(); a.remove(); });
-    }
-    d.dataset.name = f.name || 'file';
-    $('ndgLine').textContent = ''; $('ndgText').textContent = `Checking ${f.name} (${(f.size / 1048576).toFixed(1)} MB)…`; $('ndgMsg').textContent = '';
-    if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
-    const r = await ndgCheck(f, { app: BRAND.version });
-    $('ndgLine').textContent = r.line; $('ndgText').textContent = r.text;
-    d.dataset.code = r.code;
-  }
+  const showReport = f => nciReportDialog(f);
   function render() {
     const S = N.sum, id = S.roles, cov = S.coverage, A = state.area, f = N.open.file;
     const canOcean = (id.T.length || id.c.length) && (id.layout === 'grid' || id.layout === 'profiles'), canSea = !!id.bathy && id.layout === 'grid';

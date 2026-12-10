@@ -28,6 +28,8 @@
 body { background: var(--bg); color: var(--fg); font: 14px/1.4 var(--body); padding-inline: 16px; padding-block: 12px 24px; }
 header { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 18px; padding-bottom:10px; }
 /* v76: the Manual button made the header wrap on a 1366 px laptop: tighter gaps and a capped status line (full text in its tooltip) below 1500 px */
+/* v82: the Ocean data tab: the status line narrower again and gaps 8 px below 1400 px */
+@media (max-width: 1400px) { header { column-gap:8px !important; } #status { max-width:84px !important; } }
 @media (max-width: 1500px) { header { column-gap:10px; } header > button, header .bar button { padding-left:7px; padding-right:7px; } #status { max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; vertical-align:baseline; } }
 h1 { font: 700 26px/1 var(--display); letter-spacing:.04em; text-transform:uppercase; margin:0; }
 h1 span { color: var(--accent); }
@@ -255,6 +257,8 @@ button.plnPrimary { background:var(--accent); color:var(--bg); border-color:var(
 .plnTrack { height:8px; border-radius:4px; background:var(--line); overflow:hidden; } .plnFill { height:100%; width:0; background:var(--accent); border-radius:4px; transition:width .2s; }
 /* Engagement view (ui/engageui.js): full-width playback of the living engagements */
 .center.eng .plotrow, .center.eng .cbrow, .center.eng .lower, .center.eng .secview, .center.eng #secBanner { display:none !important; }
+.center.ovw .plotrow, .center.ovw .cbrow, .center.ovw .lower, .center.ovw .secview, .center.ovw #secBanner, .center.ovw #fqBar, .center.ovw #fqPlot, .center.ovw #slowHint { display:none !important; }
+body.ovwMode #controls { display:none; } body.ovwMode .layout { grid-template-columns:minmax(0,1fr); }
 body.engMode:not(.engRail) #controls { display:none; } body.engMode:not(.engRail) .layout { grid-template-columns:minmax(0,1fr); }
 #engView { display:flex; flex-direction:column; gap:8px; min-width:0; } #engView[hidden] { display:none; }
 #engTop { display:flex; flex-direction:column; gap:6px; position:sticky; top:0; z-index:5; background:var(--bg); padding:4px 0 0; }
@@ -361,7 +365,7 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
 <header>
   <h1>Sonar <span>TDA</span></h1>
   <span id="status" role="status">Starting…</span>
-  <div class="bar" id="viewSwitch" role="group" aria-label="Workspace view"><button type="button" data-v="section" aria-pressed="true" title="Range-depth section: what the sensor unit's sonar hears toward the target unit">Section</button><button type="button" data-v="scenario" aria-pressed="false" title="Build the situation on the map: units, sensors and buoys, ocean, coverage, weapons and the scenario clock">Scenario</button><button type="button" data-v="planner" aria-pressed="false" title="Fleet force planner: let the offline solver propose plans for your forces">Planner</button><button type="button" data-v="engage" aria-pressed="false" title="Living engagements: watch a scripted, simulated submarine engagement play out">Engagement</button></div>
+  <div class="bar" id="viewSwitch" role="group" aria-label="Workspace view"><button type="button" data-v="section" aria-pressed="true" title="Range-depth section: what the sensor unit's sonar hears toward the target unit">Section</button><button type="button" data-v="scenario" aria-pressed="false" title="Build the situation on the map: units, sensors and buoys, ocean, coverage, weapons and the scenario clock">Scenario</button><button type="button" data-v="ocean" aria-pressed="false" title="Ocean data: look into an ocean file (or the built-in ocean): fields by depth and time, the water column at any point, ship and submarine for a section">Ocean data</button><button type="button" data-v="planner" aria-pressed="false" title="Fleet force planner: let the offline solver propose plans for your forces">Planner</button><button type="button" data-v="engage" aria-pressed="false" title="Living engagements: watch a scripted, simulated submarine engagement play out">Engagement</button></div>
   <span class="spacer"></span>
   <button type="button" id="mnBtn" title="Training manual: from first principles to fluent use, with exercises, model answers and a PDF download">Manual</button><button type="button" id="gdBtn" title="User guide: every feature explained, guided tours, keyboard shortcuts">Guide</button>
   <button type="button" id="demoBtn" title="Living engagements to watch, and ready-made planner set-ups">Demonstrations</button>
@@ -506,6 +510,7 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
       </details>
     </section>
     <section id="engView" hidden aria-label="Engagement playback"></section>
+    <section id="ovwView" hidden aria-label="Ocean data"></section>
     <p class="note secview">Two-dimensional range-independent sound speed, ray-based incoherent transmission loss (triangular beams), Francois-Garrison absorption, Rayleigh seabed loss, rough-surface loss, Wenz ambient noise, first-order surface, bottom and volume reverberation, and a vertical transmit/receive beam for active sonar. Presets are illustrative placeholders, not validated platform data.</p>
   </main>
 </div>

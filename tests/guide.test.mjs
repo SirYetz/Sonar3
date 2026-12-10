@@ -55,7 +55,7 @@ t('every tour ends on a centred summary step', GD_TOURS.every(x => x.steps[x.ste
 for (const s of [...GD_SHORTCUTS, ...GD_MOUSE]) { const [f, sub] = s.proof; t(`shortcut "${s.where}: ${s.keys}" handled in ${f}`, read(f).includes(sub), sub); }
 
 // 4. UI labels the guide quotes exist in the app's code
-const LABELS = ['Reset to defaults', 'Demonstrations', 'Copy JSON', 'Download file', 'Save in this browser', 'Load pasted', 'Open file…', 'Load demonstration', 'Run sweep', 'Larger', 'Ray paths', 'Add waypoints', 'Undo waypoint',
+const LABELS = ['Ocean data', 'Show section', 'Place ship', 'Place sub', 'Use as the ocean', '3D surface', 'Built-in ocean', 'Reset to defaults', 'Demonstrations', 'Copy JSON', 'Download file', 'Save in this browser', 'Load pasted', 'Open file…', 'Load demonstration', 'Run sweep', 'Larger', 'Ray paths', 'Add waypoints', 'Undo waypoint',
   'Clear waypoints', 'Lay field', 'Remove laid buoys', 'Update coverage', 'Draw search box', 'Save picture', 'Rank positions', 'Lay buoy here', 'Add at map centre', 'Place on map', 'Import NetCDF or GeoTIFF…', 'Use this box', 'World map…', 'Whole region', 'Zoom to box', 'Every bearing…', 'Use for this area', 'Show in 3D', 'Draw area', 'Type positions', 'Import file…', 'Remember on this computer', 'Add remembered', 'Launch torpedo',
   'Run script (all seeds)', 'New seed', 'Restart', 'Whole map', 'Show truth', "Show red's picture", 'Mil symbols', 'Settings rail', 'Map key', 'Key events only', 'Back to engagement', 'Open in Section view…', 'Pause here',
   'Properties', 'Undo apply', 'Play it out in Engagement', 'Move this front / eddy to the map', 'Area centre at a real position', 'Bearing to contact', 'Open section from here', 'Use as sensor', 'Use as target',

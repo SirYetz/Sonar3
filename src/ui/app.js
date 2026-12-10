@@ -437,6 +437,9 @@ function setRole(kind, id) {
 }
 // Engagement view: living demonstrations played back on their own full-width map (ui/engageui.js).
 const eng = (typeof createEngageUI === 'function' ? createEngageUI : sstEngStub)({ state, $, cssv, onStatus: setStatus, demos: typeof ENGAGE_DEMOS !== 'undefined' ? ENGAGE_DEMOS : [], onOpenSection: res => engSec.enter(res) });
+/* v82: Ocean data view (both builds) */
+const ovw = typeof createOceanView === 'function' ? createOceanView({ state, $, cssv, changed: () => { cache = {}; sweep = null; syncBounds(); syncMode(); controls.refresh(); syncBanner(); if (plan.syncControls) plan.syncControls(); if (plan.syncOcean) plan.syncOcean(); recompute(); },
+  openSection: () => setView('section'), open3d: (fn, opts) => { if (!view3d) return false; view3d.open(fn, opts || {}); return true; } }) : null;
 // Section view from an engagement (right-click a unit in the Engagement view, paused): the user's scenario is set aside and restored exactly on leaving.
 // restoring re-links state.sonar to the sensor unit's own sonar object without any other repair, so the restored scenario is exactly the saved one
 const engSecRefresh = restoring => { if (restoring) { const u = secSensor(); if (u && u.sonar) state.sonar = u.sonar; } else aliasSonar(); cache = {}; sweep = null; inflight = null; reqId++; fieldRunner.cancel(); syncBounds(); controls.refresh(); plan.roleUI(); try { if (plan.syncOcean) plan.syncOcean(); } catch (e) { console.warn('ocean panel sync failed:', e); } syncBanner(); };
@@ -460,16 +463,18 @@ function syncBanner() {
   const so = $('sonarOwner'); if (so) so.innerHTML = `The sonar of the <b>sensor unit, ${appEsc(o.name)}</b>. Every unit has its own sonar: choose the sensor unit in ${APP_FULL ? 'Scenario &gt; Units' : 'Sensor and target'}.`;
 }
 const appEsc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const VIEW_HINTS = { section: 'Section: range-depth view of what the sensor unit\'s sonar hears toward the target unit.', scenario: 'Scenario: build the situation: units, sensors, ocean, coverage. Right-click a unit for more.', planner: 'Planner: let the solver propose plans for your forces, then apply one to the scenario.', engage: 'Engagement: watch a living engagement play out.' };
+const VIEW_HINTS = { ocean: 'Ocean data: look into an ocean file: fields by depth and time, the water column at any point, ship and submarine for a section.', section: 'Section: range-depth view of what the sensor unit\'s sonar hears toward the target unit.', scenario: 'Scenario: build the situation: units, sensors, ocean, coverage. Right-click a unit for more.', planner: 'Planner: let the solver propose plans for your forces, then apply one to the scenario.', engage: 'Engagement: watch a living engagement play out.' };
 function setView(v) {
   if (v === 'plan') v = 'scenario';
   if (engSec && engSec.active() && v !== 'section') engSec.exit(false);
-  const prev = viewMode, mapView = v === 'scenario' || v === 'planner'; viewMode = v; document.querySelector('.center').classList.toggle('plan', mapView); $('planView').hidden = !mapView;
+  const prev = viewMode, mapView = v === 'scenario' || v === 'planner'; viewMode = v; document.querySelector('.center').classList.toggle('plan', mapView); if ($('planView')) $('planView').hidden = !mapView;
   if ($('viewHint')) $('viewHint').textContent = VIEW_HINTS[v] || '';
-  document.querySelector('.center').classList.toggle('eng', v === 'engage'); document.body.classList.toggle('engMode', v === 'engage'); $('engView').hidden = v !== 'engage';
+  document.querySelector('.center').classList.toggle('eng', v === 'engage'); document.body.classList.toggle('engMode', v === 'engage'); if ($('engView')) $('engView').hidden = v !== 'engage';
+  document.querySelector('.center').classList.toggle('ovw', v === 'ocean'); document.body.classList.toggle('ovwMode', v === 'ocean'); if (ovw) { if (v === 'ocean') ovw.show(); else ovw.hide(); }
   document.querySelectorAll('#viewSwitch button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
   syncBanner();
   if (v !== 'engage') eng.hide();
+  if (v === 'ocean') { plan.hide(); return; }
   if (v === 'engage') { plan.hide(); eng.show(); } else if (mapView) { syncBounds(); plan.show(v); } else {
     plan.hide();
     const tg = secTarget(); if ((prev === 'scenario' || prev === 'planner') && state._secBearing == null && tg) { const r = pairRangeBearing(state.area, secSensor(), tg).range; state.target.marker = r > 0 && r <= state.view.rmax ? { r, z: tg.kind === 'submarine' ? state.target.depth : Math.max(5, tg.z) } : null; }
@@ -1323,7 +1328,7 @@ function init() {
   syncBanner(); if ($('viewHint')) $('viewHint').textContent = VIEW_HINTS.section;
   recompute();
 }
-window.__sonarTDA = { state, plan, eng, engSec, fieldRunner, fieldLog, appFull: APP_FULL, get classBar() { return classBar; }, get splash() { return splash; }, get selfCheck() { return selfCheck; }, secComposite, secExport, recompute,
+window.__sonarTDA = { state, plan, eng, engSec, ovw, fieldRunner, fieldLog, appFull: APP_FULL, get classBar() { return classBar; }, get splash() { return splash; }, get selfCheck() { return selfCheck; }, secComposite, secExport, recompute,
   fq: { list: () => fqList(), done: () => fqDone(), busy: () => !!fqJob, rows: () => fqRows().map(q => ({ f: q.f, far1: q.row ? q.row.maxRange1 : null, far2: q.row ? q.row.maxRange2 : null, tl: q.tl })), band: () => !!cache.band, shownHz: () => cache.fHz, cacheSize: () => fqCache.size, layout: () => fqPlotLayout }, serialize: () => serializeScenario(engSec && engSec.active() ? { ...state, ...engSec.savedUser() } : state, ''), setView, setRole, secBathy, secBearing, secRangeDep, get spans() { return cache.spans || []; },
   sfx: { checks: () => sfxChecksNow(), assume: () => sfxAssumeText(), labels: () => sfxLabelsText(), footer: () => sfxLastFooter.slice(), withPrint: fn => sfxWithPrint(fn), composite: () => secComposite(), spread: () => ({ state: sfxSp.state, calc: sfxSpreadCalc(), key: sfxSp.key === cache.sig }),
     pinA: () => sfxPinA(), clearA: () => sfxClearA(), cmp: () => (cmpA ? { diffs: sfxCmpDiffs(), text: sfxCmpText() } : null), setDiff: on => { cmpDiff = !!on; render(); }, before: () => sfxBeforePrint(), after: () => sfxAfterPrint() }, get field() { return cache.field; }, get layout() { return sspLayout; } }; // test hook

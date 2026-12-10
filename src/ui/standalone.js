@@ -15,7 +15,7 @@ import { unitFactor, unitLabel, toDisp } from '../common/units.js';
 
 // Guide: only what the Section page offers (evaluated once, before ui/app.js creates the guide).
 {
-  const keep = { start: ['overview', 'files', 'reset', 'privacy'], section: null, scenario: ['terrain', 'realpos', 'worldmap', 'netcdf', 'realdata', 'features', 'view3d'], display: null, physics: null, units: null, keys: null, glossary: null, faq: ['netcdf4', 'downloads', 'stuck'] };
+  const keep = { start: ['overview', 'files', 'reset', 'privacy'], section: null, oceandata: null, scenario: ['terrain', 'realpos', 'worldmap', 'netcdf', 'realdata', 'features', 'view3d'], display: null, physics: null, units: null, keys: null, glossary: null, faq: ['netcdf4', 'downloads', 'stuck'] };
   const drop = { section: ['fromeng'], physics: ['engphys', 'dynamics'] };
   for (let i = GD_CHAPTERS.length - 1; i >= 0; i--) {
     const ch = GD_CHAPTERS[i];

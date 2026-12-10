@@ -592,7 +592,8 @@ export function h5Open(src, { name = '' } = {}) {
   if (dimsGuessed) ctx.warnings.push({ code: H5_CODES.DIMS, text: 'Some variables have no NetCDF-4 dimension list: their dimensions were named phony_dim_N by length.' });
   const isNc4 = dims.some(q => !q.phony) || '_NCProperties' in gA.hidden;
   const label = `${isNc4 ? 'NetCDF-4' : 'HDF5'} (HDF5 superblock version ${ctx.sbVersion}${ctx.base ? `, after a ${ctx.base}-byte user block` : ''})`;
-  return { format: 'hdf5', version: ctx.sbVersion, formatLabel: label, isNetcdf4: isNc4, name, size: src.size, numrecs: 0, recsize: 0, headerBytes: 0, dims,
+  const recD = dims.find(q => q.isRecord);
+  return { format: 'hdf5', version: ctx.sbVersion, formatLabel: label, isNetcdf4: isNc4, name, size: src.size, numrecs: recD ? recD.len : 0, recsize: 0, headerBytes: 0, dims,
     recordDim: dims.find(q => q.isRecord) || null, attrs: gA.attrs, attrTypes: gA.types, vars, warnings: ctx.warnings.map(w => `[${w.code}] ${w.text}`), h5warnings: ctx.warnings,
     src, h5: ctx, ncProperties: gA.hidden._NCProperties || '' };
 }

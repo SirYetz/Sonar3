@@ -1101,6 +1101,34 @@ User: "place names, eez, also military areas and other important lines, like lat
 - Tests: tests/mapfeatures.test.mjs (27); tools/worldmap2_check.mjs (24). Branding v79. Section-only page 26 MB (from 1 MB) by the user's choice.
 - Full suite (119 entries incl. worldmap2_check and mapfeatures tests): all pass (worldmap shading test rewritten for the removed baked contour lines; ocean_check timed out once under load and passes alone). Published v79: full app 1796818591-559b, standalone 1796818595-1e2d. Package sonar-tda-package-2026-12-09d.zip.
 
+## v82 — curvilinear model grids + Ocean data view (2026-12-10)
+- User's real file (his own network, cannot be shared): Check a file… gave "TDA v81 nc cdf2 OK vars 17/17 [lat lon]".
+  - NetCDF 64-bit offset, about 200 MB; up to 1 GB seen.
+  - Variables: zc, longitude, latitude, botz, time, eta, salt, u, v, temp, wind_u, wind_v, Kz, sound, sound_channel, sonic_depth, dens.
+  - Layout "curvilinear grid (not supported yet)": 2-D lat/lon. So the blocker was the grid, not the format.
+  - Dimension shapes are still to come from the user.
+- NEW src/data/curvi.js: regular-grid view of a curvilinear model, nearest model cell, lazy-capable.
+  - Hooks: file.virtual in data/netcdf.js; ncimport nciOpenFile / nciPrefetch translation.
+  - zc per cell is handled.
+  - ncdiag reports it ("cvNIxNJ" in the feedback line plus a resample step).
+  - NetCDF-4 numrecs fix.
+  - Importer names: zc, sound, botz…
+- NEW Ocean data view (user's design: own tab, both builds):
+  - data/oceanfield.js: layers, slices, columns; computed c, sigma-t, SLD and axis when missing.
+  - ui/oceanview.js: map with depth and time sliders; currents as arrows; hover; the column at a click (file SLD/channel first); Use as the ocean; place ship and sub -> Show section (moves the area, gridded file water, file seabed, opens Section); 3D surface (field draped on the surface).
+  - Built-in WOA as a source.
+  - Report dialog shared (nciReportDialog).
+  - view3d sheet name ("Surface field").
+  - setView guards for the Section-only page (planView/engView absent).
+  - Section-only page keeps a Section / Ocean data switch.
+- Tests:
+  - NEW tests/curvi.test.mjs 19, tests/oceanfield.test.mjs 16;
+  - tools/make_curvi_fixture.py -> tests/fixtures/curvi (3 files, 2 MB);
+  - NEW tools/oceanview_check.mjs (both builds).
+- Guide: new chapter "Ocean data view" (4 sections, kept in the Section-only guide); tour step "Five workspaces". docs/OCEANDATA.md. Branding v82.
+- The fifth tab wrapped the header at 1366 px (guide/layout checks): status capped at 84 px and 8 px gaps below 1400 px. section_standalone_check now expects the Section / Ocean data switch.
+- Full suite /tmp/ra82: 78 test files + 48 checks, all pass (3 re-run after the fixes). Published both, pushed to GitHub.
+
 ## v81 — NetCDF-4 / HDF5 import (no conversion) + file check report with error codes (2026-12-10)
 - User: "push to GitHub at the end of every publish" (now in HANDOVER / NEXT_CHAT_PROMPT as a USER RULE). Idea: read NetCDF files the way CSIRO's DIVE does, then test on his own networks with error codes to feed back.
 - DIVE is closed and discontinued (built on Java NetCDF libraries), so its code cannot be copied. Instead: NEW src/data/hdf5.js (h5), a pure-JS HDF5 reader from the HDF5 File Format Spec (no WASM: works where WebAssembly is disabled), ~60 KB.

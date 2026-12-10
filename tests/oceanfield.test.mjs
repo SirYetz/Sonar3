@@ -1,0 +1,36 @@
+// Ocean data view, data side (src/data/oceanfield.js): layers, slices, columns and derived quantities on the curvilinear model fixture, a regular
+// World Ocean Atlas-like grid and a NetCDF-4 copy. Oracles: the file's own values at the same cells, UNESCO 1981 check values, hand-built columns.
+import { readFileSync } from 'node:fs';
+import { ncOpen, ncRead } from '../src/data/netcdf.js';
+import { cvgBuild } from '../src/data/curvi.js';
+import { odvLayers, odvSlice, odvColumn, odvCellAt, odvSigmaT, odvSldAxis, odvSliceReqs, odvStride } from '../src/data/oceanfield.js';
+let fails = 0, passes = 0;
+const ok = (n, c, i = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  ' + i)); if (c) passes++; else fails++; };
+const J = o => JSON.stringify(o), F = p => new Uint8Array(readFileSync(new URL('./fixtures/' + p, import.meta.url)));
+ok('sigma-t: UNESCO 1981 check value S 35, T 25 -> 23.3 kg/m3 (within 0.05)', Math.abs(odvSigmaT(25, 35) - 23.34) < 0.05, odvSigmaT(25, 35));
+ok('sigma-t: S 35, T 5 -> 27.67 (within 0.05)', Math.abs(odvSigmaT(5, 35) - 27.67) < 0.05, odvSigmaT(5, 35));
+ok('SLD and axis: duct to 60 m, minimum at 800 m', J(odvSldAxis([0, 30, 60, 200, 800, 1500], [1520, 1521, 1522, 1505, 1490, 1500])) === J({ sld: 60, axis: 800 }));
+ok('SLD 0 when sound speed falls from the surface; no axis when the minimum is the deepest level', J(odvSldAxis([0, 50, 100], [1530, 1520, 1510])) === J({ sld: 0, axis: NaN }));
+const V = cvgBuild(ncOpen(F('curvi/shoc_like_cdf2.nc'), { name: 's' })), I = odvLayers(V);
+ok('model file: layers include temp, salt, currents, wind stress, sound, dens, eta, seabed, sonic depth, channel; nothing derived (the file has them)', ['var:temp', 'var:salt', 'vec:u', 'vec:wind_u', 'var:sound', 'var:dens', 'var:eta', 'var:botz', 'var:sonic_depth', 'var:sound_channel'].every(k => I.layers.some(L => L.key === k)) && !I.layers.some(L => L.derived), J(I.layers.map(L => L.key)));
+ok('depth levels shallow first, from negative zc', J(I.depths.map(q => q.z)) === J([1.5, 8, 20, 40, 75, 120, 200, 300, 500, 800]));
+const L = I.layers.find(q => q.key === 'var:temp'), s = odvSlice(V, I, L, 2, I.depths[3].k, 1), raw = ncRead(V, 'temp', { time: 2, k: I.depths[3].k }).data;
+ok('temperature slice = the file values at the same cells (time 2, 40 m)', s.nLat * s.nLon === raw.length && Array.from(s.v).every((x, i) => Object.is(x, Math.fround(raw[i])) || (Number.isNaN(x) && Number.isNaN(raw[i]))), `${s.nLat}x${s.nLon}`);
+const Lb = I.layers.find(q => q.key === 'var:botz'), sb = odvSlice(V, I, Lb, 0, 0, 1);
+ok('seabed shown as positive depth (botz negative heights)', sb.range[0] > 0 && sb.range[1] > 500, J(sb.range));
+const Lv = I.layers.find(q => q.key === 'vec:u'), sv = odvSlice(V, I, Lv, 1, I.depths[0].k, 1), i0 = Array.from(sv.v).findIndex(Number.isFinite);
+ok('current slice: speed = |(u, v)| with both components kept for the arrows', i0 >= 0 && Math.abs(sv.v[i0] - Math.hypot(sv.u[i0], sv.w[i0])) < 1e-6);
+const c = odvCellAt(V, I, -34.7, 151.9), col = odvColumn(V, I, c.a, c.b, 1);
+ok('column: wet levels to the seabed, sound speed from the file, sigma-t computed, 2-D fields of the cell', col.wetLevels === 7 && col.bottom === 200 && /file \(sound\)/.test(col.cSource) && col.rho.slice(0, 7).every(Number.isFinite) && col.surface.sonic_depth === ncRead(V, 'sonic_depth', { time: 1, lat: c.a, lon: c.b }).data[0], J({ w: col.wetLevels, b: col.bottom, s: col.surface }));
+ok('a point outside the grid has no cell', odvCellAt(V, I, -20, 120) === null);
+const W = ncOpen(F('netcdf/woa_like.nc'), { name: 'w' }), IW = odvLayers(W);
+ok('WOA-like grid: computed sound speed, sigma-t, SLD and channel axis offered (the file has only T and S)', ['der:c', 'der:rho', 'der:sld', 'der:axis'].every(k => IW.layers.some(q => q.key === k)), J(IW.layers.map(q => q.key)));
+const Lc = IW.layers.find(q => q.key === 'der:c'), sc = odvSlice(W, IW, Lc, 0, IW.depths[0].k, 1);
+ok('computed sound speed within the ocean range', sc.range[0] > 1440 && sc.range[1] < 1560, J(sc.range));
+const Ls = IW.layers.find(q => q.key === 'der:sld'), ss = odvSlice(W, IW, Ls, 0, 0, 1);
+ok('computed SLD map has values', ss.wet > 50, ss.wet);
+const N4 = cvgBuild(ncOpen(F('curvi/shoc_like_nc4.nc'), { name: 'n' })), I4 = odvLayers(N4), s4 = odvSlice(N4, I4, I4.layers.find(q => q.key === 'var:temp'), 2, I4.depths[3].k, 1);
+ok('NetCDF-4 copy: the same slice', Array.from(s4.v).every((x, i) => Object.is(x, s.v[i])));
+ok('slice reads: one request per variable, the full grid at stride 1', J(odvSliceReqs(V, I, Lv, 1, 0, 1).map(r => r.name).sort()) === J(['u', 'v']) && odvStride(V, I.id) === 1);
+console.log(`${passes} pass, ${fails} fail`);
+if (fails) process.exit(1);

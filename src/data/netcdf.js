@@ -324,6 +324,7 @@ function ncDecode(file, src, v, s) {
 /** Raw stored values of a hyperslab in the variable's own type (BigInt64Array / BigUint64Array for int64 / uint64). Returns { data, shape }. */
 export function ncReadRaw(file, name, sel, src = file.src) {
   const v = ncVar(file, name), s = ncSelection(v, sel);
+  if (file.virtual) return { data: file.virtual.readRaw(v, s), shape: s.count.slice(), dims: v.dims.slice() };
   if (file.format === 'hdf5') { try { return { data: h5ReadRaw(file, v, s), shape: s.count.slice(), dims: v.dims.slice() }; } catch (e) { throw ncFromH5(e); } }
   return { data: ncDecode(file, src, v, s), shape: s.count.slice(), dims: v.dims.slice() };
 }
@@ -387,7 +388,7 @@ export function ncReadText(file, name, sel) {
 
 /** The byte ranges a hyperslab needs, merged when closer than gapBytes: [{ off, len }]. */
 export function ncByteRanges(file, name, sel, gapBytes = 65536) {
-  if (file.format === 'hdf5') throw new NcError('BAD_SELECTION', 'ncByteRanges is for classic files; HDF5 reads use ncReadAsync / ncPrefetchH5.');
+  if (file.format === 'hdf5' || file.virtual) throw new NcError('BAD_SELECTION', 'ncByteRanges is for classic files; HDF5 reads use ncReadAsync / ncPrefetchH5.');
   const v = ncVar(file, name), s = ncSelection(v, sel), runs = [];
   ncForRuns(file, v, s, (off, n, step) => {
     const span = (n - 1) * step + v.size;
@@ -401,6 +402,7 @@ export function ncByteRanges(file, name, sel, gapBytes = 65536) {
 }
 /** ncRead (or ncReadText with { text: true }) for a file opened with ncOpenBlob: fetches only the byte ranges the hyperslab needs. */
 export async function ncReadAsync(file, name, sel, opts = {}) {
+  if (file.virtual) { const v = ncVar(file, name), data = await file.virtual.readRawAsync(v, ncSelection(v, sel)), tmp = { ...file, virtual: { readRaw: () => data } }; return opts.text ? ncReadText(tmp, name, sel) : opts.raw ? ncReadRaw(tmp, name, sel) : ncRead(tmp, name, sel, opts); }
   if (file.format === 'hdf5') { await ncPrefetchH5(file, name, sel); return opts.text ? ncReadText(file, name, sel) : opts.raw ? ncReadRaw(file, name, sel) : ncRead(file, name, sel, opts); }
   if (file.src.kind === 'mem') return opts.text ? ncReadText(file, name, sel) : opts.raw ? ncReadRaw(file, name, sel) : ncRead(file, name, sel, opts);
   const ranges = [];

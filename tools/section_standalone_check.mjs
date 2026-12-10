@@ -42,10 +42,10 @@ if (REF && fs.existsSync(REF)) { const ref = await open(REF); const refHash = aw
 
 // 2. Standalone: only the Section
 const p = await open(SEC);
-const shape = await p.evaluate(() => ({ plan: !!document.getElementById('planView'), eng: !!document.getElementById('engView'), sw: !!document.getElementById('viewSwitch'), demo: !!document.getElementById('demoBtn'),
+const shape = await p.evaluate(() => ({ plan: !!document.getElementById('planView'), eng: !!document.getElementById('engView'), sw: !!document.getElementById('viewSwitch') && [...document.querySelectorAll('#viewSwitch button')].map(b => b.dataset.v).join() !== 'section,ocean', demo: !!document.getElementById('demoBtn'),
   pw: !!document.getElementById('planner-worker-src'), ew: !!document.getElementById('engage-worker-src'), main: !!document.getElementById('main'), full: window.__sonarTDA.appFull,
   ch: [...document.querySelectorAll('.gdNav li[data-ch]')].map(e => e.dataset.ch), geo: !!document.getElementById('sstGeo'), nc: !!document.getElementById('nciOpen'), sw2: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
-chk('standalone: Section present; no Scenario, Planner or Engagement views, tabs, demos or their workers', shape.main && !shape.plan && !shape.eng && !shape.sw && !shape.demo && !shape.pw && !shape.ew && shape.full === false, JSON.stringify(shape));
+chk('standalone: Section present; no Scenario, Planner or Engagement views, tabs (only Section / Ocean data), demos or their workers', shape.main && !shape.plan && !shape.eng && !shape.sw && !shape.demo && !shape.pw && !shape.ew && shape.full === false, JSON.stringify(shape));
 chk('standalone: compact sensor/target set-up and NetCDF import in the left rail', shape.geo && shape.nc);
 chk('standalone: no horizontal scroll at 1366x768', shape.sw2 <= shape.cw + 1, `${shape.sw2} vs ${shape.cw}`);
 const secHash = await p.evaluate(tlHash);
@@ -162,7 +162,7 @@ await p.context().close();
 // 8. Splash with the credit (automated browsers skip it unless #splash), dismissed after about 3 s; dark mode remembered after reload
 const q = await open(SEC, 1366, 768, '#splash');
 const spl = await q.evaluate(() => { const e = document.getElementById('splash'); return { shown: !!e && !e.hidden, text: e ? e.textContent : '' }; });
-chk('splash: shown with the credit, version and disclaimer', spl.shown && /Created by Laurence Covell/.test(spl.text) && /v81/.test(spl.text) && /placeholder/.test(spl.text), spl.text.slice(0, 120));
+chk('splash: shown with the credit, version and disclaimer', spl.shown && /Created by Laurence Covell/.test(spl.text) && /v82/.test(spl.text) && /placeholder/.test(spl.text), spl.text.slice(0, 120));
 await q.screenshot({ path: SHOTS + 'splash.png' });
 await q.waitForTimeout(3600);
 chk('splash: closes by itself after about 3 s', await q.evaluate(() => document.getElementById('splash').hidden));

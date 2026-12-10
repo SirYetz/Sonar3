@@ -4,7 +4,7 @@
 // scenario is serialised at the start and loaded back, with the view they were on, whenever the tour ends (Finish, Skip, Esc or an error).
 export const GD_TOURS = [
   { id: 'first', title: 'First look', minutes: 2, modifies: false, steps: [
-    { sel: '#viewSwitch', act: 'noop', title: 'Four workspaces', text: '<b>Section</b> shows what one sonar hears along one bearing. <b>Scenario</b> is the map where you build the situation. <b>Planner</b> proposes plans for your forces. <b>Engagement</b> plays out living, simulated submarine engagements. All four share one scenario.' },
+    { sel: '#viewSwitch', act: 'noop', title: 'Five workspaces', text: '<b>Section</b> shows what one sonar hears along one bearing. <b>Scenario</b> is the map where you build the situation. <b>Ocean data</b> looks into an ocean file (fields by depth and time, the column at a point, ship and submarine for a section). <b>Planner</b> proposes plans for your forces. <b>Engagement</b> plays out living, simulated submarine engagements. All five share one scenario.' },
     { sel: '#demoBtn', title: 'Demonstrations', text: 'Ready-made living engagements (convoy, barrier, datum, two submarines) and planner set-ups. The quickest way to see the tool working.' },
     { sel: '#gdBtn', title: 'This guide', text: 'The full user guide, searchable, with these tours. Small <b>?</b> buttons next to panels open the matching page.' },
     { sel: '#tabs', act: 'view:section', title: 'Section: choose a layer', text: 'Transmission loss, passive (1-way) and active (2-way) probability of detection, signal excess, and sound speed. The colour bar under the plot gives the scale.' },

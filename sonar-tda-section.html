@@ -26,6 +26,8 @@
 body { background: var(--bg); color: var(--fg); font: 14px/1.4 var(--body); padding-inline: 16px; padding-block: 12px 24px; }
 header { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 18px; padding-bottom:10px; }
 /* v76: the Manual button made the header wrap on a 1366 px laptop: tighter gaps and a capped status line (full text in its tooltip) below 1500 px */
+/* v82: the Ocean data tab: the status line narrower again and gaps 8 px below 1400 px */
+@media (max-width: 1400px) { header { column-gap:8px !important; } #status { max-width:84px !important; } }
 @media (max-width: 1500px) { header { column-gap:10px; } header > button, header .bar button { padding-left:7px; padding-right:7px; } #status { max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; vertical-align:baseline; } }
 h1 { font: 700 26px/1 var(--display); letter-spacing:.04em; text-transform:uppercase; margin:0; }
 h1 span { color: var(--accent); }
@@ -253,6 +255,8 @@ button.plnPrimary { background:var(--accent); color:var(--bg); border-color:var(
 .plnTrack { height:8px; border-radius:4px; background:var(--line); overflow:hidden; } .plnFill { height:100%; width:0; background:var(--accent); border-radius:4px; transition:width .2s; }
 /* Engagement view (ui/engageui.js): full-width playback of the living engagements */
 .center.eng .plotrow, .center.eng .cbrow, .center.eng .lower, .center.eng .secview, .center.eng #secBanner { display:none !important; }
+.center.ovw .plotrow, .center.ovw .cbrow, .center.ovw .lower, .center.ovw .secview, .center.ovw #secBanner, .center.ovw #fqBar, .center.ovw #fqPlot, .center.ovw #slowHint { display:none !important; }
+body.ovwMode #controls { display:none; } body.ovwMode .layout { grid-template-columns:minmax(0,1fr); }
 body.engMode:not(.engRail) #controls { display:none; } body.engMode:not(.engRail) .layout { grid-template-columns:minmax(0,1fr); }
 #engView { display:flex; flex-direction:column; gap:8px; min-width:0; } #engView[hidden] { display:none; }
 #engTop { display:flex; flex-direction:column; gap:6px; position:sticky; top:0; z-index:5; background:var(--bg); padding:4px 0 0; }
@@ -359,7 +363,7 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
 <header>
   <h1>Sonar <span>TDA</span></h1>
   <span id="status" role="status">Starting…</span>
-  
+  <div class="bar" id="viewSwitch" role="group" aria-label="Workspace view"><button type="button" data-v="section" aria-pressed="true" title="Range-depth section: what the sensor unit's sonar hears toward the target unit">Section</button><button type="button" data-v="ocean" aria-pressed="false" title="Ocean data: look into an ocean file (or the built-in ocean): fields by depth and time, the water column at any point, ship and submarine for a section">Ocean data</button></div>
   <span class="spacer"></span>
   <button type="button" id="mnBtn" title="Training manual: from first principles to fluent use, with exercises, model answers and a PDF download">Manual</button><button type="button" id="gdBtn" title="User guide: every feature explained, guided tours, keyboard shortcuts">Guide</button>
   
@@ -395,6 +399,7 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
     <div class="cbrow"><canvas id="cbar" aria-hidden="true"></canvas><div id="hover"></div></div>
     <div id="sfAssume" class="secview"></div><div id="sfChecks" class="secview" hidden role="status"></div>
     <div class="lower"><div class="charts"><canvas id="fqPlot" hidden aria-label="Detection range against frequency"></canvas><canvas id="pd" aria-label="Probability of detection versus range"></canvas><canvas id="lvl" aria-label="Echo, reverberation and noise levels versus range"></canvas></div><div id="readout"></div></div><div id="printFoot" class="secview"></div>
+    <section id="ovwView" hidden aria-label="Ocean data"></section>
     <p class="note secview">Two-dimensional range-independent sound speed, ray-based incoherent transmission loss (triangular beams), Francois-Garrison absorption, Rayleigh seabed loss, rough-surface loss, Wenz ambient noise, first-order surface, bottom and volume reverberation, and a vertical transmit/receive beam for active sonar. Presets are illustrative placeholders, not validated platform data.</p>
   </main>
 </div>
@@ -4971,7 +4976,8 @@ function h5Open(src, { name = '' } = {}) {
   if (dimsGuessed) ctx.warnings.push({ code: H5_CODES.DIMS, text: 'Some variables have no NetCDF-4 dimension list: their dimensions were named phony_dim_N by length.' });
   const isNc4 = dims.some(q => !q.phony) || '_NCProperties' in gA.hidden;
   const label = `${isNc4 ? 'NetCDF-4' : 'HDF5'} (HDF5 superblock version ${ctx.sbVersion}${ctx.base ? `, after a ${ctx.base}-byte user block` : ''})`;
-  return { format: 'hdf5', version: ctx.sbVersion, formatLabel: label, isNetcdf4: isNc4, name, size: src.size, numrecs: 0, recsize: 0, headerBytes: 0, dims,
+  const recD = dims.find(q => q.isRecord);
+  return { format: 'hdf5', version: ctx.sbVersion, formatLabel: label, isNetcdf4: isNc4, name, size: src.size, numrecs: recD ? recD.len : 0, recsize: 0, headerBytes: 0, dims,
     recordDim: dims.find(q => q.isRecord) || null, attrs: gA.attrs, attrTypes: gA.types, vars, warnings: ctx.warnings.map(w => `[${w.code}] ${w.text}`), h5warnings: ctx.warnings,
     src, h5: ctx, ncProperties: gA.hidden._NCProperties || '' };
 }
@@ -5517,6 +5523,7 @@ function ncDecode(file, src, v, s) {
 /** Raw stored values of a hyperslab in the variable's own type (BigInt64Array / BigUint64Array for int64 / uint64). Returns { data, shape }. */
 function ncReadRaw(file, name, sel, src = file.src) {
   const v = ncVar(file, name), s = ncSelection(v, sel);
+  if (file.virtual) return { data: file.virtual.readRaw(v, s), shape: s.count.slice(), dims: v.dims.slice() };
   if (file.format === 'hdf5') { try { return { data: h5ReadRaw(file, v, s), shape: s.count.slice(), dims: v.dims.slice() }; } catch (e) { throw ncFromH5(e); } }
   return { data: ncDecode(file, src, v, s), shape: s.count.slice(), dims: v.dims.slice() };
 }
@@ -5580,7 +5587,7 @@ function ncReadText(file, name, sel) {
 
 /** The byte ranges a hyperslab needs, merged when closer than gapBytes: [{ off, len }]. */
 function ncByteRanges(file, name, sel, gapBytes = 65536) {
-  if (file.format === 'hdf5') throw new NcError('BAD_SELECTION', 'ncByteRanges is for classic files; HDF5 reads use ncReadAsync / ncPrefetchH5.');
+  if (file.format === 'hdf5' || file.virtual) throw new NcError('BAD_SELECTION', 'ncByteRanges is for classic files; HDF5 reads use ncReadAsync / ncPrefetchH5.');
   const v = ncVar(file, name), s = ncSelection(v, sel), runs = [];
   ncForRuns(file, v, s, (off, n, step) => {
     const span = (n - 1) * step + v.size;
@@ -5594,6 +5601,7 @@ function ncByteRanges(file, name, sel, gapBytes = 65536) {
 }
 /** ncRead (or ncReadText with { text: true }) for a file opened with ncOpenBlob: fetches only the byte ranges the hyperslab needs. */
 async function ncReadAsync(file, name, sel, opts = {}) {
+  if (file.virtual) { const v = ncVar(file, name), data = await file.virtual.readRawAsync(v, ncSelection(v, sel)), tmp = { ...file, virtual: { readRaw: () => data } }; return opts.text ? ncReadText(tmp, name, sel) : opts.raw ? ncReadRaw(tmp, name, sel) : ncRead(tmp, name, sel, opts); }
   if (file.format === 'hdf5') { await ncPrefetchH5(file, name, sel); return opts.text ? ncReadText(file, name, sel) : opts.raw ? ncReadRaw(file, name, sel) : ncRead(file, name, sel, opts); }
   if (file.src.kind === 'mem') return opts.text ? ncReadText(file, name, sel) : opts.raw ? ncReadRaw(file, name, sel) : ncRead(file, name, sel, opts);
   const ranges = [];
@@ -5726,7 +5734,7 @@ function nciScoreZ(v) {
   const m = nciMeta(v);
   if (['depth', 'sea_water_pressure', 'altitude', 'height', 'depth_below_sea_surface', 'sea_water_pressure_due_to_sea_water'].includes(m.sn)) return 10;
   if (m.axis === 'z') return 7;
-  if (['depth', 'deptht', 'depthu', 'depthv', 'lev', 'level', 'z', 'pres', 'pressure', 'pres_adjusted', 'st_ocean', 'zlev', 'depth_below_surface'].includes(m.name)) return 5;
+  if (['depth', 'deptht', 'depthu', 'depthv', 'lev', 'level', 'z', 'pres', 'pressure', 'pres_adjusted', 'st_ocean', 'zlev', 'depth_below_surface', 'zc', 'z_centre', 'z_center', 'zt', 'z_t', 'nav_lev'].includes(m.name)) return 5;
   if (m.positive === 'up' || m.positive === 'down') return 4;
   return 0;
 }
@@ -5775,10 +5783,10 @@ function nciScoreC(v) {
   const m = nciMeta(v);
   let s = 0;
   if (m.sn === 'sea_water_speed_of_sound') s = 10;
-  else if (['sound_speed', 'soundspeed', 'svel', 'sspeed', 'sound_velocity', 'svp', 'c', 'speed_of_sound'].includes(m.name)) s = m.name === 'c' ? 3 : 7;
+  else if (['sound_speed', 'soundspeed', 'svel', 'sspeed', 'sound_velocity', 'svp', 'c', 'speed_of_sound', 'sound', 'snd', 'soundv'].includes(m.name)) s = m.name === 'c' ? 3 : 7;
   else if (/sound (speed|velocity)|speed of sound/i.test(m.ln)) s = 5;
   if (!s) return null;
-  if (m.units && !/^(m\/s|m s-1|m s\^-1|m\.s-1|meters?\/second|ms-1|m sec-1)$/.test(m.units)) s -= 4;
+  if (m.units && !/^(m\/s|m s-1|m s\^-1|m\.s-1|meters?\/second|metres?\/second|ms-1|m sec-1|m\/sec|ms\^-1)$/.test(m.units)) s -= 4;
   if (nciBadStat(v, m)) s -= 20;
   return s > 0 ? { name: v.name, score: s } : null;
 }
@@ -5790,7 +5798,7 @@ function nciScoreBathy(v) {
   if (NCI_SN_DOWN.includes(m.sn)) { s = 10; sign = 1; how = `standard_name ${m.sn} (depth, positive down)`; }
   else if (NCI_SN_UP.includes(m.sn) && m.sn !== 'height_above_sea_floor') { s = 10; sign = -1; how = `standard_name ${m.sn} (elevation, positive up)`; }
   else if (['elevation', 'elev', 'topo', 'topography', 'altitude'].includes(m.name)) { s = 8; sign = -1; how = `name "${v.name}" (elevation, positive up)`; }
-  else if (['bathymetry', 'bathy', 'deptho', 'depth', 'h', 'seafloor', 'bed', 'band1', 'z'].includes(m.name)) { s = ['bathymetry', 'bathy', 'deptho'].includes(m.name) ? 8 : 5; how = `name "${v.name}"`; }
+  else if (['bathymetry', 'bathy', 'deptho', 'depth', 'h', 'seafloor', 'bed', 'band1', 'z', 'botz', 'bathy_t', 'ht', 'hraw', 'bottom_depth'].includes(m.name)) { s = ['bathymetry', 'bathy', 'deptho', 'botz'].includes(m.name) ? 8 : 5; how = `name "${v.name}"`; }
   else if (/elevation|bathymetr|topograph|sea ?floor|bottom depth|water depth/i.test(m.ln)) { s = 4; sign = /elevation|topograph/i.test(m.ln) ? -1 : 0; how = `long_name "${m.ln}"`; }
   if (!s) return null;
   if (m.positive === 'up') { sign = -1; how += '; positive = up'; }
@@ -6283,7 +6291,8 @@ function nciSummary(fileOrBytes) {
 
 
 
-const NDG_MEM_LIMIT = 256 * 1048576;
+
+const NDG_MEM_LIMIT = 64 * 1048576;
 const ndgHex = u8 => Array.from(u8, b => b.toString(16).padStart(2, '0')).join(' ');
 const ndgCode = e => (e && (e.h5code || e.code)) || 'ERROR';
 const ndgMsg = e => String(e && e.message ? e.message : e).replace(/^H5-\d\d: /, '').replace(/\s+/g, ' ').slice(0, 300);
@@ -6348,9 +6357,19 @@ async function ndgCheck(file, { app = '', maxVars = 80 } = {}) {
       catch (e) { fail(`read a sample of ${v.name}`, e); }
     }
     step(`read a sample of every variable`, varsOk === varsTried, `${varsOk} of ${varsTried}`);
+    // v82: curvilinear model grids are seen through a regular-grid view
+    let G = F;
+    if (nciIdentify(F).layout === 'curvilinear') {
+      try {
+        G = F.src && F.src.kind === 'mem' ? cvgBuild(F) : await cvgBuildAsync(F);
+        const c = G.curvilinear; step('resample the curvilinear grid', true, `${c.ni} x ${c.nj} model cells -> ${c.nLat} x ${c.nLon} regular`);
+        L.push(`Curvilinear: ${G.notes.join(' ')}`); sig = (sig ? sig + ' ' : '') + `cv${c.ni}x${c.nj}`;
+        const tv = G.vars.find(v => v.gridded && v.dims.length >= 3); if (tv) { const s = ndgSample(tv); s.start = s.start.map((x, k) => (k >= s.start.length - 2 ? Math.floor(tv.shape[k] / 2) - Math.floor(s.count[k] / 2) : x)); await ncReadAsync(G, tv.name, s, { raw: true }); step(`read ${tv.name} through the regular grid`, true); }
+      } catch (e) { fail('resample the curvilinear grid', e); G = F; }
+    }
     // what the importer would use
     try {
-      const S = nciSummary(F), id = S.roles;
+      const S = nciSummary(G), id = S.roles;
       roles = [id.T.length ? 'T' : '', id.S.length ? 'S' : '', id.c.length ? 'c' : '', id.z ? 'z' : '', id.lat ? 'lat' : '', id.lon ? 'lon' : '', id.bathy ? 'bathy' : '', id.time ? 'time' : ''].filter(Boolean).join(' ');
       step('identify what the importer can use', true, `${S.layout}; ${roles || 'nothing recognised'}`);
       L.push(`Importer view: layout ${S.layout}; recognised ${roles || 'nothing'}`);
@@ -6369,6 +6388,407 @@ async function ndgCheck(file, { app = '', maxVars = 80 } = {}) {
   const line = `TDA${app ? ' ' + app : ''} ${ext} ${fmt}${sig ? ' ' + sig : ''} ${code}${first && first.what.startsWith('read a sample of ') ? ' @' + first.what.slice(17) : ''} vars ${varsOk}/${varsTried}${roles ? ' [' + roles + ']' : ''}`;
   L.push('', `Time: ${Date.now() - t0} ms`, '', 'FEEDBACK LINE (type this back if you cannot copy the report):', line);
   return { ok: !first, code, line, text: L.join('\n'), steps };
+}
+
+// ===== data/curvi =====
+// Curvilinear model grids (v82): ocean models such as SHOC / COMPAS / eReefs, ROMS and NEMO store latitude and longitude as 2-D tables, one
+// position per model cell (latitude(j, i), longitude(j, i)), often rotated and stretched to follow a coast. The importer and the Ocean data view
+// work on regular latitude/longitude grids, so cvgBuild puts a regular grid over the model domain at about the model's own spacing and gives
+// each regular cell the value of the NEAREST model cell (no smoothing: every value shown is one the model wrote). Regular cells further than
+// about 0.75 of a local model-cell diagonal from any model cell centre (outside the model domain) are empty.
+// The result is a "virtual" file with the same shape as a data/netcdf.js file (format 'regrid'): latitude and longitude become 1-D, every
+// variable on (j, i) is seen on (lat, lon), everything else (depth levels, time) passes through. Reads go to the source file only for the model
+// cells a selection needs (data/netcdf.js ncReadRaw / ncReadAsync dispatch to file.virtual), so 1 GB files work through the lazy path.
+// Depth levels stored as zc(k) pass through; zc(k, j, i) or zc(time, k, j, i) (the same levels everywhere, written per cell) become a 1-D level
+// list from a sample of wet columns, with a note.
+// Prefix cvg. Units: degrees (positions), metres (spacing), as stored for data.
+
+
+const CVG_MAX_CELLS = 1500000;
+const CVG_DEG_M = 111195;
+const cvgMedian = a => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : NaN; };
+
+/** The 2-D latitude / longitude variables of a curvilinear file: { lat, lon, jDim, iDim } or null. */
+function cvgFind(file) {
+  const two = file.vars.filter(v => v.dims.length === 2 && v.type !== 2);
+  let lat = null, lon = null, bl = 0, bo = 0;
+  for (const v of two) { const s = nciScoreLat(v); if (s > bl) { bl = s; lat = v; } }
+  for (const v of two) { if (v === lat) continue; const s = nciScoreLon(v); if (s > bo) { bo = s; lon = v; } }
+  if (!lat || !lon || lat.dims.join() !== lon.dims.join()) return null;
+  return { lat: lat.name, lon: lon.name, jDim: lat.dims[0], iDim: lat.dims[1] };
+}
+
+/**
+ * Build the regular-grid view of a curvilinear file. pre (optional): { lat, lon } Float64Arrays already read (row-major j, i), zLevels (metres
+ * as stored) for a multi-dimensional depth variable. opts.maxCells caps the regular grid (default 1.5 million cells). Returns the virtual file.
+ */
+function cvgBuild(src, pre = {}, opts = {}) {
+  const f = cvgFind(src);
+  if (!f) throw new NcError('NO_VARIABLE', 'No 2-D latitude/longitude pair found: not a curvilinear grid.');
+  const nj = src.dims.find(d => d.name === f.jDim).len, ni = src.dims.find(d => d.name === f.iDim).len, N = nj * ni;
+  const LA = pre.lat || ncRead(src, f.lat).data, LO0 = pre.lon || ncRead(src, f.lon).data;
+  const notes = [];
+  // longitudes: keep one continuous range (a domain across 180 degrees is moved to 0..360)
+  let lmin = Infinity, lmax = -Infinity; for (let m = 0; m < N; m++) { const x = LO0[m]; if (Number.isFinite(x) && Number.isFinite(LA[m])) { if (x < lmin) lmin = x; if (x > lmax) lmax = x; } }
+  const wrap = lmax - lmin > 180, LO = new Float64Array(N);
+  for (let m = 0; m < N; m++) { const x = LO0[m]; LO[m] = wrap && x < 0 ? x + 360 : x; }
+  let la0 = Infinity, la1 = -Infinity, lo0 = Infinity, lo1 = -Infinity, valid = 0;
+  for (let m = 0; m < N; m++) { const a = LA[m], b = LO[m]; if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > 90) continue; valid++; if (a < la0) la0 = a; if (a > la1) la1 = a; if (b < lo0) lo0 = b; if (b > lo1) lo1 = b; }
+  if (!valid) throw new NcError('NO_DATA', `The 2-D ${f.lat} / ${f.lon} hold no valid positions.`);
+  const cosm = Math.max(0.05, Math.cos((la0 + la1) / 2 * Math.PI / 180));
+  // local cell size (degrees of latitude): distance to the next cell along i and along j
+  const dI = new Float32Array(N).fill(NaN), dJ = new Float32Array(N).fill(NaN);
+  const dist = (m, n) => { const a = LA[m], b = LA[n]; if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(LO[m]) || !Number.isFinite(LO[n])) return NaN; return Math.hypot(b - a, (LO[n] - LO[m]) * Math.cos((a + b) / 2 * Math.PI / 180)); };
+  for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) {
+    const m = j * ni + i;
+    dI[m] = i + 1 < ni ? dist(m, m + 1) : i > 0 ? dist(m, m - 1) : NaN;
+    dJ[m] = j + 1 < nj ? dist(m, m + ni) : j > 0 ? dist(m, m - ni) : NaN;
+  }
+  const sample = [], sstep = Math.max(1, Math.floor(N / 20000));
+  for (let m = 0; m < N; m += sstep) { const a = dI[m], b = dJ[m]; if (Number.isFinite(a) && Number.isFinite(b) && a > 0 && b > 0) sample.push(Math.min(a, b)); }
+  let d = cvgMedian(sample);
+  if (!(d > 0)) d = Math.max((la1 - la0) / Math.max(1, nj), 1e-4);
+  // regular grid at the model's own spacing, coarsened if it would be too large
+  let dLat = d, nLat = Math.floor((la1 - la0) / dLat) + 1, dLon = d / cosm, nLon = Math.floor((lo1 - lo0) / dLon) + 1;
+  const maxCells = opts.maxCells || CVG_MAX_CELLS;
+  if (nLat * nLon > maxCells) { const k = Math.sqrt(nLat * nLon / maxCells); dLat *= k; dLon *= k; nLat = Math.floor((la1 - la0) / dLat) + 1; nLon = Math.floor((lo1 - lo0) / dLon) + 1; notes.push(`The regular grid is ${k.toFixed(1)} times coarser than the model cells (capped at ${maxCells} cells).`); }
+  const lats = new Float64Array(nLat), lons = new Float64Array(nLon);
+  for (let a = 0; a < nLat; a++) lats[a] = la0 + a * dLat;
+  for (let b = 0; b < nLon; b++) { const x = lo0 + b * dLon; lons[b] = !wrap && x > 180 ? x - 360 : x; }
+  // nearest model cell for each regular cell (bucket search)
+  const bs = 2 * Math.max(d, dLat), bLat = Math.max(1, Math.ceil((la1 - la0) / bs) + 1), bLon = Math.max(1, Math.ceil((lo1 - lo0) * cosm / bs) + 1);
+  const head = new Int32Array(bLat * bLon).fill(-1), next = new Int32Array(N).fill(-1);
+  const bucket = (a, b) => { const r = Math.floor((a - la0) / bs), c = Math.floor((b - lo0) * cosm / bs); return r < 0 || c < 0 || r >= bLat || c >= bLon ? -1 : r * bLon + c; };
+  for (let m = 0; m < N; m++) { if (!Number.isFinite(LA[m]) || !Number.isFinite(LO[m])) continue; const k = bucket(LA[m], LO[m]); if (k < 0) continue; next[m] = head[k]; head[k] = m; }
+  const map = new Int32Array(nLat * nLon).fill(-1);
+  let filled = 0;
+  for (let a = 0; a < nLat; a++) {
+    const y = lats[a], r = Math.floor((y - la0) / bs);
+    for (let b = 0; b < nLon; b++) {
+      const x = lo0 + b * dLon, c = Math.floor((x - lo0) * cosm / bs);
+      let best = -1, bd = Infinity;
+      for (let rr = r - 1; rr <= r + 1; rr++) { if (rr < 0 || rr >= bLat) continue; for (let cc = c - 1; cc <= c + 1; cc++) { if (cc < 0 || cc >= bLon) continue; for (let m = head[rr * bLon + cc]; m >= 0; m = next[m]) { const dy = LA[m] - y, dx = (LO[m] - x) * cosm, q = dy * dy + dx * dx; if (q < bd) { bd = q; best = m; } } } }
+      if (best < 0) continue;
+      const diag = Math.hypot(Number.isFinite(dI[best]) ? dI[best] : d, Number.isFinite(dJ[best]) ? dJ[best] : d);
+      if (Math.sqrt(bd) <= 0.75 * diag) { map[a * nLon + b] = best; filled++; }
+    }
+  }
+  notes.unshift(`Curvilinear model grid ${ni} x ${nj} cells (about ${(d * CVG_DEG_M / 1852).toFixed(2)} nm apart) shown on a regular ${nLat} x ${nLon} latitude/longitude grid, ${(dLat * CVG_DEG_M / 1852).toFixed(2)} nm spacing: each value is the nearest model cell's (${Math.round(100 * filled / (nLat * nLon))}% of the regular grid lies inside the model domain).`);
+  // virtual dimensions and variables
+  const latDim = src.dims.some(q => q.name === 'lat') ? 'lat_regular' : 'lat', lonDim = src.dims.some(q => q.name === 'lon') ? 'lon_regular' : 'lon';
+  const dims = src.dims.filter(q => q.name !== f.jDim && q.name !== f.iDim).map(q => ({ ...q }));
+  dims.push({ name: latDim, len: nLat, isRecord: false }, { name: lonDim, len: nLon, isRecord: false });
+  const vars = [], memv = new Map(), skipped = [];
+  const latV = ncVar(src, f.lat), lonV = ncVar(src, f.lon);
+  vars.push({ name: f.lat, dims: [latDim], shape: [nLat], type: 6, typeName: 'double', size: 8, attrs: { units: 'degrees_north', standard_name: 'latitude', long_name: latV.attrs.long_name || 'latitude' }, attrTypes: {}, isRecord: false, begin: 0 });
+  vars.push({ name: f.lon, dims: [lonDim], shape: [nLon], type: 6, typeName: 'double', size: 8, attrs: { units: 'degrees_east', standard_name: 'longitude', long_name: lonV.attrs.long_name || 'longitude' }, attrTypes: {}, isRecord: false, begin: 0 });
+  memv.set(f.lat, lats); memv.set(f.lon, lons);
+  let zInfo = null;
+  for (const v of src.vars) {
+    if (v.name === f.lat || v.name === f.lon) continue;
+    const pj = v.dims.indexOf(f.jDim), pi = v.dims.indexOf(f.iDim);
+    if (pj < 0 && pi < 0) { vars.push({ ...v, passthrough: true }); continue; }
+    if (pj < 0 || pi < 0) { skipped.push(v.name); continue; }
+    // a depth variable stored per cell becomes one list of levels
+    const zs = nciScoreZ(v);
+    if (zs > 0 && v.dims.length >= 3 && !zInfo) {
+      const kDim = v.dims.find((q, k) => k !== pj && k !== pi && !src.dims.find(x => x.name === q).isRecord && (src.dims.find(x => x.name === q).len || 0) > 1);
+      if (kDim) {
+        const levels = pre.zLevels || cvgLevels(src, v, f, kDim);
+        if (levels) { vars.push({ name: v.name, dims: [kDim], shape: [levels.length], type: 6, typeName: 'double', size: 8, attrs: { ...v.attrs }, attrTypes: { ...v.attrTypes }, isRecord: false, begin: 0 }); memv.set(v.name, Float64Array.from(levels)); zInfo = { name: v.name, kDim }; notes.push(`Depth levels ${v.name} are stored per cell: one list of ${levels.length} levels taken from the wet columns (median per level).`); continue; }
+      }
+    }
+    const nd = v.dims.map(q => (q === f.jDim ? latDim : q === f.iDim ? lonDim : q)), shape = v.shape.map((n, k) => (k === pj ? nLat : k === pi ? nLon : n));
+    vars.push({ ...v, dims: nd, shape, isRecord: v.isRecord, gridded: { pj, pi } });
+  }
+  if (skipped.length) notes.push(`Not shown (on cell edges rather than centres): ${skipped.slice(0, 8).join(', ')}${skipped.length > 8 ? ' …' : ''}.`);
+  const G = { src, f, nj, ni, nLat, nLon, map, lats, lons, dLat, dLon, d, wrap, memv };
+  const vf = { format: 'regrid', version: src.version, formatLabel: `${src.formatLabel}, curvilinear grid resampled to regular latitude/longitude`, name: src.name, size: src.size, numrecs: src.numrecs, recsize: 0,
+    dims, recordDim: dims.find(q => q.isRecord) || null, attrs: src.attrs, attrTypes: src.attrTypes, vars, warnings: [...notes, ...(src.warnings || [])], src: { kind: 'virtual', size: src.size },
+    curvilinear: { ni, nj, nLat, nLon, dLat, dLon, cellM: d * CVG_DEG_M, filledShare: filled / (nLat * nLon), latVar: f.lat, lonVar: f.lon, jDim: f.jDim, iDim: f.iDim, zFromCells: zInfo ? zInfo.name : null }, notes };
+  vf.virtual = cvgVirtual(vf, G);
+  return vf;
+}
+/** The same regular-grid view over another copy of the source (for the lazy path: a source with more of the file fetched). */
+function cvgWith(vf, src) { const G = { ...vf.virtual.G, src }; const out = { ...vf }; out.virtual = cvgVirtual(out, G); return out; }
+/** Async build for files opened lazily (data/netcdf.js ncOpenBlob): reads the 2-D positions first. */
+async function cvgBuildAsync(src, opts = {}) {
+  const f = cvgFind(src); if (!f) throw new NcError('NO_VARIABLE', 'Not a curvilinear grid.');
+  const lat = (await ncReadAsync(src, f.lat)).data, lon = (await ncReadAsync(src, f.lon)).data;
+  let zLevels = null;
+  const zv = src.vars.find(v => v.dims.length >= 3 && v.dims.includes(f.jDim) && v.dims.includes(f.iDim) && nciScoreZ(v) > 0);
+  if (zv) zLevels = await cvgLevelsAsync(src, zv, f);
+  return cvgBuild(src, { lat, lon, zLevels }, opts);
+}
+// Per-level median of a per-cell depth variable over up to 400 cells spread across the grid (first time step).
+function cvgLevelSel(src, v, f) {
+  const nj = src.dims.find(d => d.name === f.jDim).len, ni = src.dims.find(d => d.name === f.iDim).len, sj = Math.max(1, Math.floor(nj / 20)), si = Math.max(1, Math.floor(ni / 20)), sel = {};
+  for (const d of v.dims) sel[d] = d === f.jDim ? [0, Math.ceil(nj / sj), sj] : d === f.iDim ? [0, Math.ceil(ni / si), si] : null;
+  return sel;
+}
+function cvgLevelsFrom(src, v, f, sel, data) {
+  const kDim = v.dims.find(d => d !== f.jDim && d !== f.iDim && !src.dims.find(x => x.name === d).isRecord && src.dims.find(x => x.name === d).len > 1);
+  if (!kDim) return null;
+  const s = ncSelection(v, sel), kk = v.dims.indexOf(kDim), nk = s.count[kk], per = data.length / nk, out = [];
+  const strides = []; let acc = 1; for (let q = s.count.length - 1; q >= 0; q--) { strides[q] = acc; acc *= s.count[q]; }
+  for (let k = 0; k < nk; k++) { const vals = []; for (let o = 0; o < data.length; o++) { if (Math.floor(o / strides[kk]) % nk !== k) continue; vals.push(data[o]); } out.push(cvgMedian(vals)); }
+  return per && out.every(Number.isFinite) ? out : null;
+}
+function cvgLevels(src, v, f) { const sel = cvgLevelSel(src, v, f); for (const d of v.dims) if (!sel[d]) sel[d] = src.dims.find(x => x.name === d).isRecord || d === f.jDim ? [0, 1, 1] : [0, -1, 1]; return cvgLevelsFrom(src, v, f, sel, ncRead(src, v.name, sel).data); }
+async function cvgLevelsAsync(src, v, f) { const sel = cvgLevelSel(src, v, f); for (const d of v.dims) if (!sel[d]) sel[d] = src.dims.find(x => x.name === d).isRecord ? [0, 1, 1] : [0, -1, 1]; return cvgLevelsFrom(src, v, f, sel, (await ncReadAsync(src, v.name, sel)).data); }
+
+// ---------- reading ----------
+function cvgVirtual(vf, G) {
+  const ctor = [null, Int8Array, Uint8Array, Int16Array, Int32Array, Float32Array, Float64Array, Uint8Array, Uint16Array, Uint32Array, BigInt64Array, BigUint64Array];
+  // plan a read: the source variable, the source selection and a function that gathers the source values into the output
+  const plan = (v, s) => {
+    if (G.memv.has(v.name)) { const a = G.memv.get(v.name), out = new Float64Array(s.count[0] || 0); for (let k = 0; k < out.length; k++) out[k] = a[s.start[0] + k * s.stride[0]]; return { mem: out }; }
+    if (v.passthrough) return { name: v.name, sel: { start: s.start, count: s.count, stride: s.stride }, gather: d => d };
+    const { pj, pi } = v.gridded, nb = s.count[pi], na = s.count[pj], cells = new Int32Array(na * nb);
+    let jmin = Infinity, jmax = -1, imin = Infinity, imax = -1;
+    for (let a = 0; a < na; a++) for (let b = 0; b < nb; b++) {
+      const m = G.map[(s.start[pj] + a * s.stride[pj]) * G.nLon + s.start[pi] + b * s.stride[pi]]; cells[a * nb + b] = m;
+      if (m < 0) continue; const j = Math.floor(m / G.ni), i = m - j * G.ni;
+      if (j < jmin) jmin = j; if (j > jmax) jmax = j; if (i < imin) imin = i; if (i > imax) imax = i;
+    }
+    const total = s.count.reduce((x, y) => x * y, 1), C = ctor[v.type] || Float64Array;
+    const P = ncPacking(v), fillRaw = v.type === 5 || v.type === 6 ? NaN : (P.fill != null ? P.fill : NC_DEFAULT_FILL[v.type]);
+    const fillVal = C === BigInt64Array || C === BigUint64Array ? BigInt(Math.round(Number(fillRaw) || 0)) : fillRaw;
+    if (jmax < 0) return { mem: new C(total).fill(fillVal) };
+    const sStart = s.start.slice(), sCount = s.count.slice(), sStride = s.stride.slice();
+    sStart[pj] = jmin; sCount[pj] = jmax - jmin + 1; sStride[pj] = 1; sStart[pi] = imin; sCount[pi] = imax - imin + 1; sStride[pi] = 1;
+    const rs = []; { let acc = 1; for (let q = sCount.length - 1; q >= 0; q--) { rs[q] = acc; acc *= sCount[q]; } }
+    const cellOff = new Int32Array(na * nb);
+    for (let c = 0; c < cells.length; c++) { const m = cells[c]; if (m < 0) { cellOff[c] = -1; continue; } const j = Math.floor(m / G.ni), i = m - j * G.ni; cellOff[c] = (j - jmin) * rs[pj] + (i - imin) * rs[pi]; }
+    const gather = d => {
+      const out = new C(total), nd = s.count.length, idx = new Array(nd).fill(0);
+      for (let o = 0; o < total; o++) {
+        let base = 0; for (let q = 0; q < nd; q++) if (q !== pj && q !== pi) base += idx[q] * rs[q];
+        const co = cellOff[idx[pj] * nb + idx[pi]];
+        out[o] = co < 0 ? fillVal : d[base + co];
+        let q = nd - 1; while (q >= 0) { if (++idx[q] < s.count[q]) break; idx[q] = 0; q--; }
+      }
+      return out;
+    };
+    return { name: v.name, sel: { start: sStart, count: sCount, stride: sStride }, gather };
+  };
+  return {
+    G,
+    readRaw(v, s) { const p = plan(v, s); if (p.mem) return p.mem; return p.gather(ncReadRaw(G.src, p.name, p.sel).data); },
+    async readRawAsync(v, s) { const p = plan(v, s); if (p.mem) return p.mem; return p.gather((await ncReadAsync(G.src, p.name, p.sel, { raw: true })).data); },
+    /** The source reads ({ name, sel }) a virtual read needs (for the lazy-file prefetch). */
+    sourceReqs(name, sel) { const v = ncVar(vf, name), p = plan(v, ncSelection(v, sel)); return p.mem ? [] : [{ name: p.name, sel: p.sel }]; },
+    /** Source cell (j, i) and its position for a regular cell (a, b), or null outside the model domain. */
+    cellOf(a, b) { const m = G.map[a * G.nLon + b]; if (m < 0) return null; const j = Math.floor(m / G.ni), i = m - j * G.ni; return { j, i }; },
+  };
+}
+
+// ===== data/oceanfield =====
+// Ocean data view, data side (v82): what can be shown from a gridded ocean file (regular latitude/longitude, or a curvilinear model through
+// data/curvi.js), map slices at a depth and time step, the column at one cell, and layers derived from temperature and salinity when the file
+// does not carry them: sound speed (Mackenzie 1981, the app's own), density as sigma-t (UNESCO 1981 at the surface pressure), sonic layer
+// depth (first sound-speed maximum below the surface, as physics/environment.js profileDiagnostics) and sound channel axis (sound-speed minimum).
+// Every read has a "reqs" twin listing the { name, sel } reads it needs, so the UI can prefetch them from a large file (ui/ncimport.js
+// nciPrefetch) before reading synchronously. Prefix odv. Units: degrees, metres (depth positive down), file units for file layers.
+
+
+
+const odvLow = s => (typeof s === 'string' ? s : '').toLowerCase();
+const odvMeta = v => ({ n: odvLow(v.name), sn: odvLow(v.attrs.standard_name), u: odvLow(v.attrs.units), ln: odvLow(v.attrs.long_name) });
+/** Palette kind for a layer: thermal | haline | speed | dense | diverging | depth | plain. */
+function odvPalette(m) {
+  if (/depth|botz|sonic|channel|mld|mlotst|sld|hraw|bathy|elev/.test(m.n)) return 'depth';
+  if (/temp|thetao|sst/.test(m.n) || /temperature/.test(m.sn)) return 'thermal';
+  if (/sal|^so$|sss/.test(m.n) || /salinity/.test(m.sn)) return 'haline';
+  if (/sound|svel|^c$/.test(m.n) || /speed_of_sound/.test(m.sn)) return 'speed';
+  if (/dens|rho|sigma/.test(m.n) || /density/.test(m.sn)) return 'dense';
+  if (/^(eta|zos|ssh|ssha|sla|adt)$/.test(m.n) || /sea_surface_height|sea_surface_elevation/.test(m.sn)) return 'diverging';
+  if (/depth|botz|sonic|channel|mld|mlotst|sld|hraw/.test(m.n)) return 'depth';
+  return 'plain';
+}
+// eastward / northward pairs: u/v, uo/vo, water_u/water_v, wind_u/wind_v, uwnd/vwnd, u1/u2 …
+function odvPairs(vars) {
+  const out = [], used = new Set();
+  const east = v => { const m = odvMeta(v); return /eastward/.test(m.sn) || /^(u|uo|u1|ucur|water_u|uwnd|u_wind|wind_u|u10|ua|uvel|u_velocity|taux|tau_x)$/.test(m.n) || /(^|_)u$/.test(m.n); };
+  for (const a of vars) {
+    if (used.has(a.name) || !east(a)) continue;
+    const m = odvMeta(a), want = [a.name.replace(/u(?=[^u]*$)/, 'v'), a.name.replace(/^u/, 'v'), a.name.replace(/_u$/, '_v'), a.name.replace(/x$/, 'y'), a.name === 'u1' ? 'u2' : ''];
+    const b = vars.find(q => q !== a && !used.has(q.name) && (want.includes(q.name) || (/eastward/.test(m.sn) && odvLow(q.attrs.standard_name) === m.sn.replace('eastward', 'northward'))) && q.dims.join() === a.dims.join());
+    if (!b) continue;
+    used.add(a.name); used.add(b.name);
+    const wind = /wind|wnd|tau|stress/.test(m.n + ' ' + m.ln + ' ' + m.sn) || /n ?m-2|pa/.test(m.u);
+    out.push({ u: a.name, v: b.name, wind });
+  }
+  return out;
+}
+
+/**
+ * What the file can show: { id (nciIdentify), layers: [{ key, label, units, kind '3d'|'2d', palette, vars: { v } | { u, v } | { T, S }, derived?,
+ * vector? }], depths [m] (file levels, shallow first, with their indices k), times [{ index, iso }] }. Needs a regular grid view.
+ */
+function odvLayers(file) {
+  const id = nciIdentify(file);
+  if (id.layout !== 'grid') return { id, layers: [], depths: [], times: [], note: id.notes.join(' ') || 'Not a latitude/longitude grid.' };
+  const onGrid = file.vars.filter(v => v.type !== 2 && v.type !== 12 && v.dims.includes(id.latDim) && v.dims.includes(id.lonDim) && ![id.lat, id.lon].includes(v.name));
+  const has3 = v => !!id.zDim && v.dims.includes(id.zDim);
+  const layers = [], used = new Set();
+  for (const p of odvPairs(onGrid)) {
+    const a = ncVar(file, p.u), three = has3(a);
+    layers.push({ key: 'vec:' + p.u, label: `${p.wind ? 'Wind' + (/n ?m-2|pa/.test(odvLow(a.attrs.units)) ? ' stress' : '') : 'Current'} (${p.u}, ${p.v}): speed and direction`, units: a.attrs.units || '', kind: three ? '3d' : '2d', palette: 'speed', vars: { u: p.u, v: p.v }, vector: true });
+    used.add(p.u); used.add(p.v);
+  }
+  for (const v of onGrid) {
+    if (used.has(v.name)) continue;
+    const m = odvMeta(v), ln = typeof v.attrs.long_name === 'string' ? v.attrs.long_name : '';
+    const isBed = id.bathy && id.bathy.name === v.name;
+    layers.push({ key: 'var:' + v.name, label: isBed ? `Seabed depth (${v.name}, shown positive down)` : `${v.name}${ln && odvLow(ln) !== m.n ? ' - ' + ln : ''}`, units: typeof v.attrs.units === 'string' ? v.attrs.units : '', kind: has3(v) ? '3d' : '2d', palette: odvPalette(m), vars: { v: v.name }, bed: isBed ? (id.bathy.sign || 0) : null });
+  }
+  // derived from temperature and salinity when the file does not carry them
+  const T = id.T[0], S = id.S[0];
+  if (T && id.zDim) {
+    const ts = { T: T.name, S: S ? S.name : null, tKind: T.kind, kelvin: !!T.kelvin, sKind: S ? S.kind : 'practical' };
+    const hasName = re => onGrid.some(v => re.test(odvMeta(v).n) || re.test(odvMeta(v).sn));
+    if (!id.c.length) layers.push({ key: 'der:c', label: 'Sound speed (computed from temperature and salinity, Mackenzie)', units: 'm/s', kind: '3d', palette: 'speed', vars: ts, derived: 'c' });
+    if (!hasName(/dens|rho|sigma|density/)) layers.push({ key: 'der:rho', label: 'Density sigma-t (computed, UNESCO 1981)', units: 'kg/m³ - 1000', kind: '3d', palette: 'dense', vars: ts, derived: 'rho' });
+    if (!hasName(/sonic|sld|layer_depth/)) layers.push({ key: 'der:sld', label: 'Sonic layer depth (computed: first sound-speed maximum)', units: 'm', kind: '2d', palette: 'depth', vars: { ...ts, c: id.c[0] ? id.c[0].name : null }, derived: 'sld' });
+    if (!hasName(/channel|axis|sofar/)) layers.push({ key: 'der:axis', label: 'Sound channel axis (computed: sound-speed minimum)', units: 'm', kind: '2d', palette: 'depth', vars: { ...ts, c: id.c[0] ? id.c[0].name : null }, derived: 'axis' });
+  }
+  const order = l => (l.palette === 'thermal' ? 0 : l.vector && !/Wind/.test(l.label) ? 2 : l.palette === 'haline' ? 1 : l.palette === 'speed' ? 3 : l.palette === 'dense' ? 4 : l.palette === 'diverging' ? 5 : l.palette === 'depth' ? 6 : 7);
+  layers.sort((a, b) => order(a) - order(b) || (a.derived ? 1 : 0) - (b.derived ? 1 : 0));
+  let depths = [];
+  if (id.zDim) {
+    const zv = ncVar(file, id.z), raw = Array.from(ncRead(file, id.z).data), m = odvMeta(zv);
+    const up = m.u !== 'dbar' && (odvLow(zv.attrs.positive) === 'up' || (odvLow(zv.attrs.positive) !== 'down' && raw.every(z => !(z > 0)) && raw.some(z => z < 0)));
+    depths = raw.map((z, k) => ({ k, z: up ? -z : z })).filter(q => Number.isFinite(q.z)).sort((a, b) => a.z - b.z);
+  }
+  const times = [];
+  if (id.time) { const tv = ncVar(file, id.time), vals = Array.from(ncRead(file, id.time).data); vals.forEach((x, i) => times.push({ index: i, iso: nciDecodeTime(x, tv.attrs.units, tv.attrs.calendar).iso || String(x) })); }
+  return { id, layers, depths, times, note: '' };
+}
+
+// ---------- selections ----------
+const odvAxisLen = (file, d) => { const q = file.dims.find(x => x.name === d); return q ? (q.isRecord && file.format !== 'hdf5' && file.format !== 'regrid' ? file.numrecs : q.len) : 1; };
+/** Stride that keeps a map slice at most maxSide cells on its longer side. */
+function odvStride(file, id, maxSide = 700) { return Math.max(1, Math.ceil(Math.max(odvAxisLen(file, id.latDim), odvAxisLen(file, id.lonDim)) / maxSide)); }
+function odvSel(file, id, name, t, k, stride, kAll = false) {
+  const v = ncVar(file, name), sel = {};
+  for (let q = 0; q < v.dims.length; q++) {
+    const d = v.dims[q], n = v.shape[q] || odvAxisLen(file, d);
+    sel[d] = d === id.latDim || d === id.lonDim ? [0, Math.ceil(n / stride), stride] : d === id.timeDim ? [Math.min(t, n - 1), 1, 1] : d === id.zDim ? (kAll ? [0, n, 1] : [k, 1, 1]) : [0, 1, 1];
+  }
+  return sel;
+}
+function odvNames(L) { const V = L.vars; return [V.v, V.u, V.T, V.S, V.c].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i); }
+/** Reads a map slice needs ({ name, sel } list) for prefetching. */
+function odvSliceReqs(file, info, L, t, k, stride) {
+  const all = L.derived === 'sld' || L.derived === 'axis';
+  return odvNames(L).map(n => ({ name: n, sel: odvSel(file, info.id, n, t, k, all ? Math.max(stride, odvStride(file, info.id, 160)) : stride, all) }));
+}
+
+// ---------- derived quantities ----------
+/** sigma-t (kg/m³ - 1000) from in-situ temperature (degC) and practical salinity: UNESCO 1981 (Millero and Poisson) at zero pressure. */
+function odvSigmaT(T, S) {
+  const rw = 999.842594 + 6.793952e-2 * T - 9.095290e-3 * T * T + 1.001685e-4 * T ** 3 - 1.120083e-6 * T ** 4 + 6.536332e-9 * T ** 5;
+  const A = 8.24493e-1 - 4.0899e-3 * T + 7.6438e-5 * T * T - 8.2467e-7 * T ** 3 + 5.3875e-9 * T ** 4, B = -5.72466e-3 + 1.0227e-4 * T - 1.6546e-6 * T * T;
+  return rw + A * S + B * Math.pow(Math.max(0, S), 1.5) + 4.8314e-4 * S * S - 1000;
+}
+/** Sonic layer depth and channel axis of a column: levels z[] (shallow first) and sound speeds c[]: { sld, axis } (m; NaN when undefined). */
+function odvSldAxis(z, c) {
+  const P = z.map((d, i) => [d, c[i]]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  if (P.length < 2) return { sld: NaN, axis: NaN };
+  let sld = 0; for (let i = 1; i < P.length - 1; i++) if (P[i][1] >= P[i - 1][1] && P[i][1] > P[i + 1][1]) { sld = P[i][0]; break; }
+  if (!sld && P[P.length - 1][1] >= P[P.length - 2][1]) sld = P[P.length - 1][0];
+  let mi = 0; for (let i = 1; i < P.length; i++) if (P[i][1] < P[mi][1]) mi = i;
+  return { sld, axis: mi === 0 || mi === P.length - 1 ? NaN : P[mi][0] };
+}
+// in-situ temperature and practical salinity at depth z from file values
+function odvTS(t, s, z, info) {
+  let T = t, S = Number.isFinite(s) ? s : 35;
+  if (info.kelvin) T -= 273.15;
+  if (info.sKind === 'absolute') S *= NCI_SA_TO_SP;
+  if (info.tKind === 'potential' || info.tKind === 'conservative') T = nciInSituFromPotential(T, S, nciPressureFromDepth(Math.max(0, z), -35));
+  return [T, S];
+}
+
+// ---------- map slice ----------
+/**
+ * Map slice of layer L at time t and file level k (synchronous: the data must be in memory or prefetched with odvSliceReqs). Returns { nLat,
+ * nLon, lats[], lons[] (axis values, file order), v Float32Array (row-major lat index, lon index; NaN = land / no data), u?, w? (vector
+ * components), range [lo, hi] (2nd-98th percentile), units, label, depth (m or null) }.
+ */
+function odvSlice(file, info, L, t, k, stride = 1) {
+  const id = info.id, lats = ncRead(file, id.lat).data, lons = ncRead(file, id.lon).data;
+  const all = L.derived === 'sld' || L.derived === 'axis', st = all ? Math.max(stride, odvStride(file, id, 160)) : stride;
+  const la = [], lo = []; for (let a = 0; a < lats.length; a += st) la.push(lats[a]); for (let b = 0; b < lons.length; b += st) lo.push(lons[b]);
+  const nLat = la.length, nLon = lo.length, n = nLat * nLon;
+  // values in (lat, lon) order whatever the variable's dimension order
+  const grid = (name, kAll) => {
+    const v = ncVar(file, name), sel = odvSel(file, id, name, t, k, st, kAll), d = ncRead(file, name, sel).data, pl = v.dims.indexOf(id.latDim), po = v.dims.indexOf(id.lonDim);
+    const kz = kAll ? v.shape[v.dims.indexOf(id.zDim)] : 1, out = new Float32Array(n * kz), pk = kAll ? v.dims.indexOf(id.zDim) : -1;
+    const cnt = v.dims.map(q => sel[q][1]), str = []; { let acc = 1; for (let q = cnt.length - 1; q >= 0; q--) { str[q] = acc; acc *= cnt[q]; } }
+    for (let kk = 0; kk < kz; kk++) for (let a = 0; a < nLat; a++) for (let b = 0; b < nLon; b++) out[kk * n + a * nLon + b] = d[a * str[pl] + b * str[po] + (pk >= 0 ? kk * str[pk] : 0)];
+    return { out, kz };
+  };
+  const z = info.depths.find(q => q.k === k);
+  let v, u = null, w = null;
+  const V = L.vars;
+  if (L.vector) {
+    u = grid(V.u).out; w = grid(V.v).out; v = new Float32Array(n);
+    for (let i = 0; i < n; i++) v[i] = Math.hypot(u[i], w[i]);
+  } else if (L.derived === 'c' || L.derived === 'rho') {
+    const T = grid(V.T).out, S = V.S ? grid(V.S).out : null, zz = z ? z.z : 0; v = new Float32Array(n);
+    for (let i = 0; i < n; i++) { if (!Number.isFinite(T[i])) { v[i] = NaN; continue; } const [t2, s2] = odvTS(T[i], S ? S[i] : NaN, zz, V); v[i] = L.derived === 'c' ? soundSpeed(t2, s2, Math.max(0, zz)) : odvSigmaT(L.derived === 'rho' && V.tKind !== 'in-situ' ? T[i] : t2, s2); }
+  } else if (L.derived === 'sld' || L.derived === 'axis') {
+    const zs = info.depths; v = new Float32Array(n).fill(NaN);
+    const C = V.c ? grid(V.c, true) : null, T = C ? null : grid(V.T, true), S = C || !V.S ? null : grid(V.S, true);
+    for (let i = 0; i < n; i++) {
+      const cz = zs.map(q => { if (C) return C.out[q.k * n + i]; const tt = T.out[q.k * n + i]; if (!Number.isFinite(tt)) return NaN; const [t2, s2] = odvTS(tt, S ? S.out[q.k * n + i] : NaN, q.z, V); return soundSpeed(t2, s2, Math.max(0, q.z)); });
+      if (!cz.some(Number.isFinite)) continue;
+      const r = odvSldAxis(zs.map(q => q.z), cz); v[i] = L.derived === 'sld' ? r.sld : r.axis;
+    }
+  } else v = grid(V.v).out;
+  if (L.bed != null) { let sg = L.bed; if (!sg) { const f2 = Array.from(v).filter(Number.isFinite).sort((x, y) => x - y); sg = f2.length && f2[f2.length >> 1] < 0 ? -1 : 1; } if (sg < 0) for (let i = 0; i < n; i++) v[i] = -v[i]; for (let i = 0; i < n; i++) if (!(v[i] > 0)) v[i] = NaN; }
+  const fin = Array.from(v).filter(Number.isFinite).sort((a, b) => a - b), q = p => (fin.length ? fin[Math.min(fin.length - 1, Math.max(0, Math.floor(p * (fin.length - 1))))] : NaN);
+  let range = [q(0.02), q(0.98)];
+  if (L.palette === 'diverging' && fin.length) { const m = Math.max(Math.abs(range[0]), Math.abs(range[1])); range = [-m, m]; }
+  if (range[0] === range[1]) { const m = Math.abs(range[0]) || 1; range = [range[0] - 0.05 * m, range[1] + 0.05 * m]; }
+  return { nLat, nLon, lats: la, lons: lo, v, u, w, range, units: L.units, label: L.label, depth: L.kind === '3d' && z ? z.z : null, stride: st, wet: fin.length };
+}
+
+// ---------- column ----------
+/** Reads the column at regular cell (a, b) needs. */
+function odvColumnReqs(file, info, a, b, t) {
+  const id = info.id, names = [id.T[0] && id.T[0].name, id.S[0] && id.S[0].name, id.c[0] && id.c[0].name, ...info.layers.filter(L => !L.derived).flatMap(L => odvNames(L))].filter(Boolean).filter((x, i, arr) => arr.indexOf(x) === i);
+  return names.map(n => { const v = ncVar(file, n), sel = {}; v.dims.forEach((d, q) => { sel[d] = d === id.latDim ? [a, 1, 1] : d === id.lonDim ? [b, 1, 1] : d === id.timeDim ? [Math.min(t, (v.shape[q] || 1) - 1), 1, 1] : d === id.zDim ? [0, v.shape[q], 1] : [0, 1, 1]; }); return { name: n, sel }; });
+}
+/**
+ * The water column at regular cell (a, b), time t: { lat, lon, z[] (m, shallow first), T[], S[], c[] (file sound speed or computed), cSource,
+ * rho[] (sigma-t, computed), sld, axis (m), surface: { name: value } for every 2-D layer, bottom (deepest wet level, m) }.
+ */
+function odvColumn(file, info, a, b, t) {
+  const id = info.id, lats = ncRead(file, id.lat).data, lons = ncRead(file, id.lon).data, zs = info.depths;
+  const col = name => { if (!name) return null; const r = odvColumnReqs(file, info, a, b, t).find(q => q.name === name); const d = ncRead(file, name, r.sel).data; return zs.map(q => (d.length === 1 ? d[0] : d[q.k])); };
+  const Tn = id.T[0] && id.T[0].name, Sn = id.S[0] && id.S[0].name, Cn = id.c[0] && id.c[0].name;
+  const T = col(Tn), S = col(Sn), Cf = col(Cn), ts = { tKind: id.T[0] ? id.T[0].kind : 'in-situ', kelvin: !!(id.T[0] && id.T[0].kelvin), sKind: id.S[0] ? id.S[0].kind : 'practical' };
+  const z = zs.map(q => q.z), c = [], rho = [], Tin = [];
+  for (let i = 0; i < z.length; i++) {
+    const tt = T ? T[i] : NaN;
+    if (Number.isFinite(tt)) { const [t2, s2] = odvTS(tt, S ? S[i] : NaN, z[i], ts); Tin.push(t2); rho.push(odvSigmaT(t2, s2)); c.push(Cf && Number.isFinite(Cf[i]) ? Cf[i] : soundSpeed(t2, s2, Math.max(0, z[i]))); }
+    else { Tin.push(NaN); rho.push(NaN); c.push(Cf ? Cf[i] : NaN); }
+  }
+  const surface = {};
+  for (const L of info.layers) if (L.kind === '2d' && !L.derived) { const n = L.vars.v || L.vars.u; const r = odvColumnReqs(file, info, a, b, t).find(q => q.name === n); if (r) { const d = ncRead(file, n, r.sel).data[0]; if (L.vector) { const w = ncRead(file, L.vars.v, r.sel).data[0]; surface[L.label] = Math.hypot(d, w); } else surface[n] = d; } }
+  const wet = z.map((_, i) => Number.isFinite(c[i]) || (T && Number.isFinite(T[i]))), deepest = wet.lastIndexOf(true);
+  const r = odvSldAxis(z, c);
+  return { lat: lats[a], lon: lons[b], z, T: T || [], S: S || [], c, cSource: Cn ? `file (${Cn})` : 'computed (Mackenzie)', rho, sld: r.sld, axis: r.axis, surface, bottom: deepest >= 0 ? z[deepest] : NaN, wetLevels: wet.filter(Boolean).length };
+}
+/** Nearest regular cell (a, b) to a position, or null outside the axes. */
+function odvCellAt(file, info, lat, lon) {
+  const id = info.id, lats = ncRead(file, id.lat).data, lons = ncRead(file, id.lon).data;
+  const near = (arr, x) => { let bi = 0, bd = Infinity; for (let i = 0; i < arr.length; i++) { const d = Math.abs(arr[i] - x); if (d < bd) { bd = d; bi = i; } } return { i: bi, d: bd }; };
+  const A = near(lats, lat), lonx = lons.some(x => x > 180) && lon < 0 ? lon + 360 : lon, B = near(lons, lonx);
+  const dLa = lats.length > 1 ? Math.abs(lats[1] - lats[0]) : 1, dLo = lons.length > 1 ? Math.abs(lons[1] - lons[0]) : 1;
+  return A.d > dLa || B.d > dLo ? null : { a: A.i, b: B.i };
 }
 
 // ===== data/geotiff =====
@@ -7575,6 +7995,7 @@ function oclNetcdf(m, S, N, W, E) {
 
 
 
+
 // Files up to this size are read into memory at once; larger ones are opened lazily (header only) and only the byte ranges a profile or a seabed
 // box needs are read (ncByteRanges + Blob.slice).
 const NCI_MEM_LIMIT = 256 * 1048576;
@@ -7630,11 +8051,14 @@ function nciSeabedLabel(state) {
 async function nciOpenFile(blob, opts = {}) {
   const name = blob.name || opts.name || 'file.nc', limit = opts.memLimit ?? NCI_MEM_LIMIT;
   try {
-    if (blob.size <= limit) return { file: ncOpen(new Uint8Array(await blob.arrayBuffer()), { name }), lazy: false, name, error: null };
+    if (blob.size <= limit) { let file = ncOpen(new Uint8Array(await blob.arrayBuffer()), { name }); if (nciIdentify(file).layout === 'curvilinear') file = cvgBuild(file); return { file, lazy: false, name, error: null }; }
     const head = await ncOpenBlob(blob, { name });
     const lz = { head, blob, ranges: [] };
     const small = head.vars.filter(v => v.dims.length <= 1 || (v.slabBytes || 0) * Math.max(1, v.isRecord ? head.numrecs : 1) <= 1048576).map(v => ({ name: v.name }));
-    return { file: await nciPrefetch(lz, small), lazy: lz, name, error: null };
+    let file = await nciPrefetch(lz, small);
+    /* v82: curvilinear model grids: a regular-grid view; later prefetches are translated to the model cells they need */
+    if (nciIdentify(head).layout === 'curvilinear') { lz.vfile = await cvgBuildAsync(head); file = cvgWith(lz.vfile, file); }
+    return { file, lazy: lz, name, error: null };
   } catch (e) {
     return { file: null, lazy: false, name, error: { code: e.code || 'ERROR', message: e.message || String(e), hint: e.hint || '', h5code: e.h5code || '', format: e.format || '', where: e.where || '' } };
   }
@@ -7657,6 +8081,10 @@ async function nciOpenAny(list, opts = {}) {
 }
 /** Lazy files: fetch the byte ranges of the given reads ({ name, sel }) and return a file object whose reads are served from everything fetched so far. */
 async function nciPrefetch(lz, reqs) {
+  if (lz.vfile) { const src = await nciPrefetchSrc(lz, reqs.flatMap(q => lz.vfile.virtual.sourceReqs(q.name, q.sel))); return cvgWith(lz.vfile, src); }
+  return nciPrefetchSrc(lz, reqs);
+}
+async function nciPrefetchSrc(lz, reqs) {
   if (lz.head.format === 'hdf5') { for (const q of reqs) await ncPrefetchH5(lz.head, q.name, q.sel); return lz.head; }
   for (const q of reqs) for (const r of ncByteRanges(lz.head, q.name, q.sel)) {
     if (lz.ranges.some(h => r.off >= h.off && r.off + r.len <= h.off + h.u8.length)) continue;
@@ -7701,6 +8129,28 @@ async function nciPrefetchBox(lz, file, area, timeIndex, names) {
     reqs.push({ name, sel });
   }
   return nciPrefetch(lz, reqs);
+}
+
+/** v81: the file check report (data/ncdiag.js) in its own dialog, with Copy and Save (also used by the Ocean data view). */
+async function nciReportDialog(f) {
+  const $ = id => document.getElementById(id), el = (tag, attrs) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); return e; };
+  if (!document.getElementById('nciStyle')) { const st = el('style', { id: 'nciStyle' }); st.textContent = NCI_CSS; document.head.appendChild(st); }
+  let d = $('ndgDlg');
+  if (!d) {
+    d = el('dialog', { id: 'ndgDlg', 'aria-labelledby': 'ndgTitle' });
+    d.innerHTML = `<div class="nciHead"><h2 id="ndgTitle">File check report</h2><span class="sp"></span><button type="button" id="ndgCopy">Copy</button><button type="button" id="ndgSave">Save as text</button><button type="button" id="ndgClose">Close</button></div>
+      <div class="ndgLine"><span class="hint">Feedback line:</span> <code id="ndgLine"></code></div><pre id="ndgText" tabindex="0"></pre><div id="ndgMsg" class="hint" aria-live="polite"></div>`;
+    document.body.appendChild(d);
+    $('ndgClose').addEventListener('click', () => d.close());
+    $('ndgCopy').addEventListener('click', async () => { const t = $('ndgText').textContent; try { await navigator.clipboard.writeText(t); $('ndgMsg').textContent = 'Copied.'; } catch (e) { const r = document.createRange(); r.selectNodeContents($('ndgText')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); $('ndgMsg').textContent = 'Copying is blocked here: the report is selected, press Ctrl+C.'; } });
+    $('ndgSave').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('ndgText').textContent], { type: 'text/plain' })); a.download = (d.dataset.name || 'file').replace(/[^A-Za-z0-9._-]+/g, '_') + '_check.txt'; document.body.appendChild(a); a.click(); a.remove(); });
+  }
+  d.dataset.name = f.name || 'file';
+  $('ndgLine').textContent = ''; $('ndgText').textContent = `Checking ${f.name} (${(f.size / 1048576).toFixed(1)} MB)…`; $('ndgMsg').textContent = '';
+  if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+  const r = await ndgCheck(f, { app: BRAND.version });
+  $('ndgLine').textContent = r.line; $('ndgText').textContent = r.text;
+  d.dataset.code = r.code;
 }
 
 // ---------- pure pipeline ----------
@@ -8102,25 +8552,7 @@ function createNcImport(ctx) {
       ${conv}<div class="nciRow"><button type="button" id="nciErrReport">File check report…</button><span class="hint">Lists what was found in the file and the step that failed (no data values), with one line to send back.</span></div>Nothing in the scenario was changed.</div>`;
     $('nciErrReport').addEventListener('click', () => showReport(f));
   }
-  /** v81: the file check report (data/ncdiag.js) in its own dialog, with Copy and Save. */
-  async function showReport(f) {
-    let d = $('ndgDlg');
-    if (!d) {
-      d = el('dialog', { id: 'ndgDlg', 'aria-labelledby': 'ndgTitle' });
-      d.innerHTML = `<div class="nciHead"><h2 id="ndgTitle">File check report</h2><span class="sp"></span><button type="button" id="ndgCopy">Copy</button><button type="button" id="ndgSave">Save as text</button><button type="button" id="ndgClose">Close</button></div>
-        <div class="ndgLine"><span class="hint">Feedback line:</span> <code id="ndgLine"></code></div><pre id="ndgText" tabindex="0"></pre><div id="ndgMsg" class="hint" aria-live="polite"></div>`;
-      document.body.appendChild(d);
-      $('ndgClose').addEventListener('click', () => d.close());
-      $('ndgCopy').addEventListener('click', async () => { const t = $('ndgText').textContent; try { await navigator.clipboard.writeText(t); $('ndgMsg').textContent = 'Copied.'; } catch (e) { const r = document.createRange(); r.selectNodeContents($('ndgText')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); $('ndgMsg').textContent = 'Copying is blocked here: the report is selected, press Ctrl+C.'; } });
-      $('ndgSave').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('ndgText').textContent], { type: 'text/plain' })); a.download = (d.dataset.name || 'file').replace(/[^A-Za-z0-9._-]+/g, '_') + '_check.txt'; document.body.appendChild(a); a.click(); a.remove(); });
-    }
-    d.dataset.name = f.name || 'file';
-    $('ndgLine').textContent = ''; $('ndgText').textContent = `Checking ${f.name} (${(f.size / 1048576).toFixed(1)} MB)…`; $('ndgMsg').textContent = '';
-    if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
-    const r = await ndgCheck(f, { app: BRAND.version });
-    $('ndgLine').textContent = r.line; $('ndgText').textContent = r.text;
-    d.dataset.code = r.code;
-  }
+  const showReport = f => nciReportDialog(f);
   function render() {
     const S = N.sum, id = S.roles, cov = S.coverage, A = state.area, f = N.open.file;
     const canOcean = (id.T.length || id.c.length) && (id.layout === 'grid' || id.layout === 'profiles'), canSea = !!id.bathy && id.layout === 'grid';
@@ -8830,6 +9262,356 @@ function createWorldMap(ctx) {
     setLayers: v => { W.layers = { ...W.layers, ...v }; if ($('wmLayers')) layersUI(); kick(); },
     info: () => ({ open: W.open, labels: (W.labels || []).map(l => ({ ...l })), areas: (W.areaPx || []).map(a => ({ ...a })), section: W.secPx, drawing: W.drawing ? W.drawing.length : null, layers: { ...W.layers }, box: { ...W.box }, corners: W.open ? corners().map(c => ({ x: Math.round(c.x), y: Math.round(c.y) })) : [], units: (W.unitPx || []).map(u => ({ ...u })), read: ($('wmRead') || {}).textContent || '', msg: W.msg, cov: ($('wmCov') || {}).textContent || '' }),
     toPx: (lat, lon) => toPx(lat, lon),
+  };
+}
+
+// ===== ui/oceanview =====
+// Ocean data view (v82): look into an ocean file the way an analyst would before building a scenario. A top-down map of any field in the file
+// (temperature, salinity, sound speed, density, currents as speed plus arrows, surface height, seabed depth, layer depths ...) at a chosen depth
+// and time step, with layers derived from temperature and salinity when the file lacks them (data/oceanfield.js). Click the map for the water
+// column there (temperature, salinity, sound speed, sigma-t, sonic layer depth and channel axis); place the ship and the submarine to cut the
+// Section between them through the file's own water and seabed; 3D shows the field draped on the sea surface (eddies and fronts at a glance).
+// Files: NetCDF classic or NetCDF-4, regular or curvilinear (data/curvi.js), any size (large files are read in parts), or the built-in World
+// Ocean Atlas month. Nothing leaves the computer. Prefix ovw. Units: depths m, ranges kyd (underwater) and nm (surface), positions degrees.
+
+
+
+
+
+
+
+
+
+const OVW_CSS = `
+#ovwView { display:flex; flex-direction:column; gap:8px; min-width:0; } #ovwView[hidden] { display:none; }
+#ovwView .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+#ovwView .ovwBody { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:8px; align-items:start; }
+@media (max-width: 1000px) { #ovwView .ovwBody { grid-template-columns:minmax(0,1fr); } }
+#ovwView .ovwMapCard { position:relative; padding:6px; } #ovwMap { width:100%; height:min(68vh, 760px); display:block; cursor:crosshair; touch-action:none; }
+#ovwView .ovwLegend { display:flex; align-items:center; gap:8px; font-size:12px; margin-top:4px; } #ovwLegC { width:220px; height:12px; border-radius:3px; }
+#ovwView .ovwHover { font-family:var(--mono); font-size:12px; min-height:16px; }
+#ovwView .ovwSide h3 { margin:2px 0 6px; font-size:14px; } #ovwProf { width:100%; height:300px; display:block; }
+#ovwView .ovwKv { font-size:12px; line-height:1.5; } #ovwView .ovwKv b { font-weight:600; }
+#ovwView .ovwSrc { font-size:12px; color:var(--fg2); } #ovwView .ovwEmpty { padding:30px; text-align:center; color:var(--fg2); }
+#ovwView [data-m][aria-pressed="true"] { background:var(--accent); color:var(--accentFg, #fff); border-color:var(--accent); }
+#ovwView .ovwMsg { font-size:12px; min-height:16px; } #ovwView .ovwErr { color:var(--tgt); }
+#ovwView details.ovwNotes { font-size:12px; } #ovwView details.ovwNotes li { margin:2px 0; }
+#ovwView label.ovwSl input[type=range] { width:160px; vertical-align:middle; }
+#ovwView select { width:auto; max-width:420px; } #ovwView input[type=number] { width:80px; }
+`;
+// palettes: stops 0..1 -> rgb
+const OVW_PAL = {
+  thermal: [[0, [4, 35, 51]], [0.2, [40, 52, 135]], [0.4, [120, 62, 150]], [0.6, [190, 80, 110]], [0.8, [240, 135, 60]], [1, [232, 250, 91]]],
+  haline: [[0, [42, 24, 108]], [0.3, [17, 89, 152]], [0.6, [32, 150, 140]], [0.85, [130, 200, 90]], [1, [253, 238, 153]]],
+  speed: [[0, [68, 1, 84]], [0.25, [59, 82, 139]], [0.5, [33, 145, 140]], [0.75, [94, 201, 98]], [1, [253, 231, 37]]],
+  dense: [[0, [230, 241, 241]], [0.4, [120, 190, 190]], [0.75, [40, 110, 140]], [1, [20, 40, 70]]],
+  diverging: [[0, [33, 102, 172]], [0.25, [103, 169, 207]], [0.5, [247, 247, 247]], [0.75, [239, 138, 98]], [1, [178, 24, 43]]],
+  depth: [[0, [215, 237, 250]], [0.35, [120, 180, 220]], [0.7, [40, 100, 170]], [1, [10, 30, 80]]],
+  plain: [[0, [68, 1, 84]], [0.5, [33, 145, 140]], [1, [253, 231, 37]]] };
+function ovwColor(pal, t) {
+  const P = OVW_PAL[pal] || OVW_PAL.plain; t = Math.max(0, Math.min(1, t));
+  let k = 0; while (k < P.length - 2 && t > P[k + 1][0]) k++;
+  const [a, ca] = P[k], [b, cb] = P[k + 1], f = (t - a) / (b - a || 1);
+  return [0, 1, 2].map(i => Math.round(ca[i] + (cb[i] - ca[i]) * f));
+}
+const ovwEsc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ovwNum = (x, u) => !Number.isFinite(x) ? '–' : Math.abs(x) >= 1000 ? x.toFixed(1) : Math.abs(x) >= 100 ? x.toFixed(2) : Math.abs(x) >= 1 ? x.toFixed(3) : Math.abs(x) >= 0.001 || x === 0 ? x.toFixed(4) : x.toExponential(2);
+
+/**
+ * ctx: { state, $, cssv, changed(what), openSection(), open3d(specFn, opts) }. Returns { show(), hide(), info(), openBlob(file), useBuiltin(month) }.
+ */
+function createOceanView(ctx) {
+  const { state, $ } = ctx;
+  const O = { file: null, lazy: null, name: '', info: null, layer: null, k: 0, t: 0, slice: null, sliceKey: '', mode: 'look', cell: null, col: null, ship: null, sub: null, view: null, busy: 0, token: 0, src: '' };
+  let ready = false;
+  function setup() {
+    if (ready) return; ready = true;
+    if (!document.getElementById('ovwStyle')) { const st = document.createElement('style'); st.id = 'ovwStyle'; st.textContent = OVW_CSS; document.head.appendChild(st); }
+    const root = $('ovwView');
+    root.innerHTML = `<div class="card">
+      <div class="bar"><b>Ocean data</b>
+        <button type="button" id="ovwOpen" title="Open a NetCDF file (classic or NetCDF-4; regular or curvilinear model grid; any size): read on this computer only">Open a file…</button><input type="file" id="ovwFile" accept=".nc,.nc3,.nc4,.cdf,.netcdf,.h5,.hdf5,application/x-netcdf" hidden>
+        <span class="hint">or</span><button type="button" id="ovwWoa" title="The built-in World Ocean Atlas 2023 monthly average around the scenario area">Built-in ocean</button><select id="ovwWoaM" aria-label="Month">${OCL_MONTH_NAMES.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')}</select>
+        <button type="button" id="ovwCheck" title="File check report: what is in a file and where reading it failed, with error codes">Check a file…</button><input type="file" id="ovwCheckFile" hidden>
+        <span id="ovwSrc" class="ovwSrc"></span></div>
+      <div class="bar" id="ovwCtl" hidden>
+        <label>Show <select id="ovwLayer"></select></label>
+        <label class="ovwSl" id="ovwDepthW">Depth <input type="range" id="ovwDepth" min="0" max="0" step="1"> <span id="ovwDepthL"></span></label>
+        <label class="ovwSl" id="ovwTimeW">Time <input type="range" id="ovwTime" min="0" max="0" step="1"> <span id="ovwTimeL"></span></label>
+        <span class="bar" role="group" aria-label="A click on the map">Click: <button type="button" data-m="look" aria-pressed="true" title="Show the water column at the point clicked">Profile</button><button type="button" data-m="ship" aria-pressed="false" title="Place the ship (the sensor unit)">Place ship</button><button type="button" data-m="sub" aria-pressed="false" title="Place the submarine (the target unit)">Place sub</button></span>
+        <button type="button" id="ovw3d" title="The surface field in 3D over the seabed (fronts and eddies at a glance)">3D surface</button>
+        <button type="button" id="ovwSection" disabled title="Move the scenario here and open the Section from the ship to the submarine through this file's water and seabed">Show section</button></div></div>
+      <div class="ovwBody"><div class="card ovwMapCard"><canvas id="ovwMap" aria-label="Map of the chosen field"></canvas>
+        <div class="ovwLegend"><span id="ovwLegLo"></span><canvas id="ovwLegC" width="220" height="12"></canvas><span id="ovwLegHi"></span><span id="ovwLegU" class="hint"></span></div>
+        <div id="ovwHover" class="ovwHover" aria-live="off"></div><div id="ovwEmpty" class="ovwEmpty">Open a NetCDF file, or the built-in ocean, to look at its fields here.</div></div>
+      <div class="card ovwSide"><h3>Water column</h3><canvas id="ovwProf" aria-label="Profile at the point clicked"></canvas><div id="ovwCol" class="ovwKv hint">Click the map (Profile) to see the column there.</div>
+        <div class="bar" style="margin-top:6px"><button type="button" id="ovwUseProf" disabled title="Make this column the scenario's ocean (one profile everywhere)">Use as the ocean</button></div>
+        <h3 style="margin-top:12px">Ship and submarine</h3><div id="ovwPair" class="ovwKv hint">Choose Place ship and Place sub, then click the map.</div>
+        <label class="ovwKv">Submarine depth <input type="number" id="ovwSubZ" min="5" max="3000" step="5" style="width:80px"> m</label>
+        <div id="ovwMsg" class="ovwMsg" aria-live="polite"></div>
+        <details class="ovwNotes" id="ovwNotesD"><summary>Notes on this file</summary><ul id="ovwNotes"></ul></details></div></div>`;
+    $('ovwOpen').addEventListener('click', () => $('ovwFile').click());
+    $('ovwFile').addEventListener('change', e => { const f = (e.target.files || [])[0]; e.target.value = ''; if (f) openBlob(f); });
+    $('ovwCheck').addEventListener('click', () => $('ovwCheckFile').click());
+    $('ovwCheckFile').addEventListener('change', e => { const f = (e.target.files || [])[0]; e.target.value = ''; if (f) nciReportDialog(f); });
+    $('ovwWoa').addEventListener('click', () => useBuiltin(+$('ovwWoaM').value));
+    $('ovwWoaM').value = String(new Date().getMonth() + 1);
+    if (!OCL_READY) { $('ovwWoa').disabled = true; $('ovwWoaM').disabled = true; }
+    $('ovwLayer').addEventListener('change', () => { O.layer = O.info.layers.find(L => L.key === $('ovwLayer').value); syncCtl(); refresh(); });
+    $('ovwDepth').addEventListener('input', () => { O.k = O.info.depths[+$('ovwDepth').value].k; syncCtl(); refresh(); });
+    $('ovwTime').addEventListener('input', () => { O.t = +$('ovwTime').value; syncCtl(); refresh(); if (O.cell) column(O.cell); });
+    $('ovwView').querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => { O.mode = b.dataset.m; $('ovwView').querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); }));
+    $('ovw3d').addEventListener('click', open3d);
+    $('ovwSection').addEventListener('click', showSection);
+    $('ovwUseProf').addEventListener('click', useProfile);
+    $('ovwSubZ').value = String(Math.round(state.target && state.target.depth || 100));
+    const cv = $('ovwMap');
+    cv.addEventListener('mousemove', e => hover(e));
+    cv.addEventListener('mouseleave', () => { $('ovwHover').textContent = ''; });
+    cv.addEventListener('click', e => click(e));
+    window.addEventListener('resize', () => { if (!$('ovwView').hidden) draw(); });
+  }
+  const msg = (t, err) => { $('ovwMsg').textContent = t; $('ovwMsg').classList.toggle('ovwErr', !!err); };
+  // ---------- sources ----------
+  async function openBlob(f) {
+    setup(); const tok = ++O.token; msg(`Reading ${f.name} (${(f.size / 1048576).toFixed(1)} MB)…`);
+    const r = await nciOpenAny([f]); if (tok !== O.token) return;
+    if (r.error) { msg(`${f.name} could not be read: ${r.error.h5code || r.error.code}: ${String(r.error.message).replace(/^H5-\d\d: /, '')} Use Check a file… for the full report.`, true); return; }
+    load(r.file, r.lazy, r.name, `${r.name} · ${r.file.formatLabel}${r.lazy ? ' · large file: read in parts' : ''}`);
+  }
+  function useBuiltin(m) {
+    setup(); if (!OCL_READY) return;
+    const A = state.area, lat = A.geo ? A.geo.lat : -35, lon = A.geo ? A.geo.lon : 152;
+    if (!oclCovers(lat, lon)) { msg('The built-in ocean covers 70°E to 180°, 50°S to 50°N: give the scenario a position there first (World map or Position).', true); return; }
+    const S = Math.max(-50, lat - 6), N = Math.min(50, lat + 6), W = Math.max(70, lon - 8), E = Math.min(180, lon + 8);
+    const file = ncOpen(oclNetcdf(m, S, N, W, E), { name: `woa23_${OCL_MONTH_NAMES[m - 1]}.nc` });
+    load(file, null, file.name, `Built-in ocean: World Ocean Atlas 2023, ${OCL_MONTH_NAMES[m - 1]} average (1991-2020), 1° cells, around the scenario area`);
+  }
+  function load(file, lazy, name, label) {
+    const info = odvLayers(file);
+    if (!info.layers.length) { msg(`Nothing to show in ${name}: ${info.note || 'no field on a latitude/longitude grid was recognised.'} Check a file… gives the details.`, true); return; }
+    Object.assign(O, { file, lazy, name, info, layer: info.layers[0], k: info.depths.length ? info.depths[0].k : 0, t: 0, slice: null, sliceKey: '', cell: null, col: null, ship: null, sub: null, view: null, src: label });
+    $('ovwSrc').textContent = label; $('ovwEmpty').hidden = true; $('ovwCtl').hidden = false;
+    $('ovwLayer').innerHTML = info.layers.map(L => `<option value="${ovwEsc(L.key)}">${ovwEsc(L.label)}${L.units ? ' [' + ovwEsc(L.units) + ']' : ''}</option>`).join('');
+    $('ovwDepth').max = String(Math.max(0, info.depths.length - 1)); $('ovwDepth').value = '0';
+    $('ovwTime').max = String(Math.max(0, info.times.length - 1)); $('ovwTime').value = '0';
+    const notes = [...(file.notes || file.warnings || []), ...info.id.notes].filter((x, i, a) => a.indexOf(x) === i);
+    $('ovwNotes').innerHTML = notes.length ? notes.map(n => `<li>${ovwEsc(n)}</li>`).join('') : '<li>No notes.</li>';
+    $('ovwCol').textContent = 'Click the map (Profile) to see the column there.'; $('ovwUseProf').disabled = true; clearProf();
+    syncCtl(); syncPair(); msg(''); refresh();
+  }
+  function syncCtl() {
+    const L = O.layer, I = O.info, di = I.depths.findIndex(q => q.k === O.k);
+    $('ovwDepthW').hidden = !(L.kind === '3d' && I.depths.length > 1); $('ovwDepthL').textContent = di >= 0 ? `${Math.round(I.depths[di].z * 10) / 10} m` : '';
+    $('ovwTimeW').hidden = I.times.length < 2; $('ovwTimeL').textContent = I.times[O.t] ? I.times[O.t].iso.replace('T', ' ').slice(0, 16) : '';
+  }
+  // ---------- reading (prefetching parts of large files first) ----------
+  async function fetchReqs(reqs) { if (O.lazy && reqs.length) O.file = await nciPrefetch(O.lazy, reqs); }
+  async function refresh() {
+    const tok = ++O.busy, L = O.layer, st = odvStride(O.file, O.info.id), key = [L.key, O.k, O.t, st].join('|');
+    if (O.sliceKey === key && O.slice) { draw(); return; }
+    msg('Reading…');
+    try {
+      await fetchReqs(odvSliceReqs(O.file, O.info, L, O.t, O.k, st)); if (tok !== O.busy) return;
+      O.slice = odvSlice(O.file, O.info, L, O.t, O.k, st); O.sliceKey = key;
+      msg(O.slice.wet ? (O.slice.stride > 1 ? `Every ${O.slice.stride}th cell shown (the file is finer than the screen).` : '') : 'No data at this depth and time (all land or below the seabed).');
+      draw();
+    } catch (e) { if (tok === O.busy) msg(`${e.h5code || e.code || 'ERROR'}: ${e.message}`, true); }
+  }
+  // ---------- map ----------
+  function frame() {
+    const s = O.slice, cv = $('ovwMap'), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    cv.width = Math.max(10, Math.round(r.width * dpr)); cv.height = Math.max(10, Math.round(r.height * dpr));
+    let la0 = Math.min(s.lats[0], s.lats[s.nLat - 1]), la1 = Math.max(s.lats[0], s.lats[s.nLat - 1]), lo0 = Math.min(s.lons[0], s.lons[s.nLon - 1]), lo1 = Math.max(s.lons[0], s.lons[s.nLon - 1]);
+    const dLa = s.nLat > 1 ? (la1 - la0) / (s.nLat - 1) : 1, dLo = s.nLon > 1 ? (lo1 - lo0) / (s.nLon - 1) : 1;
+    la0 -= dLa / 2; la1 += dLa / 2; lo0 -= dLo / 2; lo1 += dLo / 2;
+    const cosm = Math.cos((la0 + la1) / 2 * Math.PI / 180), W = cv.width, H = cv.height, pad = 30 * dpr;
+    const sc = Math.min((W - 2 * pad) / ((lo1 - lo0) * cosm), (H - 2 * pad) / (la1 - la0)), ox = (W - (lo1 - lo0) * cosm * sc) / 2, oy = (H - (la1 - la0) * sc) / 2;
+    return { dpr, W, H, la0, la1, lo0, lo1, cosm, sc, ox, oy, px: lon => ox + (lon - lo0) * cosm * sc, py: lat => oy + (la1 - lat) * sc, lon: x => lo0 + (x - ox) / (cosm * sc), lat: y => la1 - (y - oy) / sc };
+  }
+  function draw() {
+    if (!O.slice) return;
+    const s = O.slice, F = O.view = frame(), cv = $('ovwMap'), g = cv.getContext('2d'), L = O.layer, css = n => (ctx.cssv ? ctx.cssv(n) : getComputedStyle(document.body).getPropertyValue(n)).trim();
+    g.clearRect(0, 0, F.W, F.H);
+    // field image (row 0 = north)
+    const im = document.createElement('canvas'); im.width = s.nLon; im.height = s.nLat; const ig = im.getContext('2d'), id = ig.createImageData(s.nLon, s.nLat);
+    const latAsc = s.lats[s.nLat - 1] >= s.lats[0], lonAsc = s.lons[s.nLon - 1] >= s.lons[0], [lo, hi] = s.range;
+    for (let a = 0; a < s.nLat; a++) for (let b = 0; b < s.nLon; b++) {
+      const v = s.v[a * s.nLon + b], row = latAsc ? s.nLat - 1 - a : a, col = lonAsc ? b : s.nLon - 1 - b, o = (row * s.nLon + col) * 4;
+      if (!Number.isFinite(v)) { id.data[o] = 150; id.data[o + 1] = 146; id.data[o + 2] = 136; id.data[o + 3] = 255; continue; }
+      const c = ovwColor(L.palette, (v - lo) / (hi - lo)); id.data[o] = c[0]; id.data[o + 1] = c[1]; id.data[o + 2] = c[2]; id.data[o + 3] = 255;
+    }
+    ig.putImageData(id, 0, 0); g.imageSmoothingEnabled = s.nLat * s.nLon > 40000;
+    g.drawImage(im, F.px(F.lo0), F.py(F.la1), (F.lo1 - F.lo0) * F.cosm * F.sc, (F.la1 - F.la0) * F.sc);
+    // coastline (built-in, 70E-180E 50S-50N)
+    try { g.strokeStyle = 'rgba(40,40,40,0.8)'; g.lineWidth = 1 * F.dpr; g.beginPath(); for (const ln of bpkCoast()) { let on = false; for (const [x0, y] of ln) { const x = F.lo1 > 180 && x0 < 0 ? x0 + 360 : x0; if (x < F.lo0 - 1 || x > F.lo1 + 1 || y < F.la0 - 1 || y > F.la1 + 1) { on = false; continue; } if (on) g.lineTo(F.px(x), F.py(y)); else g.moveTo(F.px(x), F.py(y)); on = true; } } g.stroke(); } catch (e) { /* no built-in coastline in this build */ }
+    // graticule
+    const span = Math.max(F.la1 - F.la0, F.lo1 - F.lo0), step = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20].find(q => span / q <= 8) || 30;
+    g.strokeStyle = 'rgba(255,255,255,0.35)'; g.fillStyle = css('--fg') || '#222'; g.font = `${11 * F.dpr}px sans-serif`; g.lineWidth = 1;
+    for (let la = Math.ceil(F.la0 / step) * step; la <= F.la1; la += step) { g.beginPath(); g.moveTo(F.px(F.lo0), F.py(la)); g.lineTo(F.px(F.lo1), F.py(la)); g.stroke(); g.fillText(`${Math.abs(la).toFixed(step < 1 ? 2 : 0)}°${la < 0 ? 'S' : 'N'}`, 2, F.py(la) - 2); }
+    for (let lo2 = Math.ceil(F.lo0 / step) * step; lo2 <= F.lo1; lo2 += step) { g.beginPath(); g.moveTo(F.px(lo2), F.py(F.la0)); g.lineTo(F.px(lo2), F.py(F.la1)); g.stroke(); const L2 = lo2 > 180 ? lo2 - 360 : lo2; g.fillText(`${Math.abs(L2).toFixed(step < 1 ? 2 : 0)}°${L2 < 0 ? 'W' : 'E'}`, F.px(lo2) + 2, F.H - 4); }
+    // vectors
+    if (s.u && s.w) {
+      const gap = 30 * F.dpr, cellPx = (F.lo1 - F.lo0) / s.nLon * F.cosm * F.sc, every = Math.max(1, Math.round(gap / Math.max(1e-6, cellPx))), vmax = hi || 1;
+      g.strokeStyle = 'rgba(255,255,255,0.9)'; g.fillStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 1.3 * F.dpr;
+      for (let a = 0; a < s.nLat; a += every) for (let b = 0; b < s.nLon; b += every) {
+        const u = s.u[a * s.nLon + b], w = s.w[a * s.nLon + b]; if (!Number.isFinite(u) || !Number.isFinite(w)) continue;
+        const sp = Math.hypot(u, w); if (!(sp > 0)) continue;
+        const len = Math.min(1, sp / vmax) * gap * 0.9, x = F.px(s.lons[b]), y = F.py(s.lats[a]), ex = x + u / sp * len, ey = y - w / sp * len, an = Math.atan2(ey - y, ex - x);
+        g.beginPath(); g.moveTo(x, y); g.lineTo(ex, ey); g.stroke();
+        g.beginPath(); g.moveTo(ex, ey); g.lineTo(ex - 5 * F.dpr * Math.cos(an - 0.45), ey - 5 * F.dpr * Math.sin(an - 0.45)); g.lineTo(ex - 5 * F.dpr * Math.cos(an + 0.45), ey - 5 * F.dpr * Math.sin(an + 0.45)); g.closePath(); g.fill();
+      }
+    }
+    // column point, ship, sub and the section line
+    const lon2 = l => (F.lo1 > 180 && l < 0 ? l + 360 : l);
+    if (O.cell && O.col) { const x = F.px(lon2(O.col.lon)), y = F.py(O.col.lat); g.strokeStyle = '#000'; g.lineWidth = 2 * F.dpr; g.beginPath(); g.arc(x, y, 6 * F.dpr, 0, 7); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 1 * F.dpr; g.beginPath(); g.arc(x, y, 6 * F.dpr, 0, 7); g.stroke(); }
+    if (O.ship && O.sub) { g.setLineDash([6 * F.dpr, 4 * F.dpr]); g.strokeStyle = '#111'; g.lineWidth = 2 * F.dpr; g.beginPath(); g.moveTo(F.px(lon2(O.ship.lon)), F.py(O.ship.lat)); g.lineTo(F.px(lon2(O.sub.lon)), F.py(O.sub.lat)); g.stroke(); g.setLineDash([]); }
+    const mark = (p, col, sq, lbl) => { if (!p) return; const x = F.px(lon2(p.lon)), y = F.py(p.lat), r = 6 * F.dpr; g.fillStyle = col; g.strokeStyle = '#fff'; g.lineWidth = 1.5 * F.dpr; g.beginPath(); if (sq) g.rect(x - r, y - r, 2 * r, 2 * r); else g.ellipse(x, y, r * 1.4, r * 0.8, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,0.8)'; g.lineWidth = 3; g.font = `600 ${12 * F.dpr}px sans-serif`; g.strokeText(lbl, x + 10 * F.dpr, y - 8 * F.dpr); g.fillText(lbl, x + 10 * F.dpr, y - 8 * F.dpr); };
+    mark(O.ship, '#2f6fde', true, 'Ship'); mark(O.sub, '#d8433b', false, 'Sub');
+    // legend
+    const lg = $('ovwLegC').getContext('2d'); for (let x = 0; x < 220; x++) { const c = ovwColor(L.palette, x / 219); lg.fillStyle = `rgb(${c})`; lg.fillRect(x, 0, 1, 12); }
+    $('ovwLegLo').textContent = ovwNum(lo); $('ovwLegHi').textContent = ovwNum(hi);
+    $('ovwLegU').textContent = `${L.units || ''}${s.depth != null ? ` at ${Math.round(s.depth * 10) / 10} m` : ''}${O.info.times[O.t] ? ' · ' + O.info.times[O.t].iso.replace('T', ' ').slice(0, 16) : ''} · grey: land or no data`;
+  }
+  const evPos = e => { const r = $('ovwMap').getBoundingClientRect(), F = O.view; const x = (e.clientX - r.left) * F.dpr, y = (e.clientY - r.top) * F.dpr; let lon = F.lon(x); const lat = F.lat(y); if (lon > 180) lon -= 360; return { lat, lon, inside: x >= F.px(F.lo0) && x <= F.px(F.lo1) && y >= F.py(F.la1) && y <= F.py(F.la0) }; };
+  function valueAt(lat, lon) {
+    const s = O.slice; if (!s) return NaN; const near = (arr, x) => { let bi = 0, bd = Infinity; for (let i = 0; i < arr.length; i++) { const d = Math.abs(arr[i] - x); if (d < bd) { bd = d; bi = i; } } return bi; };
+    const lx = s.lons.some(x => x > 180) && lon < 0 ? lon + 360 : lon; return s.v[near(s.lats, lat) * s.nLon + near(s.lons, lx)];
+  }
+  function hover(e) {
+    if (!O.view) return; const p = evPos(e); if (!p.inside) { $('ovwHover').textContent = ''; return; }
+    const v = valueAt(p.lat, p.lon); $('ovwHover').textContent = `${wmFmtPos(p.lat, p.lon)}  ${Number.isFinite(v) ? ovwNum(v) + ' ' + (O.layer.units || '') : 'land / no data'}`;
+  }
+  function click(e) {
+    if (!O.view) return; const p = evPos(e); if (!p.inside) return;
+    if (O.mode === 'ship') { O.ship = { lat: p.lat, lon: p.lon }; syncPair(); draw(); return; }
+    if (O.mode === 'sub') { O.sub = { lat: p.lat, lon: p.lon }; syncPair(); draw(); return; }
+    const c = odvCellAt(O.file, O.info, p.lat, p.lon); if (!c) return; column(c);
+  }
+  // ---------- the column ----------
+  async function column(c) {
+    O.cell = c; const tok = ++O.busy; $('ovwCol').textContent = 'Reading the column…';
+    try {
+      await fetchReqs(odvColumnReqs(O.file, O.info, c.a, c.b, O.t)); if (tok !== O.busy) return;
+      const col = O.col = odvColumn(O.file, O.info, c.a, c.b, O.t);
+      drawProf(col); draw();
+      if (!col.wetLevels) { $('ovwCol').innerHTML = `<b>${ovwEsc(wmFmtPos(col.lat, col.lon))}</b>: land or no data.`; $('ovwUseProf').disabled = true; return; }
+      const surf = Object.entries(col.surface).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => `${ovwEsc(k.replace(/ \(.*$/, ''))} ${ovwNum(v)}`).join(' · ');
+      const fileV = re => { const e = Object.entries(col.surface).find(([k, v]) => re.test(k) && Number.isFinite(v)); return e ? { name: e[0], v: e[1] } : null; };
+      const fS = fileV(/sonic|sld|layer_depth/i), fA = fileV(/channel|axis|sofar/i), m = v => (Number.isFinite(v) ? Math.round(v) + ' m' : '–');
+      const sldTxt = fS ? `<b>${m(fS.v)}</b> (file, ${ovwEsc(fS.name)}; from this profile ${col.sld === 0 ? 'none' : m(col.sld)})` : `<b>${m(col.sld)}</b>${col.sld === 0 ? ' (no surface duct)' : ''} (from this profile)`;
+      const axTxt = fA ? `<b>${m(fA.v)}</b> (file, ${ovwEsc(fA.name)}; from this profile ${Number.isFinite(col.axis) ? m(col.axis) : 'none within the column'})` : `<b>${Number.isFinite(col.axis) ? m(col.axis) : 'none in this column'}</b>`;
+      $('ovwCol').innerHTML = `<b>${ovwEsc(wmFmtPos(col.lat, col.lon))}</b>${O.info.times[O.t] ? ', ' + ovwEsc(O.info.times[O.t].iso.replace('T', ' ').slice(0, 16)) : ''}<br>${col.wetLevels} levels to ${Math.round(col.bottom)} m · sound speed ${ovwEsc(col.cSource)}<br>Sonic layer depth ${sldTxt}<br>Channel axis ${axTxt}${surf ? '<br>' + surf : ''}`;
+      $('ovwUseProf').disabled = col.wetLevels < 2 || !O.info.id.T.length && !O.info.id.c.length;
+    } catch (e) { if (tok === O.busy) $('ovwCol').textContent = `${e.h5code || e.code || 'ERROR'}: ${e.message}`; }
+  }
+  function clearProf() { const cv = $('ovwProf'), g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); }
+  function drawProf(col) {
+    const cv = $('ovwProf'), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    const g = cv.getContext('2d'), W = cv.width, H = cv.height, css = n => getComputedStyle(document.body).getPropertyValue(n).trim() || '#333';
+    g.clearRect(0, 0, W, H);
+    const panels = [['T', col.T.map((_, i) => col.T[i]), '°C', '#d8433b'], ['S', col.S, '', '#2f8f6f'], ['c', col.c, 'm/s', '#2f6fde'], ['σt', col.rho, '', '#8a5cc2']].filter(p => p[1].some(Number.isFinite));
+    const zMax = Math.max(10, ...col.z.filter((z, i) => panels.some(p => Number.isFinite(p[1][i])))), top = 18 * dpr, bot = H - 16 * dpr, left = 34 * dpr, gap = 6 * dpr, pw = (W - left - 4 * dpr - gap * (panels.length - 1)) / Math.max(1, panels.length);
+    const Y = z => top + (bot - top) * z / zMax;
+    g.font = `${10 * dpr}px sans-serif`; g.fillStyle = css('--fg2'); g.strokeStyle = css('--line') || '#ccc'; g.lineWidth = 1;
+    for (let k = 0; k <= 4; k++) { const z = zMax * k / 4, y = Y(z); g.fillText(String(Math.round(z)), 2, y + 3 * dpr); }
+    panels.forEach(([nm, vals, u, colr], pi) => {
+      const x0 = left + pi * (pw + gap), fin = vals.filter(Number.isFinite), a = Math.min(...fin), b = Math.max(...fin), d = b - a || 1, X = v => x0 + (pw - 4 * dpr) * (v - a) / d + 2 * dpr;
+      g.strokeStyle = css('--line') || '#ccc'; g.strokeRect(x0, top, pw, bot - top);
+      g.fillStyle = css('--fg'); g.fillText(`${nm}${u ? ' ' + u : ''}`, x0 + 2 * dpr, top - 5 * dpr); g.fillStyle = css('--fg2'); g.fillText(ovwNum(a), x0 + 1 * dpr, H - 3 * dpr);
+      g.strokeStyle = colr; g.lineWidth = 2 * dpr; g.beginPath(); let on = false;
+      col.z.forEach((z, i) => { const v = vals[i]; if (!Number.isFinite(v)) { on = false; return; } if (on) g.lineTo(X(v), Y(z)); else g.moveTo(X(v), Y(z)); on = true; }); g.stroke();
+      g.fillStyle = colr; col.z.forEach((z, i) => { const v = vals[i]; if (Number.isFinite(v)) { g.beginPath(); g.arc(X(v), Y(z), 2 * dpr, 0, 7); g.fill(); } });
+    });
+    const mk = (z, lbl, c) => { if (!(z > 0) || z > zMax) return; g.setLineDash([4 * dpr, 3 * dpr]); g.strokeStyle = c; g.lineWidth = 1 * dpr; g.beginPath(); g.moveTo(left, Y(z)); g.lineTo(W - 4 * dpr, Y(z)); g.stroke(); g.setLineDash([]); g.fillStyle = c; g.fillText(lbl, W - 70 * dpr, Y(z) - 3 * dpr); };
+    mk(col.sld, `SLD ${Math.round(col.sld)} m`, '#c0392b'); mk(col.axis, `axis ${Math.round(col.axis)} m`, '#1f5fbf');
+  }
+  async function useProfile() {
+    if (!O.col) return; msg('Making the ocean from this column…');
+    try {
+      const fr = O.lazy ? await nciPrefetch(O.lazy, odvColumnReqs(O.file, O.info, O.cell.a, O.cell.b, O.t)) : O.file;
+      if (O.lazy) O.file = fr;
+      const imp = nciImportProfile(O.file, O.col.lat, O.col.lon, O.t, { area: state.area, fileName: O.name, times: O.info.times.map(q => ({ index: q.index, iso: q.iso })), profileOpts: { method: 'nearest' } });
+      nciApplyOcean(state, imp); if (state.area.oceanGrid) state.area.oceanGrid.enabled = false;
+      ctx.changed('ocean'); msg(`Done: the scenario's ocean is the column at ${wmFmtPos(O.col.lat, O.col.lon)} (${imp.ocean.nodes.length} profile points).`);
+    } catch (e) { msg(`${e.code || 'ERROR'}: ${e.message}`, true); }
+  }
+  // ---------- ship, sub and the Section ----------
+  function syncPair() {
+    const ok = !!(O.ship && O.sub); $('ovwSection').disabled = !ok;
+    if (!O.ship && !O.sub) { $('ovwPair').textContent = 'Choose Place ship and Place sub, then click the map.'; return; }
+    const parts = [O.ship ? `Ship ${wmFmtPos(O.ship.lat, O.ship.lon)}` : 'Ship not placed', O.sub ? `Sub ${wmFmtPos(O.sub.lat, O.sub.lon)}` : 'Sub not placed'];
+    if (ok) { const d = distanceBearing(O.ship.lat, O.ship.lon, O.sub.lat, O.sub.lon); parts.push(`<b>${toDisp('underwater', d.dist).toFixed(1)} ${unitLabel('underwater')}</b> (${(d.dist / NM_M).toFixed(1)} nm) on <b>${Math.round(d.bearing)}°</b> true`); }
+    $('ovwPair').innerHTML = parts.join('<br>');
+  }
+  async function showSection() {
+    if (!O.ship || !O.sub) return;
+    const P = state.platforms, sensor = P.find(p => p.id === state.sensorId) || P[0];
+    let target = P.find(p => p.id === state.targetId && p.id !== sensor.id) || P.find(p => p.kind === 'submarine' && p.id !== sensor.id);
+    if (!target) { msg('There is no target unit: add a submarine in Scenario > Units (or choose one in Sensor and target).', true); return; }
+    const d = distanceBearing(O.ship.lat, O.ship.lon, O.sub.lat, O.sub.lon), mid = destination(O.ship.lat, O.ship.lon, d.bearing, d.dist / 2);
+    const sizeNm = Math.max(12, Math.min(300, Math.ceil(d.dist / NM_M * 1.4 + 10))), area = { ...state.area, lat0: mid.lat, lon0: mid.lon, sizeM: sizeNm * NM_M };
+    msg('Moving the scenario and reading the water and seabed along the line…');
+    try {
+      const id = O.info.id, bathyHere = !!id.bathy, builtinSea = !bathyHere && bpkCovers(mid.lat, mid.lon);
+      wmApply(state, { box: { lat: mid.lat, lon: mid.lon, sizeNm }, placed: { [sensor.id]: O.ship, [target.id]: O.sub }, keepEarth: true, seabed: builtinSea, ocean: 0 });
+      state.targetId = target.id; state.sensorId = sensor.id; state._secBearing = null;
+      const z = +$('ovwSubZ').value; if (z > 0) { target.z = z; if (state.target) state.target.depth = z; }
+      const names = [...id.T, ...id.S, ...id.c].map(q => q.name), notes = [];
+      if (names.length && id.zDim) {
+        const fr = O.lazy ? await nciPrefetchBox(O.lazy, O.file, area, O.t, names) : O.file; if (O.lazy) O.file = fr;
+        const r = nciImportOceanGrid(O.file, area, O.t, { fileName: O.name, times: O.info.times });
+        let centre = null; try { centre = nciImportProfile(O.file, mid.lat, mid.lon, O.t, { area, fileName: O.name, times: O.info.times }); } catch (e) { centre = null; }
+        nciApplyOceanGrid(state, r, centre); notes.push(`water from ${O.name} (${r.grid.nx} × ${r.grid.ny} nodes)`);
+      }
+      if (bathyHere) {
+        const fr = O.lazy ? await nciPrefetchBox(O.lazy, O.file, area, 0, [id.bathy.name]) : O.file; if (O.lazy) O.file = fr;
+        try { const sb = nciImportSeabed(O.file, area); nciApplySeabed(state, sb.grid); notes.push('seabed from the file'); } catch (e) { notes.push('seabed: ' + e.message); }
+      } else if (builtinSea) notes.push('seabed from the built-in grid');
+      ctx.changed('geo'); msg(`Scenario moved: ${notes.join(', ')}.`);
+      ctx.openSection();
+    } catch (e) { msg(`${e.code || 'ERROR'}: ${e.message}`, true); }
+  }
+  // ---------- 3D: the surface field over the seabed ----------
+  async function open3d() {
+    if (!O.slice || !ctx.open3d) return;
+    const L = O.layer, k0 = O.info.depths.length ? O.info.depths[0].k : 0, st = odvStride(O.file, O.info.id, 400);
+    let s = O.slice;
+    try { if (L.kind === '3d' && O.k !== k0) { await fetchReqs(odvSliceReqs(O.file, O.info, L, O.t, k0, st)); s = odvSlice(O.file, O.info, L, O.t, k0, st); } } catch (e) { s = O.slice; }
+    let bed = null; const bl = O.info.layers.find(q => q.bed != null);
+    if (bl) { try { await fetchReqs(odvSliceReqs(O.file, O.info, bl, O.t, 0, st)); bed = odvSlice(O.file, O.info, bl, O.t, 0, st); } catch (e) { bed = null; } }
+    const la0 = Math.min(...s.lats), la1 = Math.max(...s.lats), lo0 = Math.min(...s.lons), lo1 = Math.max(...s.lons), c = { lat: (la0 + la1) / 2, lon: (lo0 + lo1) / 2 };
+    const corner = (a, b) => toLocal(c.lat, c.lon, a, b > 180 ? b - 360 : b), P = [corner(la0, lo0), corner(la0, lo1), corner(la1, lo0), corner(la1, lo1)];
+    const bounds = { x0: Math.min(...P.map(p => p.x)), x1: Math.max(...P.map(p => p.x)), y0: Math.min(...P.map(p => p.y)), y1: Math.max(...P.map(p => p.y)) };
+    const img = document.createElement('canvas'); img.width = s.nLon; img.height = s.nLat; const ig = img.getContext('2d'), id = ig.createImageData(s.nLon, s.nLat), [lo, hi] = s.range, latAsc = s.lats[s.nLat - 1] >= s.lats[0];
+    for (let a = 0; a < s.nLat; a++) for (let b = 0; b < s.nLon; b++) { const v = s.v[a * s.nLon + b], o = (((latAsc ? s.nLat - 1 - a : a)) * s.nLon + b) * 4; if (!Number.isFinite(v)) { id.data[o + 3] = 0; continue; } const cc = ovwColor(L.palette, (v - lo) / (hi - lo)); id.data[o] = cc[0]; id.data[o + 1] = cc[1]; id.data[o + 2] = cc[2]; id.data[o + 3] = 255; }
+    ig.putImageData(id, 0, 0);
+    const near = (arr, x) => { let bi = 0, bd = Infinity; for (let i = 0; i < arr.length; i++) { const d = Math.abs(arr[i] - x); if (d < bd) { bd = d; bi = i; } } return bi; };
+    const depthAt = (x, y) => {
+      const q = fromLocal(c.lat, c.lon, x, y), lx = lo1 > 180 && q.lon < 0 ? q.lon + 360 : q.lon;
+      if (bed) { const v = bed.v[near(bed.lats, q.lat) * bed.nLon + near(bed.lons, lx)]; if (Number.isFinite(v)) return v; }
+      try { const z = bpkZAt('m4', q.lat, q.lon); if (Number.isFinite(z)) return Math.max(-z, -50); } catch (e) { /* no built-in seabed */ }
+      return bed ? -20 : 200;
+    };
+    const units = [], lines = [];
+    const xy = p => toLocal(c.lat, c.lon, p.lat, p.lon);
+    if (O.ship) { const p = xy(O.ship); units.push({ id: 'ovwShip', name: 'Ship', x: p.x, y: p.y, z: 0, side: 'blue', kind: 'surface', note: '' }); }
+    if (O.sub) { const p = xy(O.sub), z = +$('ovwSubZ').value || 100; units.push({ id: 'ovwSub', name: 'Submarine', x: p.x, y: p.y, z, side: 'red', kind: 'submarine', note: '' }); }
+    if (O.ship && O.sub) { const a = xy(O.ship), b = xy(O.sub); lines.push({ pts: [[a.x, a.y, 0], [b.x, b.y, 0]], rgba: [1, 1, 1, 0.9] }); }
+    const key = 'ovw|' + O.src + '|' + L.key + '|' + O.t + '|' + (bed ? 'bed' : 'nobed');
+    const spec = { title: '3D · Ocean data', key, bounds, depthAt, land: (x, y) => !(depthAt(x, y) > 0), units, lines, rings: [], buoys: [], torps: [], curtain: null, curtains: [],
+      sheet: { d: 0.5, img, key: key + '|sheet', name: 'Surface field', label: `${L.label.replace(/ \(.*$/, '')} at the surface${O.info.times[O.t] ? ', ' + O.info.times[O.t].iso.replace('T', ' ').slice(0, 16) : ''} (${ovwNum(lo)} to ${ovwNum(hi)} ${L.units || ''})` }, focus: null, live: false };
+    ctx.open3d(() => spec, { view: 'oblique' });
+  }
+  return {
+    show() { setup(); $('ovwView').hidden = false; if (O.slice) requestAnimationFrame(draw); },
+    hide() { if (ready) $('ovwView').hidden = true; },
+    openBlob, useBuiltin,
+    info: () => ({ loaded: !!O.file, name: O.name, src: O.src, layers: O.info ? O.info.layers.map(L => L.key) : [], layer: O.layer && O.layer.key, k: O.k, t: O.t, depths: O.info ? O.info.depths : [], slice: O.slice ? { nLat: O.slice.nLat, nLon: O.slice.nLon, range: O.slice.range, wet: O.slice.wet, stride: O.slice.stride } : null, col: O.col ? { lat: O.col.lat, lon: O.col.lon, sld: O.col.sld, axis: O.col.axis, bottom: O.col.bottom, wet: O.col.wetLevels } : null, ship: O.ship, sub: O.sub, lazy: !!O.lazy, msg: $('ovwMsg') ? $('ovwMsg').textContent : '' }),
+    /** test hooks: place by position, pick a layer, depth index, time */
+    set: o => { if (o.ship) O.ship = o.ship; if (o.sub) O.sub = o.sub; if (o.layer) { O.layer = O.info.layers.find(L => L.key === o.layer) || O.layer; $('ovwLayer').value = O.layer.key; } if (o.depthIndex != null) { O.k = O.info.depths[o.depthIndex].k; $('ovwDepth').value = String(o.depthIndex); } if (o.t != null) { O.t = o.t; $('ovwTime').value = String(o.t); } syncCtl(); syncPair(); return refresh(); },
+    columnAt: async (lat, lon) => { const c = odvCellAt(O.file, O.info, lat, lon); if (c) await column(c); return O.col; },
+    showSection, open3d,
   };
 }
 
@@ -10700,6 +11482,17 @@ const GD_CHAPTERS = [
 <p>Every launch and decoy drop is recorded as a script. <b>Run script (all seeds)</b> replays it from the start positions for many random seeds without drawing, and summarises hits, time to hit, decoy seductions and give-ups. <b>Sweep</b> varies one setting over a range with the same seeds. Hit rates carry 95 % bounds. <b>Compare manoeuvres</b> runs up to four evasions (turn away, zig-zag, <i>turn toward</i>, <i>sprint and drift</i>, each with or without a decoy) on the same seeds; one is <i>clearly worse</i> only if its bounds lie wholly above the best's.</p>` },
   ] },
 
+  { id: 'oceandata', title: 'Ocean data view', sections: [
+    { id: 'overview', title: 'Looking into an ocean file', kw: 'ocean data view tab file netcdf map layer depth time temperature salinity current eddy front model curvilinear', html: `
+<p><b>Ocean data</b> (top bar, also in the Section-only page) shows what is in an ocean file before it goes into a scenario. <b>Open a file…</b> takes NetCDF classic or NetCDF-4 files of any size (large ones are read in parts), on a regular latitude/longitude grid or on a <b>curvilinear model grid</b> (latitude and longitude stored per model cell, as SHOC, COMPAS, eReefs, ROMS and NEMO write them); <b>Built-in ocean</b> shows the World Ocean Atlas month around the scenario area. Nothing leaves the computer.</p>
+<p><b>Show</b> lists every field on the grid: temperature, salinity, sound speed, density, currents (colour = speed, arrows = direction), wind or wind stress, surface height, seabed depth (shown positive down), layer depths and anything else the file holds. When the file has temperature and salinity but not sound speed, density, sonic layer depth or channel axis, those are computed (Mackenzie 1981 sound speed, UNESCO 1981 sigma-t, first sound-speed maximum, sound-speed minimum) and labelled "computed". <b>Depth</b> steps through the file's own levels and <b>Time</b> through its time steps. Grey is land or no data; hover for the value; the colour bar gives the range shown (2nd to 98th percentile of the picture).</p>
+<p>A curvilinear model is shown on a regular grid at about the model's own spacing, each value taken from the nearest model cell (nothing smoothed); the note under the file says how the grid was built.</p>` },
+    { id: 'column', title: 'The water column at a point', kw: 'profile column point click sonic layer depth channel axis sigma use as ocean', html: `
+<p>With <b>Click: Profile</b> chosen, click the map: the side panel draws temperature, salinity, sound speed and sigma-t down to the seabed at that cell and gives the sonic layer depth and the sound channel axis. When the file carries its own (for example <code>sonic_depth</code>, <code>sound_channel</code>) those are shown first, with the values from the profile beside them. <b>Use as the ocean</b> makes that column the scenario's ocean.</p>` },
+    { id: 'pair', title: 'Ship, submarine and the Section', kw: 'ship sub submarine place section cross section line range bearing gridded seabed', html: `
+<p><b>Place ship</b> and <b>Place sub</b>, then click the map for each; the panel gives the range (kyd and nm) and bearing. <b>Show section</b> moves the scenario to the middle of the line (the area just covers both), puts the sensor unit at the ship and the target unit at the submarine (at the <b>Submarine depth</b> given), brings in the file's water as a gridded ocean and its seabed (or the built-in seabed when the file has none), and opens the Section view along that line.</p>` },
+    { id: 'surface3d', title: '3D surface', kw: '3d surface field eddies fronts sea surface drape', html: `
+<p><b>3D surface</b> drapes the chosen field at its shallowest level over the sea surface, above the seabed (from the file, else the built-in seabed), with the ship, the submarine and the line between them, so eddies and fronts stand out. The tick box <b>Surface field</b> hides it.</p>` }] },
   { id: 'planner', title: 'Planner', sections: [
     { id: 'overview', title: 'What the Planner does', kw: 'planner mission objectives priority hvu screen barrier area datum recommendation survivability escorts brief custom', html: `
 <p>Once a scenario is built, the Planner models it and recommends what each unit should do: which task (screen a protected ship, patrol a line, search a box, prosecute a datum), where, how each sonar is set (mode, depth, frequency), how to use the helicopter and buoys. You say what matters as a <b>list of objectives in priority order</b>: for example <i>1. Protect the HVU, 2. Hold the line, 3. Limit own losses</i>. The HVU's survival first, the escorts' second is simply that order. Real situations rarely match one textbook mission, so objectives and up to three submarines can be combined freely; the four classic missions are <b>templates</b> that fill the list in for you (see <a href="#" data-gdlink="planner.templates">Templates</a>).</p>
@@ -10999,7 +11792,7 @@ const GD_SPOT_HELP = [
 // scenario is serialised at the start and loaded back, with the view they were on, whenever the tour ends (Finish, Skip, Esc or an error).
 const GD_TOURS = [
   { id: 'first', title: 'First look', minutes: 2, modifies: false, steps: [
-    { sel: '#viewSwitch', act: 'noop', title: 'Four workspaces', text: '<b>Section</b> shows what one sonar hears along one bearing. <b>Scenario</b> is the map where you build the situation. <b>Planner</b> proposes plans for your forces. <b>Engagement</b> plays out living, simulated submarine engagements. All four share one scenario.' },
+    { sel: '#viewSwitch', act: 'noop', title: 'Five workspaces', text: '<b>Section</b> shows what one sonar hears along one bearing. <b>Scenario</b> is the map where you build the situation. <b>Ocean data</b> looks into an ocean file (fields by depth and time, the column at a point, ship and submarine for a section). <b>Planner</b> proposes plans for your forces. <b>Engagement</b> plays out living, simulated submarine engagements. All five share one scenario.' },
     { sel: '#demoBtn', title: 'Demonstrations', text: 'Ready-made living engagements (convoy, barrier, datum, two submarines) and planner set-ups. The quickest way to see the tool working.' },
     { sel: '#gdBtn', title: 'This guide', text: 'The full user guide, searchable, with these tours. Small <b>?</b> buttons next to panels open the matching page.' },
     { sel: '#tabs', act: 'view:section', title: 'Section: choose a layer', text: 'Transmission loss, passive (1-way) and active (2-way) probability of detection, signal excess, and sound speed. The colour bar under the plot gives the scale.' },
@@ -12855,7 +13648,7 @@ function createView3D(ctx) {
     p.innerHTML = `<div class="v3Head"><h2 id="v3Title">3D view</h2>
 <button type="button" data-v="oblique" title="Look across the area from the south-west">Oblique</button><button type="button" data-v="overhead" title="Straight down, north up">Overhead</button><button type="button" data-v="sensor" title="From behind the sensor, looking along the Section bearing">From the sensor</button>
 <label title="Depths are stretched so the water column can be seen (an area is often 50-100 times wider than the sea is deep). It starts so the deepest water is about a quarter of the width">Depth ×<input type="range" id="v3Ex" min="1" max="50" step="1" value="${V3_EX_DEFAULT}" style="width:110px"><span id="v3ExTxt">${V3_EX_DEFAULT}</span></label>
-<label><input type="checkbox" id="v3Cur" checked> Section</label><label><input type="checkbox" id="v3Sheet" checked> Coverage</label><label><input type="checkbox" id="v3Lab" checked> Labels</label>
+<label><input type="checkbox" id="v3Cur" checked> Section</label><label><input type="checkbox" id="v3Sheet" checked> <span id="v3SheetL">Coverage</span></label><label><input type="checkbox" id="v3Lab" checked> Labels</label>
 <span class="sp"></span><button type="button" id="v3Png" title="Save what you see as a picture">Save picture</button><button type="button" id="v3Close" title="Close (Esc)">Close</button></div>
 <div id="v3Wrap"><canvas id="v3Gl"></canvas><canvas id="v3Ov"></canvas><div id="v3Note"></div><div id="v3Tip" hidden></div></div>`;
     document.body.appendChild(p);
@@ -13044,7 +13837,7 @@ function createView3D(ctx) {
   function open(getSpec, opts = {}) {
     ensureDom(); V.get = getSpec; V.open = true; V.cam = null; V.spec = null; V.forceMode = opts.mode || V.forceMode;
     $('v3Shade').hidden = false; $('v3Panel').hidden = false; initGl();
-    const s = getSpec(); $('v3Cur').parentElement.hidden = !(s && (s.curtain || (s.curtains && s.curtains.length))); $('v3Sheet').parentElement.hidden = !(s && s.sheet);
+    const s = getSpec(); $('v3Cur').parentElement.hidden = !(s && (s.curtain || (s.curtains && s.curtains.length))); $('v3Sheet').parentElement.hidden = !(s && s.sheet); if ($('v3SheetL')) $('v3SheetL').textContent = s && s.sheet && s.sheet.name ? s.sheet.name : 'Coverage';
     /* the depth stretch starts automatic for each opening (the deepest water about a quarter of the width); the slider changes it */
     if (s) { let md = 0; const b = s.bounds; for (let j = 0; j <= 16; j++) for (let i = 0; i <= 16; i++) { const d = s.depthAt(b.x0 + (b.x1 - b.x0) * i / 16, b.y0 + (b.y1 - b.y0) * j / 16); if (Number.isFinite(d)) md = Math.max(md, d); } V.maxD = md; const ex = opts.ex || s3AutoEx(b, md); if (ex !== V.ex) { V.ex = ex; V.terrKey = ''; } $('v3Ex').value = String(V.ex); $('v3ExTxt').textContent = String(V.ex); }
     if (opts.view) { V.spec = s; if (s) V.cam = s3Preset(opts.view, s.bounds, s.focus, V.ex, V.maxD || 0); }
@@ -13198,7 +13991,7 @@ const BRAND = {
   tagline: 'Sonar tactical decision aid',
   credit: 'Created by Laurence Covell',
   logo: null,
-  version: 'v81',
+  version: 'v82',
   disclaimer: 'All platform, sonar and weapon numbers are generic placeholders for study and experiment, not operational predictions.',
 };
 // Filled in by build.mjs (the day the page was built); '' when run unbundled.
@@ -13272,7 +14065,7 @@ function createSplash(opts = {}) {
 
 // Guide: only what the Section page offers (evaluated once, before ui/app.js creates the guide).
 {
-  const keep = { start: ['overview', 'files', 'reset', 'privacy'], section: null, scenario: ['terrain', 'realpos', 'worldmap', 'netcdf', 'realdata', 'features', 'view3d'], display: null, physics: null, units: null, keys: null, glossary: null, faq: ['netcdf4', 'downloads', 'stuck'] };
+  const keep = { start: ['overview', 'files', 'reset', 'privacy'], section: null, oceandata: null, scenario: ['terrain', 'realpos', 'worldmap', 'netcdf', 'realdata', 'features', 'view3d'], display: null, physics: null, units: null, keys: null, glossary: null, faq: ['netcdf4', 'downloads', 'stuck'] };
   const drop = { section: ['fromeng'], physics: ['engphys', 'dynamics'] };
   for (let i = GD_CHAPTERS.length - 1; i >= 0; i--) {
     const ch = GD_CHAPTERS[i];
@@ -13836,6 +14629,9 @@ function setRole(kind, id) {
 }
 // Engagement view: living demonstrations played back on their own full-width map (ui/engageui.js).
 const eng = (typeof createEngageUI === 'function' ? createEngageUI : sstEngStub)({ state, $, cssv, onStatus: setStatus, demos: typeof ENGAGE_DEMOS !== 'undefined' ? ENGAGE_DEMOS : [], onOpenSection: res => engSec.enter(res) });
+/* v82: Ocean data view (both builds) */
+const ovw = typeof createOceanView === 'function' ? createOceanView({ state, $, cssv, changed: () => { cache = {}; sweep = null; syncBounds(); syncMode(); controls.refresh(); syncBanner(); if (plan.syncControls) plan.syncControls(); if (plan.syncOcean) plan.syncOcean(); recompute(); },
+  openSection: () => setView('section'), open3d: (fn, opts) => { if (!view3d) return false; view3d.open(fn, opts || {}); return true; } }) : null;
 // Section view from an engagement (right-click a unit in the Engagement view, paused): the user's scenario is set aside and restored exactly on leaving.
 // restoring re-links state.sonar to the sensor unit's own sonar object without any other repair, so the restored scenario is exactly the saved one
 const engSecRefresh = restoring => { if (restoring) { const u = secSensor(); if (u && u.sonar) state.sonar = u.sonar; } else aliasSonar(); cache = {}; sweep = null; inflight = null; reqId++; fieldRunner.cancel(); syncBounds(); controls.refresh(); plan.roleUI(); try { if (plan.syncOcean) plan.syncOcean(); } catch (e) { console.warn('ocean panel sync failed:', e); } syncBanner(); };
@@ -13859,16 +14655,18 @@ function syncBanner() {
   const so = $('sonarOwner'); if (so) so.innerHTML = `The sonar of the <b>sensor unit, ${appEsc(o.name)}</b>. Every unit has its own sonar: choose the sensor unit in ${APP_FULL ? 'Scenario &gt; Units' : 'Sensor and target'}.`;
 }
 const appEsc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const VIEW_HINTS = { section: 'Section: range-depth view of what the sensor unit\'s sonar hears toward the target unit.', scenario: 'Scenario: build the situation: units, sensors, ocean, coverage. Right-click a unit for more.', planner: 'Planner: let the solver propose plans for your forces, then apply one to the scenario.', engage: 'Engagement: watch a living engagement play out.' };
+const VIEW_HINTS = { ocean: 'Ocean data: look into an ocean file: fields by depth and time, the water column at any point, ship and submarine for a section.', section: 'Section: range-depth view of what the sensor unit\'s sonar hears toward the target unit.', scenario: 'Scenario: build the situation: units, sensors, ocean, coverage. Right-click a unit for more.', planner: 'Planner: let the solver propose plans for your forces, then apply one to the scenario.', engage: 'Engagement: watch a living engagement play out.' };
 function setView(v) {
   if (v === 'plan') v = 'scenario';
   if (engSec && engSec.active() && v !== 'section') engSec.exit(false);
-  const prev = viewMode, mapView = v === 'scenario' || v === 'planner'; viewMode = v; document.querySelector('.center').classList.toggle('plan', mapView); $('planView').hidden = !mapView;
+  const prev = viewMode, mapView = v === 'scenario' || v === 'planner'; viewMode = v; document.querySelector('.center').classList.toggle('plan', mapView); if ($('planView')) $('planView').hidden = !mapView;
   if ($('viewHint')) $('viewHint').textContent = VIEW_HINTS[v] || '';
-  document.querySelector('.center').classList.toggle('eng', v === 'engage'); document.body.classList.toggle('engMode', v === 'engage'); $('engView').hidden = v !== 'engage';
+  document.querySelector('.center').classList.toggle('eng', v === 'engage'); document.body.classList.toggle('engMode', v === 'engage'); if ($('engView')) $('engView').hidden = v !== 'engage';
+  document.querySelector('.center').classList.toggle('ovw', v === 'ocean'); document.body.classList.toggle('ovwMode', v === 'ocean'); if (ovw) { if (v === 'ocean') ovw.show(); else ovw.hide(); }
   document.querySelectorAll('#viewSwitch button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
   syncBanner();
   if (v !== 'engage') eng.hide();
+  if (v === 'ocean') { plan.hide(); return; }
   if (v === 'engage') { plan.hide(); eng.show(); } else if (mapView) { syncBounds(); plan.show(v); } else {
     plan.hide();
     const tg = secTarget(); if ((prev === 'scenario' || prev === 'planner') && state._secBearing == null && tg) { const r = pairRangeBearing(state.area, secSensor(), tg).range; state.target.marker = r > 0 && r <= state.view.rmax ? { r, z: tg.kind === 'submarine' ? state.target.depth : Math.max(5, tg.z) } : null; }
@@ -14722,7 +15520,7 @@ function init() {
   syncBanner(); if ($('viewHint')) $('viewHint').textContent = VIEW_HINTS.section;
   recompute();
 }
-window.__sonarTDA = { state, plan, eng, engSec, fieldRunner, fieldLog, appFull: APP_FULL, get classBar() { return classBar; }, get splash() { return splash; }, get selfCheck() { return selfCheck; }, secComposite, secExport, recompute,
+window.__sonarTDA = { state, plan, eng, engSec, ovw, fieldRunner, fieldLog, appFull: APP_FULL, get classBar() { return classBar; }, get splash() { return splash; }, get selfCheck() { return selfCheck; }, secComposite, secExport, recompute,
   fq: { list: () => fqList(), done: () => fqDone(), busy: () => !!fqJob, rows: () => fqRows().map(q => ({ f: q.f, far1: q.row ? q.row.maxRange1 : null, far2: q.row ? q.row.maxRange2 : null, tl: q.tl })), band: () => !!cache.band, shownHz: () => cache.fHz, cacheSize: () => fqCache.size, layout: () => fqPlotLayout }, serialize: () => serializeScenario(engSec && engSec.active() ? { ...state, ...engSec.savedUser() } : state, ''), setView, setRole, secBathy, secBearing, secRangeDep, get spans() { return cache.spans || []; },
   sfx: { checks: () => sfxChecksNow(), assume: () => sfxAssumeText(), labels: () => sfxLabelsText(), footer: () => sfxLastFooter.slice(), withPrint: fn => sfxWithPrint(fn), composite: () => secComposite(), spread: () => ({ state: sfxSp.state, calc: sfxSpreadCalc(), key: sfxSp.key === cache.sig }),
     pinA: () => sfxPinA(), clearA: () => sfxClearA(), cmp: () => (cmpA ? { diffs: sfxCmpDiffs(), text: sfxCmpText() } : null), setDiff: on => { cmpDiff = !!on; render(); }, before: () => sfxBeforePrint(), after: () => sfxAfterPrint() }, get field() { return cache.field; }, get layout() { return sspLayout; } }; // test hook

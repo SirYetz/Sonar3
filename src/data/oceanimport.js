@@ -86,7 +86,7 @@ function nciMeta(v) {
   const a = v.attrs;
   return { sn: nciLow(a.standard_name), units: nciLow(a.units), axis: nciLow(a.axis), positive: nciLow(a.positive), ln: typeof a.long_name === 'string' ? a.long_name : '', name: nciLow(v.name) };
 }
-function nciScoreLat(v) {
+export function nciScoreLat(v) {
   const m = nciMeta(v);
   if (m.sn === 'latitude') return 10;
   if (NCI_LAT_UNITS.test(m.units)) return 8;
@@ -97,7 +97,7 @@ function nciScoreLat(v) {
   if (m.name === 'y' && /^deg/.test(m.units)) return 3;
   return 0;
 }
-function nciScoreLon(v) {
+export function nciScoreLon(v) {
   const m = nciMeta(v);
   if (m.sn === 'longitude') return 10;
   if (NCI_LON_UNITS.test(m.units)) return 8;
@@ -107,15 +107,15 @@ function nciScoreLon(v) {
   if (m.name === 'x' && /^deg/.test(m.units)) return 3;
   return 0;
 }
-function nciScoreZ(v) {
+export function nciScoreZ(v) {
   const m = nciMeta(v);
   if (['depth', 'sea_water_pressure', 'altitude', 'height', 'depth_below_sea_surface', 'sea_water_pressure_due_to_sea_water'].includes(m.sn)) return 10;
   if (m.axis === 'z') return 7;
-  if (['depth', 'deptht', 'depthu', 'depthv', 'lev', 'level', 'z', 'pres', 'pressure', 'pres_adjusted', 'st_ocean', 'zlev', 'depth_below_surface'].includes(m.name)) return 5;
+  if (['depth', 'deptht', 'depthu', 'depthv', 'lev', 'level', 'z', 'pres', 'pressure', 'pres_adjusted', 'st_ocean', 'zlev', 'depth_below_surface', 'zc', 'z_centre', 'z_center', 'zt', 'z_t', 'nav_lev'].includes(m.name)) return 5;
   if (m.positive === 'up' || m.positive === 'down') return 4;
   return 0;
 }
-function nciScoreTime(v) {
+export function nciScoreTime(v) {
   const m = nciMeta(v);
   if (m.sn === 'time') return 10;
   if (NCI_TIME_UNITS.test(m.units)) return m.axis === 't' || ['time', 't', 'juld', 'time_counter'].includes(m.name) ? 9 : 6;
@@ -123,7 +123,7 @@ function nciScoreTime(v) {
   return 0;
 }
 function nciBadStat(v, m) { return NCI_BAD_STAT.test(m.ln) || NCI_BAD_SUFFIX.test(v.name); }
-function nciScoreT(v) {
+export function nciScoreT(v) {
   const m = nciMeta(v);
   let s = 0, kind = 'in-situ';
   if (m.sn === 'sea_water_temperature') s = 10;
@@ -141,7 +141,7 @@ function nciScoreT(v) {
   if (m.name === 't_an' || m.name === 'temp_adjusted') s += 0.5;
   return s > 0 ? { name: v.name, score: s, kind, kelvin: /^(k|kelvin)$/.test(m.units) } : null;
 }
-function nciScoreS(v) {
+export function nciScoreS(v) {
   const m = nciMeta(v);
   let s = 0, kind = 'practical';
   if (m.sn === 'sea_water_salinity' || m.sn === 'sea_water_practical_salinity') s = 10;
@@ -156,26 +156,26 @@ function nciScoreS(v) {
   if (m.name === 's_an' || m.name === 'psal_adjusted') s += 0.5;
   return s > 0 ? { name: v.name, score: s, kind } : null;
 }
-function nciScoreC(v) {
+export function nciScoreC(v) {
   const m = nciMeta(v);
   let s = 0;
   if (m.sn === 'sea_water_speed_of_sound') s = 10;
-  else if (['sound_speed', 'soundspeed', 'svel', 'sspeed', 'sound_velocity', 'svp', 'c', 'speed_of_sound'].includes(m.name)) s = m.name === 'c' ? 3 : 7;
+  else if (['sound_speed', 'soundspeed', 'svel', 'sspeed', 'sound_velocity', 'svp', 'c', 'speed_of_sound', 'sound', 'snd', 'soundv'].includes(m.name)) s = m.name === 'c' ? 3 : 7;
   else if (/sound (speed|velocity)|speed of sound/i.test(m.ln)) s = 5;
   if (!s) return null;
-  if (m.units && !/^(m\/s|m s-1|m s\^-1|m\.s-1|meters?\/second|ms-1|m sec-1)$/.test(m.units)) s -= 4;
+  if (m.units && !/^(m\/s|m s-1|m s\^-1|m\.s-1|meters?\/second|metres?\/second|ms-1|m sec-1|m\/sec|ms\^-1)$/.test(m.units)) s -= 4;
   if (nciBadStat(v, m)) s -= 20;
   return s > 0 ? { name: v.name, score: s } : null;
 }
 const NCI_SN_DOWN = ['sea_floor_depth_below_geoid', 'sea_floor_depth_below_sea_surface', 'sea_floor_depth', 'sea_floor_depth_below_reference_ellipsoid', 'sea_floor_depth_below_mean_sea_level', 'depth', 'sea_floor_depth_below_geopotential_datum'];
 const NCI_SN_UP = ['altitude', 'height', 'height_above_reference_ellipsoid', 'height_above_mean_sea_level', 'surface_altitude', 'height_above_geoid', 'bedrock_altitude', 'height_above_sea_floor'];
-function nciScoreBathy(v) {
+export function nciScoreBathy(v) {
   const m = nciMeta(v);
   let s = 0, sign = 0, how = '';
   if (NCI_SN_DOWN.includes(m.sn)) { s = 10; sign = 1; how = `standard_name ${m.sn} (depth, positive down)`; }
   else if (NCI_SN_UP.includes(m.sn) && m.sn !== 'height_above_sea_floor') { s = 10; sign = -1; how = `standard_name ${m.sn} (elevation, positive up)`; }
   else if (['elevation', 'elev', 'topo', 'topography', 'altitude'].includes(m.name)) { s = 8; sign = -1; how = `name "${v.name}" (elevation, positive up)`; }
-  else if (['bathymetry', 'bathy', 'deptho', 'depth', 'h', 'seafloor', 'bed', 'band1', 'z'].includes(m.name)) { s = ['bathymetry', 'bathy', 'deptho'].includes(m.name) ? 8 : 5; how = `name "${v.name}"`; }
+  else if (['bathymetry', 'bathy', 'deptho', 'depth', 'h', 'seafloor', 'bed', 'band1', 'z', 'botz', 'bathy_t', 'ht', 'hraw', 'bottom_depth'].includes(m.name)) { s = ['bathymetry', 'bathy', 'deptho', 'botz'].includes(m.name) ? 8 : 5; how = `name "${v.name}"`; }
   else if (/elevation|bathymetr|topograph|sea ?floor|bottom depth|water depth/i.test(m.ln)) { s = 4; sign = /elevation|topograph/i.test(m.ln) ? -1 : 0; how = `long_name "${m.ln}"`; }
   if (!s) return null;
   if (m.positive === 'up') { sign = -1; how += '; positive = up'; }

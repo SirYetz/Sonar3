@@ -70,7 +70,7 @@ export function createView3D(ctx) {
     p.innerHTML = `<div class="v3Head"><h2 id="v3Title">3D view</h2>
 <button type="button" data-v="oblique" title="Look across the area from the south-west">Oblique</button><button type="button" data-v="overhead" title="Straight down, north up">Overhead</button><button type="button" data-v="sensor" title="From behind the sensor, looking along the Section bearing">From the sensor</button>
 <label title="Depths are stretched so the water column can be seen (an area is often 50-100 times wider than the sea is deep). It starts so the deepest water is about a quarter of the width">Depth ×<input type="range" id="v3Ex" min="1" max="50" step="1" value="${V3_EX_DEFAULT}" style="width:110px"><span id="v3ExTxt">${V3_EX_DEFAULT}</span></label>
-<label><input type="checkbox" id="v3Cur" checked> Section</label><label><input type="checkbox" id="v3Sheet" checked> Coverage</label><label><input type="checkbox" id="v3Lab" checked> Labels</label>
+<label><input type="checkbox" id="v3Cur" checked> Section</label><label><input type="checkbox" id="v3Sheet" checked> <span id="v3SheetL">Coverage</span></label><label><input type="checkbox" id="v3Lab" checked> Labels</label>
 <span class="sp"></span><button type="button" id="v3Png" title="Save what you see as a picture">Save picture</button><button type="button" id="v3Close" title="Close (Esc)">Close</button></div>
 <div id="v3Wrap"><canvas id="v3Gl"></canvas><canvas id="v3Ov"></canvas><div id="v3Note"></div><div id="v3Tip" hidden></div></div>`;
     document.body.appendChild(p);
@@ -259,7 +259,7 @@ export function createView3D(ctx) {
   function open(getSpec, opts = {}) {
     ensureDom(); V.get = getSpec; V.open = true; V.cam = null; V.spec = null; V.forceMode = opts.mode || V.forceMode;
     $('v3Shade').hidden = false; $('v3Panel').hidden = false; initGl();
-    const s = getSpec(); $('v3Cur').parentElement.hidden = !(s && (s.curtain || (s.curtains && s.curtains.length))); $('v3Sheet').parentElement.hidden = !(s && s.sheet);
+    const s = getSpec(); $('v3Cur').parentElement.hidden = !(s && (s.curtain || (s.curtains && s.curtains.length))); $('v3Sheet').parentElement.hidden = !(s && s.sheet); if ($('v3SheetL')) $('v3SheetL').textContent = s && s.sheet && s.sheet.name ? s.sheet.name : 'Coverage';
     /* the depth stretch starts automatic for each opening (the deepest water about a quarter of the width); the slider changes it */
     if (s) { let md = 0; const b = s.bounds; for (let j = 0; j <= 16; j++) for (let i = 0; i <= 16; i++) { const d = s.depthAt(b.x0 + (b.x1 - b.x0) * i / 16, b.y0 + (b.y1 - b.y0) * j / 16); if (Number.isFinite(d)) md = Math.max(md, d); } V.maxD = md; const ex = opts.ex || s3AutoEx(b, md); if (ex !== V.ex) { V.ex = ex; V.terrKey = ''; } $('v3Ex').value = String(V.ex); $('v3ExTxt').textContent = String(V.ex); }
     if (opts.view) { V.spec = s; if (s) V.cam = s3Preset(opts.view, s.bounds, s.focus, V.ex, V.maxD || 0); }
