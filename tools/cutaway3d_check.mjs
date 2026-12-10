@@ -1,6 +1,6 @@
 // Browser check (v83): the cutaway block in the 3D view (Section-only page and full app), off Jervis Bay (real seabed and water): the 3D view from
 // the Section toolbar, "Cutaway block" -> 8, 16, 32 bearings worked out several at a time; the block drawn ON SCREEN (lid, two cut faces on worked-out
-// bearings, outer wall), the camera framed on it, the wedge turning to face the viewer, the lid moving with its slider, Cut at / Wedge controls, the
+// bearings, outer wall, ray paths on the faces), the camera framed on it, the wedge turning to face the viewer, the lid moving with its slider, Cut at / Wedge controls, the
 // layer change re-colouring it, hide / show, the simple drawing (no WebGL) drawing it too, and the block dropped when the scenario changes.
 // Usage: node tools/cutaway3d_check.mjs [shotDir]
 import { createRequire } from 'node:module';
@@ -49,6 +49,14 @@ for (const build of ['sonar-tda-section.html', 'sonar-tda-offline.html']) {
   chk(`${tag}: the wedge is turned towards the viewer (middle ${mid.toFixed(0)}°, viewer on ${eyeBrg.toFixed(0)}°)`, off <= 360 / 32 / 2 + 0.5, J({ mid, eyeBrg, off }));
   const on = await grid(p); await save(p, `cut_${tag3(tag)}_32`);
   chk(`${tag}: the block is ON SCREEN (${(diff(before, on) * 100).toFixed(0)} % of the picture changed)`, diff(before, on) > 0.08, '');
+  // v83: ray paths on the two cut faces (as many as the Section draws), and the Rays tick box
+  const nRays = await p.evaluate(() => window.__sonarTDA.state.view.nRays), full = () => p.evaluate(() => { const a = document.getElementById('v3Gl'), c = document.createElement('canvas'); c.width = a.width; c.height = a.height; const g = c.getContext('2d'); g.drawImage(a, 0, 0); return Array.from(g.getImageData(0, 0, c.width, c.height).data); });
+  const fd = (A, B) => { let n = 0; for (let k = 0; k < A.length; k += 4) if (Math.abs(A[k] - B[k]) + Math.abs(A[k + 1] - B[k + 1]) + Math.abs(A[k + 2] - B[k + 2]) > 30) n++; return n / (A.length / 4); };
+  I = await info(p); const fr = I.cut.drawn.rays;
+  chk(`${tag}: rays drawn on both cut faces (${fr}: every other one of the Section's ${nRays}), with the ray key`, fr && fr[0] >= Math.floor(nRays / 2) && fr[1] >= Math.floor(nRays / 2), J(I.cut.drawn));
+  const r1 = await full(p); await p.uncheck('#v3CutR'); await p.waitForTimeout(600); const r0 = await full(p); I = await info(p);
+  chk(`${tag}: untick Rays: they go (${(fd(r1, r0) * 100).toFixed(1)} % of pixels changed)`, !I.cut.rays && !I.cut.drawn.rays && fd(r1, r0) > 0.004, J(I.cut));
+  await save(p, `cut_${tag3(tag)}_norays`); await p.check('#v3CutR'); await p.waitForTimeout(600);
   // turn the camera: the wedge follows
   await p.evaluate(() => { const c = window.__sonarTDA.view3d.camera(); window.__sonarTDA.view3d.setCamera({ ...c, yaw: c.yaw + 120 }); }); await p.waitForTimeout(600);
   const D2 = (await info(p)).cut.drawn, turned = Math.abs((((D2.b0 - D.b0) % 360) + 540) % 360 - 180);
@@ -81,6 +89,7 @@ for (const build of ['sonar-tda-section.html', 'sonar-tda-offline.html']) {
   await q.click('#sec3d'); await q.waitForTimeout(1000); await q.click('#v3Vol');
   const s8 = await waitFor(q, () => { const i = window.__sonarTDA.view3d.info(); return i.cut.drawn && i.cut.drawn.quads ? i : null; }, 120000);
   chk(`${tag}: simple drawing (WebGL off): the block is drawn as ${s8 ? s8.cut.drawn.quads : 0} coloured cells`, s8 && s8.mode === '2d' && s8.cut.drawn.quads > 1000, J(s8 && s8.cut));
+  chk(`${tag}: simple drawing: rays on the faces too`, s8 && s8.cut.drawn.rays && s8.cut.drawn.rays[0] > 10, J(s8 && s8.cut.drawn));
   await waitFor(q, () => { const v = window.__sonarTDA.view3d.info().volume; return v && v.refined && !v.busy; }, 400000); await q.waitForTimeout(800);
   if (shots) { const u = await q.evaluate(() => { const a = document.getElementById('v3Gl'), o = document.getElementById('v3Ov'), c = document.createElement('canvas'); c.width = a.width; c.height = a.height; const g = c.getContext('2d'); g.drawImage(a, 0, 0); g.drawImage(o, 0, 0); return c.toDataURL('image/png'); }); writeFileSync(`${shots}/cut_${tag3(tag)}_simple.png`, Buffer.from(u.split(',')[1], 'base64')); }
   // scenario change drops the block

@@ -8,7 +8,7 @@
 //     focus { x, y, z, brg } | null, clock text | null,
 //     v83: volume (sim/scene3d.js volume + { key, sig, label, colour(v) -> rgb | null, sliceDepth m, zmax m, status text }) | null, volumeAction() | null
 //     (works out the Section all round), drawn as the CUTAWAY BLOCK: a solid cylinder round the sensor with a wedge cut out (lid, two cut faces, outer wall).
-import { s3World, s3ViewProj, s3Project, s3Preset, s3Terrain, s3Curtain, s3Sheet, s3Polyline, s3Ring, s3SurfaceGrid, s3Pick, s3AutoEx, s3VolSlice, s3CutFace, s3WallImage, s3Wall, s3CutQuads, s3Eye } from '../sim/scene3d.js';
+import { s3World, s3ViewProj, s3Project, s3Preset, s3Terrain, s3Curtain, s3Sheet, s3Polyline, s3Ring, s3SurfaceGrid, s3Pick, s3AutoEx, s3VolSlice, s3CutFace, s3WallImage, s3Wall, s3CutQuads, s3FaceRays, s3Eye } from '../sim/scene3d.js';
 
 const V3_CSS = `#v3Shade{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:80}
 #v3Shade[hidden],#v3Panel[hidden]{display:none}
@@ -46,6 +46,10 @@ function v3Program(gl, vs, fs) {
 }
 const v3Buf = (gl, data, target = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, gl.STATIC_DRAW); return b; };
 function v3Attr(gl, loc, buf, size) { if (loc < 0) return; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); }
+/** v83: ray colours as on the Section (direct, surface bounce, bottom bounce, both) */
+const V3_RAYC = [[0.663, 0.78, 0.82, 0.9], [1, 0.82, 0.4, 0.9], [0.9, 0.545, 0.847, 0.9], [0.545, 0.878, 0.627, 0.9]];
+/** How strongly a ray is drawn: bright while it keeps most of its energy, faint once it has lost 30 dB or more (many boundary bounces). */
+const v3RayAlpha = loss => Math.max(0.12, Math.min(0.9, 0.9 - (loss - 5) / 30 * 0.78));
 function v3Tex(gl, img, nearest = false) {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
@@ -63,7 +67,7 @@ export function v3Segs(segs, rgba) { const pos = new Float32Array(segs.length * 
 export function createView3D(ctx) {
   const V = { open: false, get: null, spec: null, ex: V3_EX_DEFAULT, cam: null, gl: null, mode: null, progs: null, terr: null, terrKey: '', cur: null, curKey: '', sheet: null, sheetKey: '',
     raf: 0, drag: null, markers: [], frames: 0, showCurtain: true, showSheet: true, showLabels: true, lastErr: null, forceMode: null, pinch: null,
-    cut: { on: true, d: null, b0: null, w: 90, follow: true, framed: '' }, cutImg: {}, cutQ: null, cutQKey: '', cutDrawn: null };
+    cut: { on: true, d: null, b0: null, w: 90, follow: true, rays: true, framed: '' }, cutRays: null, cutRaysKey: '', cutImg: {}, cutQ: null, cutQKey: '', cutDrawn: null };
   const $ = id => document.getElementById(id);
   function ensureDom() {
     if ($('v3Panel')) return;
@@ -78,7 +82,8 @@ export function createView3D(ctx) {
 <span id="v3VolC" hidden><label title="The lid: the current Section layer at this depth all round the sensor">Lid at <input type="range" id="v3SliceZ" min="0" max="1000" step="5" value="100" style="width:110px"> <span id="v3SliceT">100 m</span></label>
 <label title="Bearing of the first cut face (the wedge runs clockwise from it). The cut faces are always on bearings that were worked out">Cut at <input type="range" id="v3CutB" min="0" max="359" step="1" value="180" style="width:100px"> <span id="v3CutT">180°</span></label>
 <label title="How much of the block is cut away">Wedge <select id="v3CutW"><option value="45">45°</option><option value="90" selected>90°</option><option value="135">135°</option><option value="180">180°</option></select></label>
-<label title="Keep the wedge turned towards you as you move round the block"><input type="checkbox" id="v3CutF" checked> Face me</label></span>
+<label title="Keep the wedge turned towards you as you move round the block"><input type="checkbox" id="v3CutF" checked> Face me</label>
+<label title="The sound's paths on the two cut faces, coloured as on the Section: direct, surface bounce, bottom bounce, both"><input type="checkbox" id="v3CutR" checked> Rays</label></span>
 <span class="sp"></span><button type="button" id="v3Png" title="Save what you see as a picture">Save picture</button><button type="button" id="v3Close" title="Close (Esc)">Close</button></div>
 <div id="v3Wrap"><canvas id="v3Gl"></canvas><canvas id="v3Ov"></canvas><div id="v3Note"></div><div id="v3Tip" hidden></div></div>`;
     document.body.appendChild(p);
@@ -93,6 +98,7 @@ export function createView3D(ctx) {
     $('v3CutB').addEventListener('input', e => { V.cut.b0 = +e.target.value; V.cut.follow = false; $('v3CutF').checked = false; kick(); });
     $('v3CutW').addEventListener('change', e => { V.cut.w = +e.target.value; kick(); });
     $('v3CutF').addEventListener('change', e => { V.cut.follow = e.target.checked; kick(); });
+    $('v3CutR').addEventListener('change', e => { V.cut.rays = e.target.checked; kick(); });
     $('v3Png').addEventListener('click', savePng);
     document.addEventListener('keydown', e => { if (V.open && e.key === 'Escape') close(); });
     bindPointer($('v3Wrap'));
@@ -181,6 +187,7 @@ export function createView3D(ctx) {
     const segs = [], cols = [];
     const add = (sg, rgba) => { for (const p of sg) { segs.push(p); cols.push(rgba); } };
     lineSet(s, add);
+    const FR = cutRays(s); if (FR) for (let k = 0; k < FR.pts.length; k += 2) { segs.push(FR.pts[k], FR.pts[k + 1]); const c0 = V3_RAYC[FR.cls[k >> 1]], c = [c0[0], c0[1], c0[2], FR.alpha[k >> 1]]; cols.push(c, c); }
     if (segs.length) drawLines(gl, P.col, vp, segs, cols);
     // translucent things last, no depth writes
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -200,7 +207,7 @@ export function createView3D(ctx) {
     const edge = [], N = 40, at = (x, y) => { const d = s.land && s.land(x, y) ? -30 : s.depthAt(x, y); return Number.isFinite(d) ? d : 0; };
     for (const [ax, ay, bx, by] of [[b.x0, b.y0, b.x1, b.y0], [b.x1, b.y0, b.x1, b.y1], [b.x1, b.y1, b.x0, b.y1], [b.x0, b.y1, b.x0, b.y0]]) { const pts = []; for (let k = 0; k <= N; k++) { const x = ax + (bx - ax) * k / N, y = ay + (by - ay) * k / N; pts.push([x, y, at(x, y)]); } edge.push(...s3Polyline(pts, V.ex)); edge.push(s3World(ax, ay, 0, V.ex), s3World(ax, ay, at(ax, ay), V.ex)); }
     add(edge, [0.6, 0.78, 0.9, 0.45]);
-    for (const L of s.lines || []) add(s3Polyline(L.pts, V.ex), L.rgba);
+    for (const L of s.lines || []) if (!(L.curtainRay && cutShown(s))) add(s3Polyline(L.pts, V.ex), L.rgba);
     for (const R of s.rings || []) add(s3Ring(R, R.r, V.ex), R.rgba);
     for (const u of s.units || []) {
       const c = V3_SIDE[u.side] || V3_SIDE.other, sea = s.depthAt(u.x, u.y);
@@ -272,6 +279,15 @@ export function createView3D(ctx) {
     /* frame the block the first time it is shown for this scenario: centred on the sensor, the whole block in view */
     if (V.cut.framed !== vol.sig) { V.cut.framed = vol.sig; V.cam = { ...V.cam, at: s3World(vol.o.x, vol.o.y, c.zmax * 0.35, V.ex), dist: c.R / 1000 * 3.4 }; }
   }
+  /** Ray paths on the two cut faces (when ticked and worked out): { pts [world, in pairs], cls [per segment], faces: rays per face } | null. */
+  function cutRays(s) {
+    if (!cutShown(s) || !V.cut.rays || !s.volume.rays) { V.cutRays = null; V.cutRaysKey = ''; return null; }
+    const vol = s.volume, c = cutNow(vol), key = c.key + '|' + V.ex;
+    if (V.cutRaysKey !== key) { const off = c.R * 0.004, every = (vol.rays[c.k0] || []).length > 24 ? 2 : 1, A = s3FaceRays(vol, c.k0, 1, V.ex, off, every, c.d), B = s3FaceRays(vol, c.k1, -1, V.ex, off, every, c.d);
+      V.cutRays = { pts: [...A.pts, ...B.pts], cls: [...A.cls, ...B.cls], alpha: [...A.loss, ...B.loss].map(v3RayAlpha), faces: [Math.ceil((vol.rays[c.k0] || []).length / every), Math.ceil((vol.rays[c.k1] || []).length / every)], split: A.pts.length, sides: [[c.k0, 1], [c.k1, -1]] }; V.cutRaysKey = key; }
+    if (V.cutDrawn) V.cutDrawn.rays = V.cutRays.faces;
+    return V.cutRays;
+  }
   /** Simple drawing (no WebGL): the block as flat-coloured cells, far ones first. */
   function cut2d(g, s, vp, W, H) {
     if (!cutShown(s)) return 0;
@@ -282,6 +298,14 @@ export function createView3D(ctx) {
     L.sort((a, b) => b[0] - a[0]);
     for (const [, P, v] of L) { const col = vol.colour(v); if (!col) continue; g.fillStyle = g.strokeStyle = `rgb(${col[0] | 0},${col[1] | 0},${col[2] | 0})`; g.lineWidth = 0.6; g.beginPath(); g.moveTo(P[0].x, P[0].y); for (let k = 1; k < 4; k++) g.lineTo(P[k].x, P[k].y); g.closePath(); g.fill(); g.stroke(); }
     V.cutDrawn = { quads: L.length, k0: c.k0, k1: c.k1, b0: c.b0, b1: vol.brgs[c.k1], w: c.w, d: c.d };
+    /* rays on the faces that are turned towards the viewer (no depth test here) */
+    const FR = cutRays(s);
+    if (FR) { g.lineWidth = 1; g.globalAlpha = 0.9;
+      for (const [n, [k, side]] of FR.sides.entries()) { const b = vol.brgs[k] * Math.PI / 180, nx = Math.cos(b) * side, ny = -Math.sin(b) * side, mid = s3World(vol.o.x + Math.sin(b) * c.R / 2, vol.o.y + Math.cos(b) * c.R / 2, 0, V.ex);
+        if ((e[0] - mid[0]) * nx + (-(e[2] - mid[2])) * ny <= 0) continue;
+        const a0 = n ? FR.split : 0, a1 = n ? FR.pts.length : FR.split;
+        for (let k2 = a0; k2 < a1; k2 += 2) { const p = s3Project(vp, FR.pts[k2], W, H), q = s3Project(vp, FR.pts[k2 + 1], W, H); if (!p.visible || !q.visible) continue; const cc = V3_RAYC[FR.cls[k2 >> 1]]; g.globalAlpha = FR.alpha[k2 >> 1]; g.strokeStyle = `rgb(${cc[0] * 255 | 0},${cc[1] * 255 | 0},${cc[2] * 255 | 0})`; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y); g.stroke(); } }
+      g.globalAlpha = 1; }
     return L.length;
   }
   // 2D fallback: the seabed as shaded wire lines, the Section curtain and coverage sheet as outlines, everything else as in WebGL.
@@ -318,6 +342,10 @@ export function createView3D(ctx) {
     if (V.cutDrawn && s.volume) { const o = s.volume.o, Rr = s.volume.nr * s.volume.dr, d = V.cutDrawn.d;
       for (const b of [V.cutDrawn.b0, V.cutDrawn.b1]) { const q = s3Project(vp, s3World(o.x + Math.sin(b * Math.PI / 180) * Rr, o.y + Math.cos(b * Math.PI / 180) * Rr, d, V.ex), W, H); if (!q.visible) continue;
         const t = `${String(Math.round(b) % 360).padStart(3, '0')}°`; g.font = 'bold 12px sans-serif'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(t, q.x + 6, q.y - 6); g.fillStyle = '#fff'; g.fillText(t, q.x + 6, q.y - 6); } }
+    // v83: the ray key, when rays are drawn on the cut faces
+    if (V.cutDrawn && V.cutRays && V.cut.rays && cutShown(s)) { const names = ['direct', 'surface bounce', 'bottom bounce', 'both'], x = 12, y0 = H - 58 - names.length * 17;
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x - 4, y0 - 14, 176, names.length * 17 + 24); g.fillStyle = '#9fb4bd'; g.font = '11px sans-serif'; g.fillText('fainter = more energy lost', x, y0 + names.length * 17); g.font = '12px sans-serif';
+      names.forEach((t, i) => { const c = V3_RAYC[i]; g.fillStyle = `rgb(${c[0] * 255 | 0},${c[1] * 255 | 0},${c[2] * 255 | 0})`; g.fillRect(x, y0 + i * 17 - 6, 18, 3); g.fillStyle = '#d8e4ee'; g.fillText(t, x + 24, y0 + i * 17); }); }
     // north arrow (projected) and the scale words
     const b = s.bounds, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, a = s3Project(vp, s3World(cx, cy, 0, V.ex), W, H), n = s3Project(vp, s3World(cx, cy + (b.y1 - b.y0) * 0.05, 0, V.ex), W, H);
     if (a.visible && n.visible) { const ang = Math.atan2(n.x - a.x, a.y - n.y); g.save(); g.translate(W - 34, 38); g.rotate(ang); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -16); g.lineTo(7, 8); g.lineTo(0, 3); g.lineTo(-7, 8); g.closePath(); g.fill(); g.restore(); g.fillStyle = '#fff'; g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillText('N', W - 34, 64); g.textAlign = 'left'; }
@@ -346,6 +374,6 @@ export function createView3D(ctx) {
     open, close, isOpen: () => V.open, setEx, preset, refresh: kick, mode: () => V.mode,
     camera: () => (V.cam ? { ...V.cam, at: V.cam.at.slice() } : null), setCamera: c => { V.cam = { ...c, at: c.at.slice() }; kick(); },
     info: () => ({ volume: V.spec && V.spec.volume ? { bearings: V.spec.volume.brgs.length, busy: !!V.spec.volume.busy, refined: !!V.spec.volume.refined, label: V.spec.volume.label } : null,
-      cut: { on: V.cut.on, follow: V.cut.follow, w: V.cut.w, b0: V.cut.b0, d: V.cut.d, drawn: V.cutDrawn ? { ...V.cutDrawn } : null }, volBtn: $('v3Vol') ? !$('v3Vol').hidden : false, volBtnText: $('v3Vol') ? $('v3Vol').textContent : '', open: V.open, mode: V.mode, ex: V.ex, frames: V.frames, markers: V.markers.map(m => ({ text: m.text, x: Math.round(m.px), y: Math.round(m.py) })), note: ($('v3Note') || {}).textContent || '', err: V.lastErr, title: ($('v3Title') || {}).textContent || '', curtain: !!(V.spec && V.spec.curtain), curtains: V.spec && V.spec.curtains ? V.spec.curtains.length : 0, sheet: !!(V.spec && V.spec.sheet) }),
+      cut: { on: V.cut.on, follow: V.cut.follow, rays: V.cut.rays, w: V.cut.w, b0: V.cut.b0, d: V.cut.d, drawn: V.cutDrawn ? { ...V.cutDrawn } : null }, volBtn: $('v3Vol') ? !$('v3Vol').hidden : false, volBtnText: $('v3Vol') ? $('v3Vol').textContent : '', open: V.open, mode: V.mode, ex: V.ex, frames: V.frames, markers: V.markers.map(m => ({ text: m.text, x: Math.round(m.px), y: Math.round(m.py) })), note: ($('v3Note') || {}).textContent || '', err: V.lastErr, title: ($('v3Title') || {}).textContent || '', curtain: !!(V.spec && V.spec.curtain), curtains: V.spec && V.spec.curtains ? V.spec.curtains.length : 0, sheet: !!(V.spec && V.spec.sheet) }),
   };
 }

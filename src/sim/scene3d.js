@@ -184,6 +184,24 @@ export function s3Wall(o, R, b0, span, zmax, ex, nb = 96) {
   return { pos, uv, idx };
 }
 /**
+ * Ray paths on a cut face: the display rays of bearing index k (vol.rays[k]: [{ pts [r, z, ...] m, cls }]) in the face's vertical plane, moved
+ * `off` m sideways into the wedge so they sit in front of the face (side +1 for the first face, whose wedge side is clockwise; -1 for the second).
+ * Every `every`-th ray, only the parts at or below depth zmin (the lid) and inside the last range. Returns line segments { pts: [[x, y, z] world, ...] in pairs, cls: [ray class per segment], loss: [ray loss dB per segment] }.
+ */
+export function s3FaceRays(vol, k, side, ex, off, every = 1, zmin = 0) {
+  const out = { pts: [], cls: [], loss: [] }, rays = vol.rays && vol.rays[k]; if (!rays) return out;
+  const b = vol.brgs[k] * S3_DEG, sx = Math.sin(b), sy = Math.cos(b), px = vol.o.x + Math.cos(b) * off * side, py = vol.o.y - Math.sin(b) * off * side, R = vol.nr * vol.dr;
+  const W = (r, z) => s3World(px + sx * r, py + sy * r, z, ex);
+  for (let n = 0; n < rays.length; n += every) { const r = rays[n], P = r.pts;
+    for (let i = 0; i + 3 < P.length; i += 2) { let r0 = P[i], z0 = P[i + 1], r1 = P[i + 2], z1 = P[i + 3]; if (r0 >= R) break;
+      if (r1 > R) { const t = (R - r0) / (r1 - r0); z1 = z0 + (z1 - z0) * t; r1 = R; }
+      if (z0 < zmin && z1 < zmin) continue;
+      /* only the part on the face (at or below the lid) */
+      if (z0 < zmin) { const t = (zmin - z0) / (z1 - z0); r0 += (r1 - r0) * t; z0 = zmin; } else if (z1 < zmin) { const t = (zmin - z0) / (z1 - z0); r1 = r0 + (r1 - r0) * t; z1 = zmin; }
+      out.pts.push(W(r0, z0), W(r1, z1)); out.cls.push(r.cls); out.loss.push(r.loss || 0); } }
+  return out;
+}
+/**
  * The cutaway as flat-coloured quads for the simple (no WebGL) drawing: [{ p: [4 world points], v }] for the lid (nb bearings x nq ranges outside
  * the wedge), the two cut faces and the outer wall (nq ranges / nb bearings x mz depth rows from the lid down), skipping cells below the seabed.
  * cut { k0, k1 } are the bearing indices of the two faces (b0 = brgs[k0], wedge width = brgs[k1] - brgs[k0], clockwise).

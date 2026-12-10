@@ -1,5 +1,5 @@
 // v77: 3D view geometry (sim/scene3d.js): frame, camera, projection, meshes, picking.
-import { s3World, s3Perspective, s3LookAt, s3Mul, s3Project, s3Eye, s3ViewProj, s3Preset, s3DepthColor, s3Terrain, s3Curtain, s3Sheet, s3Polyline, s3Ring, s3SurfaceGrid, s3Pick, s3AutoEx, s3VolSlice, s3VolValue, s3VolBottom, s3InWedge, s3CutFace, s3WallImage, s3Wall, s3CutQuads } from '../src/sim/scene3d.js';
+import { s3World, s3Perspective, s3LookAt, s3Mul, s3Project, s3Eye, s3ViewProj, s3Preset, s3DepthColor, s3Terrain, s3Curtain, s3Sheet, s3Polyline, s3Ring, s3SurfaceGrid, s3Pick, s3AutoEx, s3VolSlice, s3VolValue, s3VolBottom, s3InWedge, s3CutFace, s3WallImage, s3Wall, s3CutQuads, s3FaceRays } from '../src/sim/scene3d.js';
 
 let pass = 0, fail = 0;
 const ok = (name, c, info = '') => { if (c) { pass++; console.log('PASS ' + name); } else { fail++; console.log('FAIL ' + name + ' ' + info); } };
@@ -62,6 +62,11 @@ const J = o => JSON.stringify(o);
   ok('outer wall mesh: starts due east of the sensor at the surface and 4000 m (x10), ends due north', Math.abs(P0[0] - 51) < 1e-3 && Math.abs(P0[1]) < 1e-6 && Math.abs(P0[2] - 2) < 1e-3 && Math.abs(P1[1] + 40) < 1e-3 && Math.abs(Pe[0] - 1) < 1e-3 && Math.abs(Pe[2] - (2 - 50)) < 1e-3 && M.idx.length === 54 * 6);
   const S = s3VolSlice(vol, 'lay', 300, 100, red, { b0: 0, w: 90 }); const px = (e, n) => at(S, 100, Math.round((e + 1) / 2 * 100 - 0.5), Math.round((1 - n) / 2 * 100 - 0.5));
   ok('lid (slice with the wedge cut out): north-east quarter empty, the rest solid', px(0.4, 0.4) === 0 && px(-0.4, 0.4) === 255 && px(0.4, -0.4) === 255 && px(-0.4, -0.4) === 255);
+  const vr = { ...vol, rays: brgs.map(() => [{ pts: [0, 100, 25000, 2000, 60000, 100], cls: 2 }, { pts: [0, 100, 49000, 100], cls: 0 }]) };
+  const FR = s3FaceRays(vr, 2, 1, 10, 500), FR2 = s3FaceRays(vr, 2, -1, 10, 500);
+  ok('face rays: on the face at 090 (east), moved 500 m into the wedge (south of the face for the first face, north for the second), stopped at the last range', FR.pts.length === 2 * FR.cls.length && FR.cls.length === 3 && Math.abs(FR.pts[0][2] - (2 + 0.5)) < 1e-6 && Math.abs(FR2.pts[0][2] - (2 - 0.5)) < 1e-6 && Math.abs(FR.pts[1][0] - (1 + 25)) < 1e-6 && Math.abs(FR.pts[1][1] + 20) < 1e-6 && Math.abs(FR.pts[3][0] - (1 + 50)) < 1e-6 && FR.cls[0] === 2 && FR.cls[2] === 0 && s3FaceRays(vol, 2, 1, 10, 500).pts.length === 0 && FR.loss.length === FR.cls.length && s3FaceRays(vr, 2, 1, 10, 500, 2).cls.length === 2, J(FR.pts.slice(0, 4)));
+  const FL = s3FaceRays(vr, 2, 1, 10, 500, 1, 1050), z = p => -p[1] * 100;
+  ok('face rays below the lid only: a ray from 100 m down to 2000 m starts on the lid (1050 m) at the right range; a ray staying at 100 m is dropped', FL.cls.length === 2 && Math.abs(z(FL.pts[0]) - 1050) < 1e-6 && Math.abs((FL.pts[0][0] - 1) - 12.5) < 1e-6 && FL.pts.every(p => z(p) >= 1050 - 1e-6), J(FL.pts.slice(0, 2)));
   const Q = s3CutQuads(vol, 'lay', 1000, { k0: 0, k1: 2 }, 10, 36, 25, 15), lid = Q.filter(q => Math.abs(q.p[0][1] + 10) < 1e-6 && Math.abs(q.p[2][1] + 10) < 1e-6);
   const faceE = Q.filter(q => Math.abs(q.p[0][2] - q.p[1][2]) < 1e-6 && Math.abs(q.p[0][2] - 2) < 1e-6 && q.p[0][1] !== q.p[2][1]);
   ok('simple-drawing quads: lid only outside the 000-090 wedge and not where the seabed is above the lid; faces on 000 and 090 from the lid down', lid.length > 300 && lid.every(q => { const c = q.p.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[2] / 4], [0, 0]), b = (Math.atan2(c[0] - 1, -(c[1] - 2)) / Math.PI * 180 + 360) % 360; return !s3InWedge(b, 0, 90); }) && faceE.length > 50 && faceE.every(q => q.p.every(p => p[1] <= -10 + 1e-6)), J({ lid: lid.length, faceE: faceE.length, n: Q.length }));

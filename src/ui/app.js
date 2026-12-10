@@ -1402,13 +1402,18 @@ const fanCancel = () => fanPool.forEach(r => r.cancel());
 let fanCache = { sig: '', map: new Map() }, lastFan = null;
 function fanSig() {
   const o = secSensor(), og = activeOceanGrid(state.area);
-  return JSON.stringify([state.ocean, state.bathy, terrainKey(state.area.terrain), state.area.sizeM, state.area.lat0, state.area.lon0, featuresKey(state.area), og ? og.hash || 'og' : '', Math.round(o.x), Math.round(o.y), state.sonar, state.noise, state.target.depth, state.target.TS, state.target.radiated, state.det, state.reverb, state.view.rmax, state.view.shadowFloor, state.view.maxAngle, state.view.nRays, state.rangeDep, secF()]);
+  return JSON.stringify([state.ocean, state.bathy, terrainKey(state.area.terrain), state.area.sizeM, state.area.lat0, state.area.lon0, featuresKey(state.area), og ? og.hash || 'og' : '', Math.round(o.x), Math.round(o.y), state.sonar, state.noise, state.target.depth, state.target.TS, state.target.radiated, state.det, state.reverb, state.view.nRays, state.view.maxAngle, state.view.rmax, state.view.shadowFloor, state.view.maxAngle, state.view.nRays, state.rangeDep, secF()]);
 }
-/** The Section on the given bearings round the sensor (draft resolution), each through its own seabed and water, several at once; cached by bearing. */
+/** v83: display rays kept with each bearing, thinned to at most 300 points each: [{ pts Float32Array [r, z, ...] m, cls 0 direct / 1 surface / 2 bottom / 3 both, loss }] */
+function fanThinRays(rays) {
+  return (rays || []).map(r => { const n = r.pts.length / 2, k = Math.max(1, Math.ceil(n / 300)), out = []; for (let i = 0; i < n; i += k) out.push(r.pts[2 * i], r.pts[2 * i + 1]); if ((n - 1) % k) out.push(r.pts[2 * n - 2], r.pts[2 * n - 1]);
+    return { pts: Float32Array.from(out), cls: (r.nSurf > 0 ? 1 : 0) + (r.nBot > 0 ? 2 : 0), loss: r.loss }; });
+}
+/** The Section on the given bearings round the sensor (draft resolution) with its display rays, each through its own seabed and water, several at once; cached by bearing. */
 async function fanMany(brgs, onProgress = () => {}) {
   const sig = fanSig(); if (sig !== fanCache.sig) fanCache = { sig, map: new Map() };
   const o = secSensor(), T = state.area.terrain, uniform = T.type === 'flat' && !activeFeatures(state.area).length && !activeOceanGrid(state.area);
-  const keyOf = b => (uniform ? 'U' : b), todo = [...new Set(brgs.map(keyOf))].filter(k => !fanCache.map.has(k)), base = JSON.stringify(jobParams(QUALITY.draft, false));
+  const keyOf = b => (uniform ? 'U' : b), todo = [...new Set(brgs.map(keyOf))].filter(k => !fanCache.map.has(k)), base = JSON.stringify(jobParams(QUALITY.draft, true));
   let next = 0, done = 0;
   const one = async (R, k) => {
     const b = k === 'U' ? brgs[0] : k;
@@ -1416,7 +1421,7 @@ async function fanMany(brgs, onProgress = () => {}) {
     const rangeDep = !activeFeatures(state.area).length && !activeOceanGrid(state.area) ? state.rangeDep : radialWater(state.area, state.ocean, o.x, o.y, b, state.view.rmax);
     const res = await R.run({ ...JSON.parse(base), bathy, rangeDep });
     const env = buildEnvironment({ ...envArgs(), bathy, rangeDep }), Ra = analyse(res.field, state.sonar.depth, secF(), env);
-    if (fanCache.sig === sig) fanCache.map.set(k, { field: res.field, env, R: Ra, far1: Ra.row.maxRange1, far2: Ra.row.maxRange2 });
+    if (fanCache.sig === sig) fanCache.map.set(k, { field: res.field, env, R: Ra, far1: Ra.row.maxRange1, far2: Ra.row.maxRange2, rays: fanThinRays(res.rays) });
   };
   await Promise.all(fanRunners().map(async R => { while (next < todo.length) { const k = todo[next++]; await one(R, k); onProgress(++done, todo.length); } }));
   if (fanCache.sig !== sig) throw new Error('cancelled');
@@ -1455,7 +1460,7 @@ let v3Vol = null, v3VolBusy = false, v3VolTok = 0, v3VolStatus = '', v3VolSeq = 
 function v3VolumeFrom(list, refined = false) {
   const e0 = list[0], F = e0.field, k = state.view.layer, L = LAYERS[k], sc = (L && L.scale) || 1;
   return { o: { ...secSensor() }, brgs: list.map(e => e.brg), nr: F.nr, nz: F.nz, dr: F.dr, dz: F.dz, zmax: F.nz * F.dz, sig: fanCache.sig, layer: k, refined,
-    fields: { lay: list.map(e => layerData({ field: e.field, env: e.env }, e.R)) },
+    fields: { lay: list.map(e => layerData({ field: e.field, env: e.env }, e.R)) }, rays: list.map(e => e.rays || null),
     bottom: list.map(e => Float32Array.from({ length: F.nr }, (_, j) => e.env.bottomDepth((j + 0.5) * F.dr))),
     colour: v => (Number.isFinite(v) ? layerColor(k, v * sc) : null), sliceDepth: Math.round(state.target.depth || 100), key: 'vol' + (++v3VolSeq),
     label: `Cutaway block: ${(L && L.label) || k} from ${list.length} bearings (lid = that depth all round, cut faces = Sections)` };
@@ -1498,7 +1503,7 @@ function v3ScenarioSpec() {
   const curtain = img && o ? { o: { x: o.x, y: o.y }, brg, rmax: F.nr * F.dr, zmax: F.nz * F.dz, img, key: v3CurKey + '|' + Math.round(o.x) + ',' + Math.round(o.y) + ',' + brg.toFixed(1), label: `Section: ${(LAYERS[state.view.layer] || {}).label || state.view.layer} along ${Math.round(brg)}°` } : null;
   if (curtain && state.view.showRays && cache.rays) {
     const b = brg * Math.PI / 180, sx = Math.sin(b), sy = Math.cos(b);
-    for (const ray of cache.rays.filter((r, i) => i % 2 === 0).slice(0, 30)) { const pts = []; for (let k = 0; k < ray.pts.length; k += 6) pts.push([o.x + sx * ray.pts[k], o.y + sy * ray.pts[k], ray.pts[k + 1]]); if (pts.length > 1) lines.push({ pts, rgba: [1, 1, 1, 0.12] }); }
+    for (const ray of cache.rays.filter((r, i) => i % 2 === 0).slice(0, 30)) { const pts = []; for (let k = 0; k < ray.pts.length; k += 6) pts.push([o.x + sx * ray.pts[k], o.y + sy * ray.pts[k], ray.pts[k + 1]]); if (pts.length > 1) lines.push({ pts, rgba: [1, 1, 1, 0.12], curtainRay: true }); }
   }
   /* v79: the fan of sections from "Every bearing", when it was shown in 3D and still matches the scene */
   const curtains = v3Fan && fanCache.sig === fanSig() && o ? v3Fan.map(e => ({ o: { x: o.x, y: o.y }, brg: e.brg, rmax: e.field.nr * e.field.dr, zmax: e.field.nz * e.field.dz, img: e.img, key: 'fan' + e.brg + '|' + fanCache.sig.length + '|' + state.view.layer, label: '' })) : [];

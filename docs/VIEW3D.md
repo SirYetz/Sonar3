@@ -60,6 +60,17 @@ while the block is shown, because they lie inside it.
 
 Without WebGL, `s3CutQuads` gives about 7 k flat-coloured cells, drawn far-first.
 
+**v84: rays on the cut faces** (the user asked for this after choosing the cutaway, as option 2 folded into option 1).
+* `fanMany` now asks each worker job for display rays as well. This is a separate, cheap trace (`traceDisplayRays`) using the Section's ray
+  count and angle limit, and both are now part of the fan signature. The rays are thinned to at most 300 points (`fanThinRays`) and stored
+  with each bearing, so the faces' rays are ready as soon as the wedge turns.
+* `s3FaceRays` puts a bearing's rays in its face's plane, moved 0.4 % of the range into the wedge so the face does not hide them. Only the
+  parts at or below the lid and inside the last range are kept.
+* Drawing: every other ray, coloured as on the Section, with alpha from the ray's total loss (`v3RayAlpha`: 0.9 under 5 dB, down to 0.12 at
+  35 dB or more). The many-bounce rays in deep water fade, and the paths that carry the sound stand out. A key sits bottom left.
+* The **Rays** tick box (default on) controls them. The simple drawing shows them on the faces turned towards the viewer.
+* While the block is shown, the Section curtain's own rays are not drawn.
+
 **Speed.** On the 2-core sandbox, at a real-seabed position off Jervis Bay: about 12 s to the first picture and about 40 s to 32 bearings.
 Building the pictures takes a few ms; the lid rebuilds as its slider moves.
 

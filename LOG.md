@@ -1101,6 +1101,18 @@ User: "place names, eez, also military areas and other important lines, like lat
 - Tests: tests/mapfeatures.test.mjs (27); tools/worldmap2_check.mjs (24). Branding v79. Section-only page 26 MB (from 1 MB) by the user's choice.
 - Full suite (119 entries incl. worldmap2_check and mapfeatures tests): all pass (worldmap shading test rewritten for the removed baked contour lines; ocean_check timed out once under load and passes alone). Published v79: full app 1796818591-559b, standalone 1796818595-1e2d. Package sonar-tda-package-2026-12-09d.zip.
 
+## v84 — rays on the cutaway's cut faces (2026-12-11)
+- User: "Do that" (ray paths on the two cut faces, suggested after v83).
+- fanMany asks each job for the Section's display rays too (cheap separate trace; nRays and maxAngle now in the fan signature). Rays are thinned to 300 points and cached with each bearing, so they are ready when the wedge turns.
+- scene3d s3FaceRays: a bearing's rays in its face's plane, nudged into the wedge, kept only below the lid and inside the last range. The first try left the rays above a deep lid floating like a fence.
+- view3d:
+  - Draws every other ray in the Section's colours, faded by total loss (bright under 5 dB, faint at 35 dB or more). The first try drew all 41 at full strength, and the deep-water multi-bounce rays hid the colours underneath.
+  - Adds a ray key bottom left and a Rays tick box (default on). The Section curtain's own rays are hidden while the block is shown.
+  - The simple drawing shows rays on the faces turned towards the viewer.
+- Tests: scene3d.test 37 (+2); cutaway3d_check adds rays present on both faces, the Rays tick box, and rays in the simple drawing. Guide and docs/VIEW3D.md updated. Branding v84.
+- Timing unchanged by the rays: 8 bearings 9.9 s, 32 bearings 41 s off Jervis Bay (2-core sandbox).
+- Full suite (126 entries): all pass. Published v84: full app 1796935771-8416, Section-only 1796935772-ed59 (index.html only). Pushed to GitHub.
+
 ## v83 — cutaway block in 3D (the sound all round in one picture) (2026-12-10)
 - User: make the 3D more continuous than the section cut-outs, without much performance cost and easy to view.
 - First try: passive/active detection envelopes as see-through solids. User: "they look more confusing". They are removed (s3Envelope gone).

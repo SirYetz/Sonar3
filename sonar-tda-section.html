@@ -11427,10 +11427,10 @@ const GD_CHAPTERS = [
 <p><b>Design a field</b> (Sensors and buoys tab) works out how far apart, how many and how deep the buoys should be, and the order to drop them, from the same propagation and detection physics as the Section and Force coverage. Choose the <b>Purpose</b>: a <i>barrier</i> across a transit (a line of the given size and bearing), <i>cover an area</i> (a square of that side) or a <i>ring round a datum</i> (that radius). With a search box drawn in the Coverage tab, the box sets the geometry instead: its long centre line for a barrier, the box itself for an area, its centre for a ring. Otherwise the selected unit is the centre.</p>
 <p>For each listed <b>depth</b> one buoy's field is computed at the centre for the current target and noise, and the table gives its range in kyd: the first zone (where the chance first drops under the probable threshold, set in the Coverage tab) and the furthest range above it. Then the number of buoys is swept up to <b>Most buoys</b>. A barrier or ring is scored with submarine tracks at the <b>Target speed</b> crossing the line (square-on and 30° either side) or running out from the datum: <i>best moment</i> is the best single-look chance along a track (a floor), <i>looks</i> treats looks every 5 min of track as independent (a ceiling), <i>held</i> is the share of tracks whose best moment reaches probable, and <i>gaps</i> counts places where tracks stay under possible. An area is scored by single-look coverage of the box. The <b>recommendation</b> is the fewest buoys that meet the <b>Goal</b> at the best depth; if no number does, it says so, gives the best found and a rough number needed. Click a row to choose another number; the map shows the field, numbered in drop order.</p>
 <p>The <b>drop plan</b> orders the drops for the first aircraft on your side (nearest neighbour, then untangled) at the <b>Aircraft</b> speed, and says how long laying takes and how long the whole field listens before the first buoy's <b>Buoy life</b> runs out. <b>Lay this field</b> adds the buoys (blue, at the chosen depth, in drop order). One buoy's field is moved unchanged to every position, so the design assumes the same water across the field; after laying, Force coverage recomputes every buoy where it is. Buoys count as independent, as in Force coverage. The <i>Sonobuoy (omni, active)</i> sensor is a generic active buoy for designing active fields.</p>` },
-    { id: 'view3d', title: 'The 3D view', kw: '3d three dimensional view seabed curtain orbit depth stretch exaggeration webgl picture engagement cutaway block wedge lid cut face all round continuous', html: `
+    { id: 'view3d', title: 'The 3D view', kw: '3d three dimensional view seabed curtain orbit depth stretch exaggeration webgl picture engagement cutaway block wedge lid cut face rays all round continuous', html: `
 <p>The <b>3D</b> button on the Scenario map toolbar, on the Section toolbar (next to Every bearing; also in the Section-only page) and in the Engagement bar opens the same picture in three dimensions: the seabed shaded by depth (deeper is darker; land is sand), the sea surface with a grid every 5, 10 or 20 nm, and the edges of the water drawn as a box so the seabed reads as under the surface. Units sit at their real depth or altitude with a line up to (or down to) the surface; hover one for its name, depth in m or altitude in ft, and role.</p>
 <p>In the <b>Scenario</b> the Section is shown as a vertical <b>curtain</b> from the sensor along the Section bearing, coloured with the Section's current picture (transmission loss, PD or signal excess) and, when the Section shows rays, a few of its rays. When Force coverage has been worked out, the <b>possible</b> and <b>probable</b> cells are laid as a sheet at the target depth (the not-detectable cells are left clear so the seabed shows through). The tick boxes in the panel switch the curtain, the sheet and the labels.</p>
-<p><b>Cutaway block</b> (Scenario and Section 3D views) shows the sound all round the sensor at once. It works out the Section on 8 bearings round the sensor (a first picture in seconds), then 16 and 32 (several bearings at a time on a multi-core computer), and draws them as a solid block with a wedge cut out, like a slice taken out of a cake. The <b>lid</b> is the Section's current picture (transmission loss, PD or signal excess, as chosen on the Section) at one depth all round; between worked-out bearings it is blended. The two <b>cut faces</b> are ordinary Sections on worked-out bearings (their bearings are written at the top corners), from the lid down to the seabed. The <b>outer wall</b> is the picture at the last range. <b>Lid at</b> moves the lid up and down (it starts at the target depth). <b>Face me</b> keeps the wedge turned towards you as you move round; <b>Cut at</b> sets it on a bearing of your own (and unticks Face me), and <b>Wedge</b> sets how much is cut away (45° to 180°). The camera frames the block once. The button then hides and shows it; change the scenario and the block goes, so press it again. Without WebGL the block is drawn in coarser coloured cells.</p>
+<p><b>Cutaway block</b> (Scenario and Section 3D views) shows the sound all round the sensor at once. It works out the Section on 8 bearings round the sensor (a first picture in seconds), then 16 and 32 (several bearings at a time on a multi-core computer), and draws them as a solid block with a wedge cut out, like a slice taken out of a cake. The <b>lid</b> is the Section's current picture (transmission loss, PD or signal excess, as chosen on the Section) at one depth all round; between worked-out bearings it is blended. The two <b>cut faces</b> are ordinary Sections on worked-out bearings (their bearings are written at the top corners), from the lid down to the seabed. The <b>outer wall</b> is the picture at the last range. With <b>Rays</b> ticked (the default), the sound's paths are drawn on the two cut faces in the Section's ray colours (direct, surface bounce, bottom bounce, both): every other one of the Section's rays, only below the lid, and fainter the more energy the ray has lost at the surface and seabed, so the paths that carry the sound stand out. <b>Lid at</b> moves the lid up and down (it starts at the target depth). <b>Face me</b> keeps the wedge turned towards you as you move round; <b>Cut at</b> sets it on a bearing of your own (and unticks Face me), and <b>Wedge</b> sets how much is cut away (45° to 180°). The camera frames the block once. The button then hides and shows it; change the scenario and the block goes, so press it again. Without WebGL the block is drawn in coarser coloured cells.</p>
 <p>In the <b>Engagement</b> the 3D view follows the clock while it plays: units with their last 20 minutes of track, blue's contacts at their estimated depth, torpedoes, buoys and dipping sonars. The submarine is only drawn when <b>Show truth</b> is ticked, as on the map.</p>
 <p><b>Moving round</b>: drag to turn the view, right-drag or Shift-drag to move it, the mouse wheel (or a pinch) to zoom. <b>Oblique</b>, <b>Overhead</b> (north up) and <b>From the sensor</b> (looking along the Section bearing) put the camera back to a known place. <b>Depth ×</b> stretches the vertical: an area is often 50-100 times wider than the sea is deep, so at true scale the water would be a thin sheet. It starts so the deepest water is about a quarter of the width (about ×19 for 3000 m over 120 nm); the note at the bottom always says the stretch in use, so slopes and angles in the picture are steeper than in the sea. <b>Save picture</b> keeps what you see as a PNG.</p>
 <p>The 3D view draws with the computer's graphics (WebGL) and needs nothing from the internet. Where a locked-down machine has WebGL switched off it falls back to a simple line drawing and says so. It adds no new physics: everything comes from the same seabed, Section and coverage the 2D views use.</p>` },
@@ -13632,6 +13632,24 @@ function s3Wall(o, R, b0, span, zmax, ex, nb = 96) {
   return { pos, uv, idx };
 }
 /**
+ * Ray paths on a cut face: the display rays of bearing index k (vol.rays[k]: [{ pts [r, z, ...] m, cls }]) in the face's vertical plane, moved
+ * `off` m sideways into the wedge so they sit in front of the face (side +1 for the first face, whose wedge side is clockwise; -1 for the second).
+ * Every `every`-th ray, only the parts at or below depth zmin (the lid) and inside the last range. Returns line segments { pts: [[x, y, z] world, ...] in pairs, cls: [ray class per segment], loss: [ray loss dB per segment] }.
+ */
+function s3FaceRays(vol, k, side, ex, off, every = 1, zmin = 0) {
+  const out = { pts: [], cls: [], loss: [] }, rays = vol.rays && vol.rays[k]; if (!rays) return out;
+  const b = vol.brgs[k] * S3_DEG, sx = Math.sin(b), sy = Math.cos(b), px = vol.o.x + Math.cos(b) * off * side, py = vol.o.y - Math.sin(b) * off * side, R = vol.nr * vol.dr;
+  const W = (r, z) => s3World(px + sx * r, py + sy * r, z, ex);
+  for (let n = 0; n < rays.length; n += every) { const r = rays[n], P = r.pts;
+    for (let i = 0; i + 3 < P.length; i += 2) { let r0 = P[i], z0 = P[i + 1], r1 = P[i + 2], z1 = P[i + 3]; if (r0 >= R) break;
+      if (r1 > R) { const t = (R - r0) / (r1 - r0); z1 = z0 + (z1 - z0) * t; r1 = R; }
+      if (z0 < zmin && z1 < zmin) continue;
+      /* only the part on the face (at or below the lid) */
+      if (z0 < zmin) { const t = (zmin - z0) / (z1 - z0); r0 += (r1 - r0) * t; z0 = zmin; } else if (z1 < zmin) { const t = (zmin - z0) / (z1 - z0); r1 = r0 + (r1 - r0) * t; z1 = zmin; }
+      out.pts.push(W(r0, z0), W(r1, z1)); out.cls.push(r.cls); out.loss.push(r.loss || 0); } }
+  return out;
+}
+/**
  * The cutaway as flat-coloured quads for the simple (no WebGL) drawing: [{ p: [4 world points], v }] for the lid (nb bearings x nq ranges outside
  * the wedge), the two cut faces and the outer wall (nq ranges / nb bearings x mz depth rows from the lid down), skipping cells below the seabed.
  * cut { k0, k1 } are the bearing indices of the two faces (b0 = brgs[k0], wedge width = brgs[k1] - brgs[k0], clockwise).
@@ -13719,6 +13737,10 @@ function v3Program(gl, vs, fs) {
 }
 const v3Buf = (gl, data, target = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, gl.STATIC_DRAW); return b; };
 function v3Attr(gl, loc, buf, size) { if (loc < 0) return; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); }
+/** v83: ray colours as on the Section (direct, surface bounce, bottom bounce, both) */
+const V3_RAYC = [[0.663, 0.78, 0.82, 0.9], [1, 0.82, 0.4, 0.9], [0.9, 0.545, 0.847, 0.9], [0.545, 0.878, 0.627, 0.9]];
+/** How strongly a ray is drawn: bright while it keeps most of its energy, faint once it has lost 30 dB or more (many boundary bounces). */
+const v3RayAlpha = loss => Math.max(0.12, Math.min(0.9, 0.9 - (loss - 5) / 30 * 0.78));
 function v3Tex(gl, img, nearest = false) {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
@@ -13736,7 +13758,7 @@ function v3Segs(segs, rgba) { const pos = new Float32Array(segs.length * 3), col
 function createView3D(ctx) {
   const V = { open: false, get: null, spec: null, ex: V3_EX_DEFAULT, cam: null, gl: null, mode: null, progs: null, terr: null, terrKey: '', cur: null, curKey: '', sheet: null, sheetKey: '',
     raf: 0, drag: null, markers: [], frames: 0, showCurtain: true, showSheet: true, showLabels: true, lastErr: null, forceMode: null, pinch: null,
-    cut: { on: true, d: null, b0: null, w: 90, follow: true, framed: '' }, cutImg: {}, cutQ: null, cutQKey: '', cutDrawn: null };
+    cut: { on: true, d: null, b0: null, w: 90, follow: true, rays: true, framed: '' }, cutRays: null, cutRaysKey: '', cutImg: {}, cutQ: null, cutQKey: '', cutDrawn: null };
   const $ = id => document.getElementById(id);
   function ensureDom() {
     if ($('v3Panel')) return;
@@ -13751,7 +13773,8 @@ function createView3D(ctx) {
 <span id="v3VolC" hidden><label title="The lid: the current Section layer at this depth all round the sensor">Lid at <input type="range" id="v3SliceZ" min="0" max="1000" step="5" value="100" style="width:110px"> <span id="v3SliceT">100 m</span></label>
 <label title="Bearing of the first cut face (the wedge runs clockwise from it). The cut faces are always on bearings that were worked out">Cut at <input type="range" id="v3CutB" min="0" max="359" step="1" value="180" style="width:100px"> <span id="v3CutT">180°</span></label>
 <label title="How much of the block is cut away">Wedge <select id="v3CutW"><option value="45">45°</option><option value="90" selected>90°</option><option value="135">135°</option><option value="180">180°</option></select></label>
-<label title="Keep the wedge turned towards you as you move round the block"><input type="checkbox" id="v3CutF" checked> Face me</label></span>
+<label title="Keep the wedge turned towards you as you move round the block"><input type="checkbox" id="v3CutF" checked> Face me</label>
+<label title="The sound's paths on the two cut faces, coloured as on the Section: direct, surface bounce, bottom bounce, both"><input type="checkbox" id="v3CutR" checked> Rays</label></span>
 <span class="sp"></span><button type="button" id="v3Png" title="Save what you see as a picture">Save picture</button><button type="button" id="v3Close" title="Close (Esc)">Close</button></div>
 <div id="v3Wrap"><canvas id="v3Gl"></canvas><canvas id="v3Ov"></canvas><div id="v3Note"></div><div id="v3Tip" hidden></div></div>`;
     document.body.appendChild(p);
@@ -13766,6 +13789,7 @@ function createView3D(ctx) {
     $('v3CutB').addEventListener('input', e => { V.cut.b0 = +e.target.value; V.cut.follow = false; $('v3CutF').checked = false; kick(); });
     $('v3CutW').addEventListener('change', e => { V.cut.w = +e.target.value; kick(); });
     $('v3CutF').addEventListener('change', e => { V.cut.follow = e.target.checked; kick(); });
+    $('v3CutR').addEventListener('change', e => { V.cut.rays = e.target.checked; kick(); });
     $('v3Png').addEventListener('click', savePng);
     document.addEventListener('keydown', e => { if (V.open && e.key === 'Escape') close(); });
     bindPointer($('v3Wrap'));
@@ -13854,6 +13878,7 @@ function createView3D(ctx) {
     const segs = [], cols = [];
     const add = (sg, rgba) => { for (const p of sg) { segs.push(p); cols.push(rgba); } };
     lineSet(s, add);
+    const FR = cutRays(s); if (FR) for (let k = 0; k < FR.pts.length; k += 2) { segs.push(FR.pts[k], FR.pts[k + 1]); const c0 = V3_RAYC[FR.cls[k >> 1]], c = [c0[0], c0[1], c0[2], FR.alpha[k >> 1]]; cols.push(c, c); }
     if (segs.length) drawLines(gl, P.col, vp, segs, cols);
     // translucent things last, no depth writes
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -13873,7 +13898,7 @@ function createView3D(ctx) {
     const edge = [], N = 40, at = (x, y) => { const d = s.land && s.land(x, y) ? -30 : s.depthAt(x, y); return Number.isFinite(d) ? d : 0; };
     for (const [ax, ay, bx, by] of [[b.x0, b.y0, b.x1, b.y0], [b.x1, b.y0, b.x1, b.y1], [b.x1, b.y1, b.x0, b.y1], [b.x0, b.y1, b.x0, b.y0]]) { const pts = []; for (let k = 0; k <= N; k++) { const x = ax + (bx - ax) * k / N, y = ay + (by - ay) * k / N; pts.push([x, y, at(x, y)]); } edge.push(...s3Polyline(pts, V.ex)); edge.push(s3World(ax, ay, 0, V.ex), s3World(ax, ay, at(ax, ay), V.ex)); }
     add(edge, [0.6, 0.78, 0.9, 0.45]);
-    for (const L of s.lines || []) add(s3Polyline(L.pts, V.ex), L.rgba);
+    for (const L of s.lines || []) if (!(L.curtainRay && cutShown(s))) add(s3Polyline(L.pts, V.ex), L.rgba);
     for (const R of s.rings || []) add(s3Ring(R, R.r, V.ex), R.rgba);
     for (const u of s.units || []) {
       const c = V3_SIDE[u.side] || V3_SIDE.other, sea = s.depthAt(u.x, u.y);
@@ -13945,6 +13970,15 @@ function createView3D(ctx) {
     /* frame the block the first time it is shown for this scenario: centred on the sensor, the whole block in view */
     if (V.cut.framed !== vol.sig) { V.cut.framed = vol.sig; V.cam = { ...V.cam, at: s3World(vol.o.x, vol.o.y, c.zmax * 0.35, V.ex), dist: c.R / 1000 * 3.4 }; }
   }
+  /** Ray paths on the two cut faces (when ticked and worked out): { pts [world, in pairs], cls [per segment], faces: rays per face } | null. */
+  function cutRays(s) {
+    if (!cutShown(s) || !V.cut.rays || !s.volume.rays) { V.cutRays = null; V.cutRaysKey = ''; return null; }
+    const vol = s.volume, c = cutNow(vol), key = c.key + '|' + V.ex;
+    if (V.cutRaysKey !== key) { const off = c.R * 0.004, every = (vol.rays[c.k0] || []).length > 24 ? 2 : 1, A = s3FaceRays(vol, c.k0, 1, V.ex, off, every, c.d), B = s3FaceRays(vol, c.k1, -1, V.ex, off, every, c.d);
+      V.cutRays = { pts: [...A.pts, ...B.pts], cls: [...A.cls, ...B.cls], alpha: [...A.loss, ...B.loss].map(v3RayAlpha), faces: [Math.ceil((vol.rays[c.k0] || []).length / every), Math.ceil((vol.rays[c.k1] || []).length / every)], split: A.pts.length, sides: [[c.k0, 1], [c.k1, -1]] }; V.cutRaysKey = key; }
+    if (V.cutDrawn) V.cutDrawn.rays = V.cutRays.faces;
+    return V.cutRays;
+  }
   /** Simple drawing (no WebGL): the block as flat-coloured cells, far ones first. */
   function cut2d(g, s, vp, W, H) {
     if (!cutShown(s)) return 0;
@@ -13955,6 +13989,14 @@ function createView3D(ctx) {
     L.sort((a, b) => b[0] - a[0]);
     for (const [, P, v] of L) { const col = vol.colour(v); if (!col) continue; g.fillStyle = g.strokeStyle = `rgb(${col[0] | 0},${col[1] | 0},${col[2] | 0})`; g.lineWidth = 0.6; g.beginPath(); g.moveTo(P[0].x, P[0].y); for (let k = 1; k < 4; k++) g.lineTo(P[k].x, P[k].y); g.closePath(); g.fill(); g.stroke(); }
     V.cutDrawn = { quads: L.length, k0: c.k0, k1: c.k1, b0: c.b0, b1: vol.brgs[c.k1], w: c.w, d: c.d };
+    /* rays on the faces that are turned towards the viewer (no depth test here) */
+    const FR = cutRays(s);
+    if (FR) { g.lineWidth = 1; g.globalAlpha = 0.9;
+      for (const [n, [k, side]] of FR.sides.entries()) { const b = vol.brgs[k] * Math.PI / 180, nx = Math.cos(b) * side, ny = -Math.sin(b) * side, mid = s3World(vol.o.x + Math.sin(b) * c.R / 2, vol.o.y + Math.cos(b) * c.R / 2, 0, V.ex);
+        if ((e[0] - mid[0]) * nx + (-(e[2] - mid[2])) * ny <= 0) continue;
+        const a0 = n ? FR.split : 0, a1 = n ? FR.pts.length : FR.split;
+        for (let k2 = a0; k2 < a1; k2 += 2) { const p = s3Project(vp, FR.pts[k2], W, H), q = s3Project(vp, FR.pts[k2 + 1], W, H); if (!p.visible || !q.visible) continue; const cc = V3_RAYC[FR.cls[k2 >> 1]]; g.globalAlpha = FR.alpha[k2 >> 1]; g.strokeStyle = `rgb(${cc[0] * 255 | 0},${cc[1] * 255 | 0},${cc[2] * 255 | 0})`; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y); g.stroke(); } }
+      g.globalAlpha = 1; }
     return L.length;
   }
   // 2D fallback: the seabed as shaded wire lines, the Section curtain and coverage sheet as outlines, everything else as in WebGL.
@@ -13991,6 +14033,10 @@ function createView3D(ctx) {
     if (V.cutDrawn && s.volume) { const o = s.volume.o, Rr = s.volume.nr * s.volume.dr, d = V.cutDrawn.d;
       for (const b of [V.cutDrawn.b0, V.cutDrawn.b1]) { const q = s3Project(vp, s3World(o.x + Math.sin(b * Math.PI / 180) * Rr, o.y + Math.cos(b * Math.PI / 180) * Rr, d, V.ex), W, H); if (!q.visible) continue;
         const t = `${String(Math.round(b) % 360).padStart(3, '0')}°`; g.font = 'bold 12px sans-serif'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(t, q.x + 6, q.y - 6); g.fillStyle = '#fff'; g.fillText(t, q.x + 6, q.y - 6); } }
+    // v83: the ray key, when rays are drawn on the cut faces
+    if (V.cutDrawn && V.cutRays && V.cut.rays && cutShown(s)) { const names = ['direct', 'surface bounce', 'bottom bounce', 'both'], x = 12, y0 = H - 58 - names.length * 17;
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x - 4, y0 - 14, 176, names.length * 17 + 24); g.fillStyle = '#9fb4bd'; g.font = '11px sans-serif'; g.fillText('fainter = more energy lost', x, y0 + names.length * 17); g.font = '12px sans-serif';
+      names.forEach((t, i) => { const c = V3_RAYC[i]; g.fillStyle = `rgb(${c[0] * 255 | 0},${c[1] * 255 | 0},${c[2] * 255 | 0})`; g.fillRect(x, y0 + i * 17 - 6, 18, 3); g.fillStyle = '#d8e4ee'; g.fillText(t, x + 24, y0 + i * 17); }); }
     // north arrow (projected) and the scale words
     const b = s.bounds, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, a = s3Project(vp, s3World(cx, cy, 0, V.ex), W, H), n = s3Project(vp, s3World(cx, cy + (b.y1 - b.y0) * 0.05, 0, V.ex), W, H);
     if (a.visible && n.visible) { const ang = Math.atan2(n.x - a.x, a.y - n.y); g.save(); g.translate(W - 34, 38); g.rotate(ang); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -16); g.lineTo(7, 8); g.lineTo(0, 3); g.lineTo(-7, 8); g.closePath(); g.fill(); g.restore(); g.fillStyle = '#fff'; g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillText('N', W - 34, 64); g.textAlign = 'left'; }
@@ -14019,7 +14065,7 @@ function createView3D(ctx) {
     open, close, isOpen: () => V.open, setEx, preset, refresh: kick, mode: () => V.mode,
     camera: () => (V.cam ? { ...V.cam, at: V.cam.at.slice() } : null), setCamera: c => { V.cam = { ...c, at: c.at.slice() }; kick(); },
     info: () => ({ volume: V.spec && V.spec.volume ? { bearings: V.spec.volume.brgs.length, busy: !!V.spec.volume.busy, refined: !!V.spec.volume.refined, label: V.spec.volume.label } : null,
-      cut: { on: V.cut.on, follow: V.cut.follow, w: V.cut.w, b0: V.cut.b0, d: V.cut.d, drawn: V.cutDrawn ? { ...V.cutDrawn } : null }, volBtn: $('v3Vol') ? !$('v3Vol').hidden : false, volBtnText: $('v3Vol') ? $('v3Vol').textContent : '', open: V.open, mode: V.mode, ex: V.ex, frames: V.frames, markers: V.markers.map(m => ({ text: m.text, x: Math.round(m.px), y: Math.round(m.py) })), note: ($('v3Note') || {}).textContent || '', err: V.lastErr, title: ($('v3Title') || {}).textContent || '', curtain: !!(V.spec && V.spec.curtain), curtains: V.spec && V.spec.curtains ? V.spec.curtains.length : 0, sheet: !!(V.spec && V.spec.sheet) }),
+      cut: { on: V.cut.on, follow: V.cut.follow, rays: V.cut.rays, w: V.cut.w, b0: V.cut.b0, d: V.cut.d, drawn: V.cutDrawn ? { ...V.cutDrawn } : null }, volBtn: $('v3Vol') ? !$('v3Vol').hidden : false, volBtnText: $('v3Vol') ? $('v3Vol').textContent : '', open: V.open, mode: V.mode, ex: V.ex, frames: V.frames, markers: V.markers.map(m => ({ text: m.text, x: Math.round(m.px), y: Math.round(m.py) })), note: ($('v3Note') || {}).textContent || '', err: V.lastErr, title: ($('v3Title') || {}).textContent || '', curtain: !!(V.spec && V.spec.curtain), curtains: V.spec && V.spec.curtains ? V.spec.curtains.length : 0, sheet: !!(V.spec && V.spec.sheet) }),
   };
 }
 
@@ -14162,7 +14208,7 @@ const BRAND = {
   tagline: 'Sonar tactical decision aid',
   credit: 'Created by Laurence Covell',
   logo: null,
-  version: 'v83',
+  version: 'v84',
   disclaimer: 'All platform, sonar and weapon numbers are generic placeholders for study and experiment, not operational predictions.',
 };
 // Filled in by build.mjs (the day the page was built); '' when run unbundled.
@@ -15765,13 +15811,18 @@ const fanCancel = () => fanPool.forEach(r => r.cancel());
 let fanCache = { sig: '', map: new Map() }, lastFan = null;
 function fanSig() {
   const o = secSensor(), og = activeOceanGrid(state.area);
-  return JSON.stringify([state.ocean, state.bathy, terrainKey(state.area.terrain), state.area.sizeM, state.area.lat0, state.area.lon0, featuresKey(state.area), og ? og.hash || 'og' : '', Math.round(o.x), Math.round(o.y), state.sonar, state.noise, state.target.depth, state.target.TS, state.target.radiated, state.det, state.reverb, state.view.rmax, state.view.shadowFloor, state.view.maxAngle, state.view.nRays, state.rangeDep, secF()]);
+  return JSON.stringify([state.ocean, state.bathy, terrainKey(state.area.terrain), state.area.sizeM, state.area.lat0, state.area.lon0, featuresKey(state.area), og ? og.hash || 'og' : '', Math.round(o.x), Math.round(o.y), state.sonar, state.noise, state.target.depth, state.target.TS, state.target.radiated, state.det, state.reverb, state.view.nRays, state.view.maxAngle, state.view.rmax, state.view.shadowFloor, state.view.maxAngle, state.view.nRays, state.rangeDep, secF()]);
 }
-/** The Section on the given bearings round the sensor (draft resolution), each through its own seabed and water, several at once; cached by bearing. */
+/** v83: display rays kept with each bearing, thinned to at most 300 points each: [{ pts Float32Array [r, z, ...] m, cls 0 direct / 1 surface / 2 bottom / 3 both, loss }] */
+function fanThinRays(rays) {
+  return (rays || []).map(r => { const n = r.pts.length / 2, k = Math.max(1, Math.ceil(n / 300)), out = []; for (let i = 0; i < n; i += k) out.push(r.pts[2 * i], r.pts[2 * i + 1]); if ((n - 1) % k) out.push(r.pts[2 * n - 2], r.pts[2 * n - 1]);
+    return { pts: Float32Array.from(out), cls: (r.nSurf > 0 ? 1 : 0) + (r.nBot > 0 ? 2 : 0), loss: r.loss }; });
+}
+/** The Section on the given bearings round the sensor (draft resolution) with its display rays, each through its own seabed and water, several at once; cached by bearing. */
 async function fanMany(brgs, onProgress = () => {}) {
   const sig = fanSig(); if (sig !== fanCache.sig) fanCache = { sig, map: new Map() };
   const o = secSensor(), T = state.area.terrain, uniform = T.type === 'flat' && !activeFeatures(state.area).length && !activeOceanGrid(state.area);
-  const keyOf = b => (uniform ? 'U' : b), todo = [...new Set(brgs.map(keyOf))].filter(k => !fanCache.map.has(k)), base = JSON.stringify(jobParams(QUALITY.draft, false));
+  const keyOf = b => (uniform ? 'U' : b), todo = [...new Set(brgs.map(keyOf))].filter(k => !fanCache.map.has(k)), base = JSON.stringify(jobParams(QUALITY.draft, true));
   let next = 0, done = 0;
   const one = async (R, k) => {
     const b = k === 'U' ? brgs[0] : k;
@@ -15779,7 +15830,7 @@ async function fanMany(brgs, onProgress = () => {}) {
     const rangeDep = !activeFeatures(state.area).length && !activeOceanGrid(state.area) ? state.rangeDep : radialWater(state.area, state.ocean, o.x, o.y, b, state.view.rmax);
     const res = await R.run({ ...JSON.parse(base), bathy, rangeDep });
     const env = buildEnvironment({ ...envArgs(), bathy, rangeDep }), Ra = analyse(res.field, state.sonar.depth, secF(), env);
-    if (fanCache.sig === sig) fanCache.map.set(k, { field: res.field, env, R: Ra, far1: Ra.row.maxRange1, far2: Ra.row.maxRange2 });
+    if (fanCache.sig === sig) fanCache.map.set(k, { field: res.field, env, R: Ra, far1: Ra.row.maxRange1, far2: Ra.row.maxRange2, rays: fanThinRays(res.rays) });
   };
   await Promise.all(fanRunners().map(async R => { while (next < todo.length) { const k = todo[next++]; await one(R, k); onProgress(++done, todo.length); } }));
   if (fanCache.sig !== sig) throw new Error('cancelled');
@@ -15818,7 +15869,7 @@ let v3Vol = null, v3VolBusy = false, v3VolTok = 0, v3VolStatus = '', v3VolSeq = 
 function v3VolumeFrom(list, refined = false) {
   const e0 = list[0], F = e0.field, k = state.view.layer, L = LAYERS[k], sc = (L && L.scale) || 1;
   return { o: { ...secSensor() }, brgs: list.map(e => e.brg), nr: F.nr, nz: F.nz, dr: F.dr, dz: F.dz, zmax: F.nz * F.dz, sig: fanCache.sig, layer: k, refined,
-    fields: { lay: list.map(e => layerData({ field: e.field, env: e.env }, e.R)) },
+    fields: { lay: list.map(e => layerData({ field: e.field, env: e.env }, e.R)) }, rays: list.map(e => e.rays || null),
     bottom: list.map(e => Float32Array.from({ length: F.nr }, (_, j) => e.env.bottomDepth((j + 0.5) * F.dr))),
     colour: v => (Number.isFinite(v) ? layerColor(k, v * sc) : null), sliceDepth: Math.round(state.target.depth || 100), key: 'vol' + (++v3VolSeq),
     label: `Cutaway block: ${(L && L.label) || k} from ${list.length} bearings (lid = that depth all round, cut faces = Sections)` };
@@ -15861,7 +15912,7 @@ function v3ScenarioSpec() {
   const curtain = img && o ? { o: { x: o.x, y: o.y }, brg, rmax: F.nr * F.dr, zmax: F.nz * F.dz, img, key: v3CurKey + '|' + Math.round(o.x) + ',' + Math.round(o.y) + ',' + brg.toFixed(1), label: `Section: ${(LAYERS[state.view.layer] || {}).label || state.view.layer} along ${Math.round(brg)}°` } : null;
   if (curtain && state.view.showRays && cache.rays) {
     const b = brg * Math.PI / 180, sx = Math.sin(b), sy = Math.cos(b);
-    for (const ray of cache.rays.filter((r, i) => i % 2 === 0).slice(0, 30)) { const pts = []; for (let k = 0; k < ray.pts.length; k += 6) pts.push([o.x + sx * ray.pts[k], o.y + sy * ray.pts[k], ray.pts[k + 1]]); if (pts.length > 1) lines.push({ pts, rgba: [1, 1, 1, 0.12] }); }
+    for (const ray of cache.rays.filter((r, i) => i % 2 === 0).slice(0, 30)) { const pts = []; for (let k = 0; k < ray.pts.length; k += 6) pts.push([o.x + sx * ray.pts[k], o.y + sy * ray.pts[k], ray.pts[k + 1]]); if (pts.length > 1) lines.push({ pts, rgba: [1, 1, 1, 0.12], curtainRay: true }); }
   }
   /* v79: the fan of sections from "Every bearing", when it was shown in 3D and still matches the scene */
   const curtains = v3Fan && fanCache.sig === fanSig() && o ? v3Fan.map(e => ({ o: { x: o.x, y: o.y }, brg: e.brg, rmax: e.field.nr * e.field.dr, zmax: e.field.nz * e.field.dz, img: e.img, key: 'fan' + e.brg + '|' + fanCache.sig.length + '|' + state.view.layer, label: '' })) : [];
