@@ -14,6 +14,7 @@ const gdEsc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 // Article styles, shared by the in-app panel and the downloaded file (both use the app's colour tokens).
 const GD_ARTICLE_CSS = `
 .gdBody{font:15px/1.6 var(--body);color:var(--fg)}
+.gdBody .gdTable{border-collapse:collapse;margin:8px 0;font-size:14px}.gdBody .gdTable td,.gdBody .gdTable th{border:1px solid var(--line);padding:4px 8px;vertical-align:top;text-align:left}.gdBody .gdTable td:first-child{white-space:nowrap;font-family:var(--mono)}
 .gdBody h2{font:700 24px/1.15 var(--display);letter-spacing:.04em;text-transform:uppercase;color:var(--fg);margin:28px 0 6px;padding-top:8px;border-top:2px solid var(--accent)}
 .gdBody .gdCh:first-child h2{margin-top:0}
 .gdBody h3{font:600 17px/1.25 var(--display);letter-spacing:.05em;text-transform:uppercase;color:var(--accent);margin:18px 0 4px}

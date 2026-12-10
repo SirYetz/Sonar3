@@ -2,7 +2,7 @@
 // expected.json = raw values read back by scipy as an independent oracle) and CDF-5 / special files built in-test (tools/fixtures/ncwrite.mjs and
 // one literal byte listing). All values synthetic.
 import { readFileSync } from 'node:fs';
-import { ncDetect, ncOpen, ncTryOpen, ncOpenBlob, ncReadAsync, ncByteRanges, ncVar, ncAttr, ncRead, ncReadRaw, ncReadText, ncSelection, ncPacking, NcError, NC_TYPES, NC_DEFAULT_FILL } from '../src/data/netcdf.js';
+import { NC_HDF5_HINT, ncDetect, ncOpen, ncTryOpen, ncOpenBlob, ncReadAsync, ncByteRanges, ncVar, ncAttr, ncRead, ncReadRaw, ncReadText, ncSelection, ncPacking, NcError, NC_TYPES, NC_DEFAULT_FILL } from '../src/data/netcdf.js';
 import { writeNc } from '../tools/fixtures/ncwrite.mjs';
 let fails = 0, passes = 0;
 const ok = (n, c, i = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  ' + i)); if (c) passes++; else fails++; };
@@ -17,11 +17,11 @@ const near = (a, b, t) => Math.abs(a - b) <= t;
   const hdf = new Uint8Array(2048); hdf.set([0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a], 0);
   const hdfUB = new Uint8Array(2048); hdfUB.set([0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a], 1024);
   const d0 = ncDetect(hdf), d1 = ncDetect(hdfUB);
-  ok('detect: HDF5 signature at 0 -> NetCDF-4 (HDF5) not supported yet', d0.format === 'hdf5' && !d0.supported && d0.code === 'NETCDF4_HDF5' && /NetCDF-4 \(HDF5\) is not supported yet/.test(d0.message) && /nccopy -k classic/.test(d0.hint));
+  ok('detect: HDF5 signature at 0 -> NetCDF-4 / HDF5, supported since v81', d0.format === 'hdf5' && d0.supported && /NetCDF-4/.test(d0.message));
   ok('detect: HDF5 signature after a 1024-byte user block', d1.format === 'hdf5' && d1.offset === 1024);
   const t = ncTryOpen(hdf, { name: 'x.nc' });
-  ok('ncTryOpen on HDF5 returns a clear error object, no throw', !t.ok && t.error.code === 'NETCDF4_HDF5' && t.error.format === 'hdf5' && /not supported yet/.test(t.error.message));
-  ok('ncOpen on HDF5 throws NcError NETCDF4_HDF5', throwsCode(() => ncOpen(hdf), 'NETCDF4_HDF5'));
+  ok('ncTryOpen on a signature-only HDF5 file returns a coded error (H5_SUPERBLOCK), no throw', !t.ok && t.error.code === 'H5_SUPERBLOCK' && t.error.format === 'hdf5' && /H5-02/.test(t.error.message), JSON.stringify(t.error));
+  ok('ncOpen on a signature-only HDF5 file throws NcError H5_SUPERBLOCK', throwsCode(() => ncOpen(hdf), 'H5_SUPERBLOCK'));
   ok('detect: CDF-1, CDF-2, CDF-5 version bytes', ncDetect(load('woa_like.nc')).format === 'cdf1' && ncDetect(load('cmems_like_cdf2.nc')).format === 'cdf2' && ncDetect(new Uint8Array([67, 68, 70, 5])).format === 'cdf5');
   const enc = s => new TextEncoder().encode(s);
   ok('detect: gzip, zip, HDF4, GRIB, CDL text, HTML page, empty, random', ncDetect(new Uint8Array([0x1f, 0x8b, 8, 0])).code === 'COMPRESSED' && ncDetect(enc('PK\x03\x04xx')).format === 'zip'
@@ -216,7 +216,7 @@ const ty = ncOpen(load('types_classic.nc'));
   const blobT = new Blob([load('argo_like_records.nc')]), ft = await ncOpenBlob(blobT, { name: 'a.nc' });
   ok('ncReadAsync text and record variables through a Blob', JSON.stringify(await ncReadAsync(ft, 'PLATFORM_NUMBER', undefined, { text: true })) === '["9900001","9900002","9900003"]');
   const hdfBig = new Uint8Array(200000); hdfBig.set([0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a], 131072);
-  ok('ncOpenBlob finds an HDF5 signature after a 128 KiB user block', await ncOpenBlob(new Blob([hdfBig])).then(() => false, e => e.code === 'NETCDF4_HDF5' && /131072/.test(e.message)));
+  ok('ncOpenBlob finds an HDF5 signature after a 128 KiB user block (then a coded error: no superblock)', await ncOpenBlob(new Blob([hdfBig])).then(() => false, e => e.code === 'H5_SUPERBLOCK' && e.h5code === 'H5-02'));
   ok('ncOpenBlob on a truncated header -> TRUNCATED', await ncOpenBlob(new Blob([bytes.subarray(0, 120000)])).then(() => false, e => e.code === 'TRUNCATED'));
 }
 
@@ -228,7 +228,7 @@ const ty = ncOpen(load('types_classic.nc'));
   const c = ncOpen(load('soundspeed_like.nc')), cv = ncRead(c, 'sound_speed').data;
   ok('sound-speed file: missing_value and valid_range both masked, other values intact', Number.isNaN(cv[0]) && Number.isNaN(cv[3 * 9 + 8]) && Math.abs(cv[1] - 1540.5) < 1e-3);
   const t = ncTryOpen(Uint8Array.from([0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]));
-  ok('NetCDF-4 refusal hint: nccopy -k classic and the Python xarray NETCDF3_64BIT one-liner', /nccopy -k classic/.test(t.error.hint) && /to_netcdf\('out\.nc', format='NETCDF3_64BIT'\)/.test(t.error.hint), t.error.hint);
+  ok('the classic-conversion hint is still exported (used when a NetCDF-4 file cannot be read): nccopy and the xarray one-liner', /nccopy -k classic/.test(NC_HDF5_HINT) && /to_netcdf\('out\.nc', format='NETCDF3_64BIT'\)/.test(NC_HDF5_HINT));
 }
 console.log(`${passes} pass, ${fails} fail`);
 if (fails) process.exit(1);

@@ -1101,6 +1101,35 @@ User: "place names, eez, also military areas and other important lines, like lat
 - Tests: tests/mapfeatures.test.mjs (27); tools/worldmap2_check.mjs (24). Branding v79. Section-only page 26 MB (from 1 MB) by the user's choice.
 - Full suite (119 entries incl. worldmap2_check and mapfeatures tests): all pass (worldmap shading test rewritten for the removed baked contour lines; ocean_check timed out once under load and passes alone). Published v79: full app 1796818591-559b, standalone 1796818595-1e2d. Package sonar-tda-package-2026-12-09d.zip.
 
+## v81 — NetCDF-4 / HDF5 import (no conversion) + file check report with error codes (2026-12-10)
+- User: "push to GitHub at the end of every publish" (now in HANDOVER / NEXT_CHAT_PROMPT as a USER RULE). Idea: read NetCDF files the way CSIRO's DIVE does, then test on his own networks with error codes to feed back.
+- DIVE is closed and discontinued (built on Java NetCDF libraries), so its code cannot be copied. Instead: NEW src/data/hdf5.js (h5), a pure-JS HDF5 reader from the HDF5 File Format Spec (no WASM: works where WebAssembly is disabled), ~60 KB.
+  - Superblocks 0-3 and user blocks; object headers v1/v2.
+  - Groups: symbol table, compact, dense (fractal heap + v2 B-tree). Attributes: compact and dense, in creation order.
+  - Datatypes: ints and floats of either endianness, fixed and vlen strings, enum, references.
+  - Storage: compact, contiguous, chunked with every chunk index (v1 B-tree; single, implicit, fixed array, extensible array, v2 B-tree; layout v3/v4/v5 — v5 = HDF5 2.0, filtered chunk size field = size of offsets).
+  - Filters: deflate, shuffle, fletcher32 (HDF5's exact algorithm). Fill value for unwritten chunks.
+  - NetCDF-4 dimension scales + DIMENSION_LIST; plain HDF5 gets phony_dim_N.
+  - Paged lazy reading for big files (h5PagedSource / h5Retry / plan mode).
+  - Error codes H5-01..H5-99 (H5_CODES, H5_CODE_TEXT).
+- data/netcdf.js dispatches format 'hdf5' (ncDetect now supported; ncOpen / ncOpenBlob / ncReadRaw / ncReadText (NC_STRING) / ncReadAsync / NEW ncPrefetchH5 / ncFromH5). ui/ncimport.js nciPrefetch handles HDF5. The whole importer (summary, profile, grid, seabed) works unchanged.
+- NEW src/data/ncdiag.js (ndg): ndgCheck(file) = file check report (structure only, no data values) + one-line feedback code, e.g. "TDA v81 h5 hdf5 sb0 ... H5-30 @lzf vars 3/4".
+- UI:
+  - Ocean tab / Section-only Real-world data: "Check a file…".
+  - Import error box: "Error code H5-xx" + meaning + conversion fallback + "File check report…".
+  - Report dialog with Copy (falls back to select + Ctrl+C when the clipboard is blocked) and Save as text.
+  - Accepts .h5/.hdf5/.nc4.
+- Tests:
+  - NEW tools/make_hdf5_fixtures.py -> tests/fixtures/hdf5 (33 files, 837 KB): each classic fixture as NetCDF-4 ×3 flavours, h5py edge cases, groups/NC_STRING, truncated.
+  - NEW tests/hdf5.test.mjs 202 checks: every NetCDF-4 copy identical to the classic read incl. random strided boxes.
+  - ncimport.test +6 (NetCDF-4 summary/profile/lazy profile = classic). Old "refused" expectations updated in netcdf/ncimport/oceanimport tests.
+  - NEW tools/netcdf4_check.mjs (browser, both builds). ncimport_check refusal step now expects the code view.
+- Perf: a 110 MB CMEMS-like NetCDF-4 opens in 0.12 s in memory; the paged path reads 1.8 MB to open and 6 MB for one profile.
+- Lessons: Blob.prototype.bytes exists in modern browsers and Node (don't use .bytes as a field name on file-like objects). LZF on incompressible data is stored unfiltered with the mask bit set (test data must compress).
+- Docs: docs/NETCDF4.md. Guide: netcdf section rewritten, realdata, error-code table in Troubleshooting. Branding v81.
+- Full suite /tmp/ra81: 76 test files + 46 browser checks, all exit 0. Published both (full 1796875591-5721, Section-only 1796875592-c470) and pushed to GitHub.
+- Next idea from the user (not started): an ocean data viewer for a loaded file (pick variable: temperature, SSH, density, current speed/direction; depth and time sliders; 3D shows a surface field to see eddies; click a point for its profile; place ships/subs to cut the section).
+
 ## v80 — built-in monthly ocean (WOA23) and manual Part 4, 2026-12-10
 User: "Start on 1 then 2" (1 = built-in ocean by month, 2 = manual update).
 - NCEI is not reachable from the workspace (WebFetch only): the user downloads 26 WOA23 CSV files (t/s 00-12, decav91C0, 1 deg, "an"). APDRC ERDDAP has WOA18 1 deg monthly but blocked our fetches; NCEI THREDDS offers only whole NetCDF-4 files (60 MB each), so CSV it is.

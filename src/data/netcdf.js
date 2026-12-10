@@ -5,10 +5,12 @@
 // variable is at begin + r * recsize, recsize = sum of the (4-byte padded) record slabs, except when there is exactly one record variable (no padding).
 // Reads are lazy: only the bytes of the requested hyperslab are decoded. A Blob/File can be opened with ncOpenBlob and read with ncReadAsync, which
 // fetches only the header and the byte ranges a hyperslab needs (a 450 MB global grid is never loaded whole).
-// NetCDF-4 files are HDF5 underneath: detected and refused with a specific error (docs/NETCDF_IMPORT.md has the plan for an HDF5 subset reader).
+// v81: NetCDF-4 files are HDF5 underneath: read by data/hdf5.js (format 'hdf5'); ncOpen / ncOpenBlob / ncRead / ncReadAsync dispatch to it, and its
+// errors come back as NcError with code H5_* plus h5code (H5-01 ...) and the explanation in hint.
 // Units: none (raw file values). CF unpacking in ncRead: real = stored * scale_factor + add_offset, missing (NaN) from _FillValue, missing_value,
 // valid_min / valid_max / valid_range and the default fill values; _Unsigned = "true" reinterprets signed bytes, shorts and ints.
 
+import { h5Open, h5MemSource, h5OpenBlob, h5ReadRaw, h5ReadRawAsync, H5_CODE_TEXT } from './hdf5.js';
 // nc_type codes 1..11 (7..11 only in CDF-5).
 export const NC_TYPES = [null,
   { name: 'byte', size: 1 }, { name: 'char', size: 1 }, { name: 'short', size: 2 }, { name: 'int', size: 4 }, { name: 'float', size: 4 },
@@ -53,7 +55,7 @@ export function ncDetect(bytes) {
     return no('unknown', 'BAD_VERSION', `The file starts like NetCDF ("CDF") but has an unknown version byte ${v}.`, 'Only versions 1, 2 and 5 exist.');
   }
   for (let off = 0; off + 8 <= n; off = off === 0 ? 512 : off * 2) {
-    if (ncHasHdf5SigAt(u8, off)) return no('hdf5', 'NETCDF4_HDF5', 'NetCDF-4 (HDF5) is not supported yet.' + (off ? ` (HDF5 data start after a ${off}-byte user block.)` : ''), NC_HDF5_HINT, { offset: off });
+    if (ncHasHdf5SigAt(u8, off)) return { format: 'hdf5', version: 4, supported: true, code: '', message: 'NetCDF-4 / HDF5' + (off ? ` (after a ${off}-byte user block)` : ''), hint: '', offset: off };
   }
   if (n >= 4 && u8[0] === 0x0e && u8[1] === 0x03 && u8[2] === 0x13 && u8[3] === 0x01) return no('hdf4', 'HDF4', 'This is an HDF4 file (not NetCDF). HDF4 is not supported.', reexport);
   if (ncAscii(u8, 0, 4) === 'GRIB') return no('grib', 'GRIB', 'This is a GRIB file (weather-model format), not NetCDF. GRIB is not supported.', 'Convert with "cdo -f nc copy in.grb out.nc" or download the NetCDF / CSV option.');
@@ -196,6 +198,7 @@ function ncParseHeader(src, fileName) {
 export function ncOpen(bytes, { name = '' } = {}) {
   const u8 = ncU8(bytes), det = ncDetect(u8);
   if (!det.supported) throw new NcError(det.code, det.message, { format: det.format, hint: det.hint });
+  if (det.format === 'hdf5') { try { return ncH5Finish(h5Open(h5MemSource(u8), { name })); } catch (e) { throw ncFromH5(e); } }
   try { return ncParseHeader(ncMemSource(u8), name); }
   catch (e) {
     if (e.code === 'TRUNCATED') throw new NcError('TRUNCATED', `The file is truncated inside its header (${u8.length} bytes): it was probably cut short while downloading.`, { format: det.format });
@@ -207,8 +210,19 @@ export function ncTryOpen(bytes, opts = {}) {
   try { return { ok: true, file: ncOpen(bytes, opts), error: null }; }
   catch (e) { return { ok: false, file: null, error: { code: e.code || 'ERROR', message: e.message, hint: e.hint || '', format: e.format || 'unknown' } }; }
 }
+/** v81: HDF5 errors as NcError (code H5_*, h5code, hint = the explanation of the code). NEED (bytes not read yet) becomes LAZY_MISS. */
+export function ncFromH5(e) {
+  if (e instanceof NcError) return e;
+  if (e && e.kind === 'NEED') return new NcError('LAZY_MISS', 'This part of the large file was not read (the reader asked for bytes outside what was fetched). Cut the file to a smaller box (for example with ncks -d) and import that.', { format: 'hdf5', h5code: 'H5-61', hint: H5_CODE_TEXT['H5-61'] });
+  const where = e && e.stack ? String(e.stack).split('\n').slice(1, 4).map(l => l.trim().replace(/^at /, '').replace(/ \(.*$/, '')).join(' < ') : '';
+  if (e && e.h5code) return new NcError(e.code, `${e.h5code}: ${e.message}`, { format: 'hdf5', h5code: e.h5code, hint: H5_CODE_TEXT[e.h5code] || '', filter: e.filter, at: e.at, where });
+  const x = new NcError('H5_INTERNAL', `H5-99: ${e && e.message ? e.message : String(e)}`, { format: 'hdf5', h5code: 'H5-99', hint: H5_CODE_TEXT['H5-99'] });
+  x.where = where; return x;
+}
+// Give HDF5 variables the fields the classic code paths look at (bytes per record slab: the whole variable).
+function ncH5Finish(file) { for (const v of file.vars) v.slabBytes = v.shape.reduce((a, b) => a * b, 1) * (v.size || 8); return file; }
 /** Open a Blob or File without loading it: reads the header (growing the prefix as needed). Data reads then go through ncReadAsync. */
-export async function ncOpenBlob(blob, { name = '' } = {}) {
+export async function ncOpenBlob(blob, { name = '', pageSize, firstBytes } = {}) {
   const size = blob.size;
   let n = Math.min(size, 65536);
   for (;;) {
@@ -218,9 +232,10 @@ export async function ncOpenBlob(blob, { name = '' } = {}) {
       for (let off = 512; off + 8 <= size; off *= 2) {
         if (off + 8 <= u8.length) continue;
         const s = new Uint8Array(await blob.slice(off, off + 8).arrayBuffer());
-        if (ncHasHdf5SigAt(s, 0)) { det = { ...ncDetect(Uint8Array.from([...NC_HDF5_SIG])), message: `NetCDF-4 (HDF5) is not supported yet. (HDF5 data start after a ${off}-byte user block.)`, offset: off }; break; }
+        if (ncHasHdf5SigAt(s, 0)) { det = { format: 'hdf5', supported: true, code: '', message: `NetCDF-4 / HDF5 (after a ${off}-byte user block)`, offset: off }; break; }
       }
     }
+    if (det.format === 'hdf5' || det.code === 'NETCDF4_HDF5') { try { return ncH5Finish(await h5OpenBlob(blob, { name: name || blob.name || '', pageSize, firstBytes })); } catch (e) { throw ncFromH5(e); } }
     if (!det.supported) throw new NcError(det.code, det.message, { format: det.format, hint: det.hint });
     try { return ncParseHeader(ncPrefixSource(u8, size, blob), name || blob.name || ''); }
     catch (e) {
@@ -309,6 +324,7 @@ function ncDecode(file, src, v, s) {
 /** Raw stored values of a hyperslab in the variable's own type (BigInt64Array / BigUint64Array for int64 / uint64). Returns { data, shape }. */
 export function ncReadRaw(file, name, sel, src = file.src) {
   const v = ncVar(file, name), s = ncSelection(v, sel);
+  if (file.format === 'hdf5') { try { return { data: h5ReadRaw(file, v, s), shape: s.count.slice(), dims: v.dims.slice() }; } catch (e) { throw ncFromH5(e); } }
   return { data: ncDecode(file, src, v, s), shape: s.count.slice(), dims: v.dims.slice() };
 }
 
@@ -338,7 +354,7 @@ export function ncPacking(v) {
  */
 export function ncRead(file, name, sel, { mask = true, unpack = true, src = file.src } = {}) {
   const v = ncVar(file, name);
-  if (v.type === 2) throw new NcError('NOT_NUMERIC', `Variable ${v.name} is text (char): use ncReadText.`);
+  if (v.type === 2 || v.type === 12) throw new NcError('NOT_NUMERIC', `Variable ${v.name} is text (${v.typeName}): use ncReadText.`);
   const raw = ncReadRaw(file, v, sel, src), P = ncPacking(v), n = raw.data.length, out = new Float64Array(n);
   const wrap = v.type === 1 ? 256 : v.type === 3 ? 65536 : 4294967296, big = v.type >= 10;
   let nMissing = 0;
@@ -359,6 +375,7 @@ export function ncRead(file, name, sel, { mask = true, unpack = true, src = file
 /** Text of a char variable: a string for 0-D/1-D, otherwise an array of strings (one per last-dimension row), NULs and trailing blanks removed. */
 export function ncReadText(file, name, sel) {
   const v = ncVar(file, name);
+  if (v.type === 12) { const r = ncReadRaw(file, v, sel); return r.shape.length === 0 ? r.data[0] : Array.from(r.data); }
   if (v.type !== 2) throw new NcError('NOT_NUMERIC', `Variable ${v.name} is not text (it is ${v.typeName}).`);
   const raw = ncReadRaw(file, v, sel), dec = new TextDecoder('utf-8');
   const clean = u => { let s = dec.decode(u); const z = s.indexOf('\0'); if (z >= 0) s = s.slice(0, z); return s.replace(/\s+$/, ''); };
@@ -370,6 +387,7 @@ export function ncReadText(file, name, sel) {
 
 /** The byte ranges a hyperslab needs, merged when closer than gapBytes: [{ off, len }]. */
 export function ncByteRanges(file, name, sel, gapBytes = 65536) {
+  if (file.format === 'hdf5') throw new NcError('BAD_SELECTION', 'ncByteRanges is for classic files; HDF5 reads use ncReadAsync / ncPrefetchH5.');
   const v = ncVar(file, name), s = ncSelection(v, sel), runs = [];
   ncForRuns(file, v, s, (off, n, step) => {
     const span = (n - 1) * step + v.size;
@@ -383,6 +401,7 @@ export function ncByteRanges(file, name, sel, gapBytes = 65536) {
 }
 /** ncRead (or ncReadText with { text: true }) for a file opened with ncOpenBlob: fetches only the byte ranges the hyperslab needs. */
 export async function ncReadAsync(file, name, sel, opts = {}) {
+  if (file.format === 'hdf5') { await ncPrefetchH5(file, name, sel); return opts.text ? ncReadText(file, name, sel) : opts.raw ? ncReadRaw(file, name, sel) : ncRead(file, name, sel, opts); }
   if (file.src.kind === 'mem') return opts.text ? ncReadText(file, name, sel) : opts.raw ? ncReadRaw(file, name, sel) : ncRead(file, name, sel, opts);
   const ranges = [];
   for (const r of ncByteRanges(file, name, sel)) {
@@ -393,4 +412,10 @@ export async function ncReadAsync(file, name, sel, opts = {}) {
   if (opts.text) { const f2 = { ...file, src }; return ncReadText(f2, name, sel); }
   if (opts.raw) return ncReadRaw(file, name, sel, src);
   return ncRead(file, name, sel, { ...opts, src });
+}
+/** v81: large HDF5 files: fetch everything a read needs (metadata and chunks) so that ncRead / ncReadText then run synchronously. */
+export async function ncPrefetchH5(file, name, sel) {
+  if (file.format !== 'hdf5' || file.h5.src.kind !== 'paged') return;
+  const v = ncVar(file, name), s = ncSelection(v, sel);
+  try { await h5ReadRawAsync(file, v, s); } catch (e) { throw ncFromH5(e); }
 }

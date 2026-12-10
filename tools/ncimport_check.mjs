@@ -1,5 +1,5 @@
 // Browser check: real-world data in the Ocean tab. Import woa_like.nc as the area's ocean (Section uses it, banner and provenance), gebco_like.nc as
-// the gridded seabed (map shading with land, hover latitude/longitude, Section follows), NetCDF-4 refusal, area position editing. Dev-only.
+// the gridded seabed (map shading with land, hover latitude/longitude, Section follows), broken NetCDF-4 error view, area position editing. Dev-only.
 // Usage: node tools/ncimport_check.mjs [path-to-html]   Screenshots go to $SHOTDIR (default: the current directory) as nci_*.png.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -94,10 +94,10 @@ await p.click('#viewSwitch button[data-v="scenario"]'); await settle(/Plan: draf
 await p.click('#nciProv [data-nci="flat"]'); await p.waitForTimeout(200);
 chk('"Use a flat seabed" switches the terrain and keeps the grid for later', await p.evaluate(() => { const T = window.__sonarTDA.state.area.terrain; return T.type === 'flat' && !!T.grid; }) && await p.isVisible('#nciProv [data-nci="grid"]'));
 await p.click('#nciProv [data-nci="grid"]');
-// ---- NetCDF-4 refusal ----
+// ---- broken NetCDF-4 file: coded error ----
 { const f = DIR + '/nci_netcdf4.nc', h = new Uint8Array(4096); h.set([0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a]); fs.writeFileSync(f, h);
   await p.setInputFiles('#nciFile', f); await p.waitForSelector('.nciErr', { timeout: 10000 });
-  chk('NetCDF-4 file: friendly message with the nccopy -k classic workaround', /NetCDF-4/.test(await p.textContent('.nciErr')) && /nccopy -k classic/.test(await p.textContent('.nciErr')));
+  chk('broken NetCDF-4 file (signature only): error code H5-02 shown, with the nccopy -k classic fallback and the report button', /Error code H5-02/.test(await p.textContent('.nciErr')) && /nccopy -k classic/.test(await p.textContent('.nciErr')) && await p.isVisible('#nciErrReport'));
   await p.screenshot({ path: SHOT + '8_netcdf4.png' }); await p.click('#nciClose'); fs.unlinkSync(f); }
 // ---- position editing ----
 await p.fill('#nciLat', '40.5'); await p.dispatchEvent('#nciLat', 'change'); await p.waitForTimeout(200);

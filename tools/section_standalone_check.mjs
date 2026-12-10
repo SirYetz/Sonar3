@@ -162,7 +162,7 @@ await p.context().close();
 // 8. Splash with the credit (automated browsers skip it unless #splash), dismissed after about 3 s; dark mode remembered after reload
 const q = await open(SEC, 1366, 768, '#splash');
 const spl = await q.evaluate(() => { const e = document.getElementById('splash'); return { shown: !!e && !e.hidden, text: e ? e.textContent : '' }; });
-chk('splash: shown with the credit, version and disclaimer', spl.shown && /Created by Laurence Covell/.test(spl.text) && /v80/.test(spl.text) && /placeholder/.test(spl.text), spl.text.slice(0, 120));
+chk('splash: shown with the credit, version and disclaimer', spl.shown && /Created by Laurence Covell/.test(spl.text) && /v81/.test(spl.text) && /placeholder/.test(spl.text), spl.text.slice(0, 120));
 await q.screenshot({ path: SHOTS + 'splash.png' });
 await q.waitForTimeout(3600);
 chk('splash: closes by itself after about 3 s', await q.evaluate(() => document.getElementById('splash').hidden));

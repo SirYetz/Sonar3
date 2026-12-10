@@ -170,7 +170,7 @@ const gebcoElev = (la, lo) => (la > 35.8 && lo < -40.8) ? 50 : Math.round(-3000 
   const g = nciSummary(ge);
   ok('summary (bathymetry): elevation role and coverage', /elevation\(lat, lon\).*bathymetry \(elevation, positive up\)/.test(g.text) && /Usable for: bathymetry/.test(g.text) && g.coverage.latMin === 34);
   const hdf = new Uint8Array(64); hdf.set([0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a]);
-  ok('summary of a NetCDF-4 file throws the HDF5 error', throwsCode(() => nciSummary(hdf), 'NETCDF4_HDF5'));
+  ok('summary of a broken NetCDF-4 file throws a coded HDF5 error', throwsCode(() => nciSummary(hdf), 'H5_SUPERBLOCK'));
   ok('functions accept raw bytes as well as an opened file', nciSummary(new Uint8Array(readFileSync(new URL('gebco_like.nc', FX)))).layout === 'grid');
 }
 

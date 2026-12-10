@@ -62,7 +62,19 @@ function near(a, b, t) { return Math.abs(a - b) <= t; }
 { const mem = await nciOpenFile(new Blob([F('gebco_like.nc')]), { name: 'g.nc' }); ok('small files are read whole', mem.lazy === false && mem.file && !mem.error); }
 // ---- refusals ----
 { const h = new Uint8Array(2048); h.set([0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a]); const r = await nciOpenFile(new Blob([h]), { name: 'x4.nc' });
-  ok('NetCDF-4/HDF5 file: refused with code NETCDF4_HDF5 and the nccopy hint', r.error && r.error.code === 'NETCDF4_HDF5' && /nccopy/.test(r.error.hint), r.error && r.error.message);
+  ok('broken NetCDF-4/HDF5 file: a coded error (H5-02) with an explanation', r.error && r.error.code === 'H5_SUPERBLOCK' && /H5-02/.test(r.error.message) && r.error.hint.length > 20, r.error && r.error.message);
+  // v81: real NetCDF-4 files import exactly like their classic originals, in memory and through the large-file path
+  const H = n => new Uint8Array(fs.readFileSync(new URL('./fixtures/hdf5/' + n, import.meta.url)));
+  for (const fl of ['nc4', 'nc4b']) {
+    const m4 = await nciOpenFile(new Blob([H('woa_like_' + fl + '.nc')]), { name: 'woa_like_' + fl + '.nc' });
+    const s4 = nciSummary(m4.file), sC = nciSummary(woa);
+    ok(`NetCDF-4 (${fl}) summary lists the same roles, levels and coverage as the classic file`, !m4.error && s4.layout === sC.layout && JSON.stringify(s4.depthLevels) === JSON.stringify(sC.depthLevels) && JSON.stringify(s4.coverage) === JSON.stringify(sC.coverage), m4.error ? m4.error.message : s4.text.slice(0, 300));
+    const p4 = nciImportProfile(m4.file, 35, -20, 1, { times: s4.times }), pC = nciImportProfile(woa, 35, -20, 1, { times: sC.times });
+    ok(`NetCDF-4 (${fl}) profile identical to the classic import`, JSON.stringify(p4.ocean.nodes) === JSON.stringify(pC.ocean.nodes));
+    const lz4 = await nciOpenFile(new Blob([H('woa_like_' + fl + '.nc')]), { memLimit: 0, name: 'woa_like_' + fl + '.nc' });
+    const f4 = await nciPrefetchProfile(lz4.lazy, lz4.file, 35, -20, 1), q4 = nciImportProfile(f4, 35, -20, 1, { times: s4.times });
+    ok(`NetCDF-4 (${fl}) large-file path: profile identical`, lz4.lazy && !lz4.error && JSON.stringify(q4.ocean.nodes) === JSON.stringify(pC.ocean.nodes), lz4.error ? lz4.error.message : '');
+  }
   const t = await nciOpenFile(new Blob(['<html>not data</html>']), { name: 'page.nc' }); ok('an HTML error page is refused with a message', t.error && t.error.message.length > 5, t.error && t.error.message); }
 // ---- v60: box, preview slice, statistics and size plans (pure parts of the preview before import) ----
 { const N2 = await import('../src/ui/ncimport.js'), { nciIdentify } = await import('../src/data/oceanimport.js');

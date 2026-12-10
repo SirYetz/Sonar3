@@ -3,7 +3,7 @@
 // provenance in area.oceanSource); a bathymetry/elevation variable becomes the gridded seabed (sim/terraingrid.js, terrain type 'grid').
 // The pure pipeline (nciImportProfile, nciImportSeabed, nciApplyOcean, nciApplySeabed, labels and validation) is DOM-free and tested in Node
 // (tests/ncimport.test.mjs); createNcImport is the UI. Units shown: depth m, surface distance nm, positions in decimal degrees.
-import { ncOpen, ncOpenBlob, ncRead, ncByteRanges, ncDetect, NC_HDF5_HINT } from '../data/netcdf.js';
+import { ncOpen, ncOpenBlob, ncRead, ncByteRanges, ncDetect, ncPrefetchH5, NC_HDF5_HINT } from '../data/netcdf.js';
 import { nciIdentify, nciProfileAt, nciToOceanReport, nciBathyGrid, nciGridDepthAt, nciSummary, nciLonInfo, nciLonToGrid } from '../data/oceanimport.js';
 import { fromLocal } from '../common/geo.js';
 import { terrainDepth, NM_M } from '../sim/area.js';
@@ -14,6 +14,8 @@ import { buildEnvironment, DEFAULT_BATHY } from '../physics/environment.js';
 import { drawProfiles } from './draw.js';
 import { gtfIsTiff, gtfIsZip, gtfImportFiles, gtfTidShares, gtfTidSentence } from '../data/geotiff.js';
 import { oclNetcdf, oclCovers, OCL_READY, OCL_MONTH_NAMES } from '../data/oceanclim.js';
+import { ndgCheck } from '../data/ncdiag.js';
+import { BRAND } from './branding.js';
 
 // Files up to this size are read into memory at once; larger ones are opened lazily (header only) and only the byte ranges a profile or a seabed
 // box needs are read (ncByteRanges + Blob.slice).
@@ -76,7 +78,7 @@ export async function nciOpenFile(blob, opts = {}) {
     const small = head.vars.filter(v => v.dims.length <= 1 || (v.slabBytes || 0) * Math.max(1, v.isRecord ? head.numrecs : 1) <= 1048576).map(v => ({ name: v.name }));
     return { file: await nciPrefetch(lz, small), lazy: lz, name, error: null };
   } catch (e) {
-    return { file: null, lazy: false, name, error: { code: e.code || 'ERROR', message: e.message || String(e), hint: e.hint || '' } };
+    return { file: null, lazy: false, name, error: { code: e.code || 'ERROR', message: e.message || String(e), hint: e.hint || '', h5code: e.h5code || '', format: e.format || '', where: e.where || '' } };
   }
 }
 /**
@@ -92,11 +94,12 @@ export async function nciOpenAny(list, opts = {}) {
     const imp = gtfImportFiles(files);
     return { file: ncOpen(imp.bytes, { name: imp.name }), lazy: false, name: imp.name, error: null, extraNotes: imp.notes, tidShares: imp.tidShares };
   } catch (e) {
-    return { file: null, lazy: false, name: f.name || 'file', error: { code: e.code || 'ERROR', message: e.message || String(e), hint: e.hint || '' } };
+    return { file: null, lazy: false, name: f.name || 'file', error: { code: e.code || 'ERROR', message: e.message || String(e), hint: e.hint || '', h5code: e.h5code || '', format: e.format || '', where: e.where || '' } };
   }
 }
 /** Lazy files: fetch the byte ranges of the given reads ({ name, sel }) and return a file object whose reads are served from everything fetched so far. */
 export async function nciPrefetch(lz, reqs) {
+  if (lz.head.format === 'hdf5') { for (const q of reqs) await ncPrefetchH5(lz.head, q.name, q.sel); return lz.head; }
   for (const q of reqs) for (const r of ncByteRanges(lz.head, q.name, q.sel)) {
     if (lz.ranges.some(h => r.off >= h.off && r.off + r.len <= h.off + h.u8.length)) continue;
     lz.ranges.push({ off: r.off, u8: new Uint8Array(await lz.blob.slice(r.off, r.off + r.len).arrayBuffer()) });
@@ -436,6 +439,12 @@ const NCI_CSS = `
 #nciDlg .nciGo { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:8px; } #nciDlg .nciGo button.primary { background:var(--accent); color:var(--bg); border-color:var(--accent); font-weight:600; }
 #nciDlg .nciMsg { font-size:12px; color:var(--fg2); } #nciDlg .nciErr { border:1px solid var(--tgt); border-radius:8px; padding:12px; font-size:13px; line-height:1.5; grid-column:1 / -1; }
 #nciDlg .nciErr code { font-family:var(--mono); background:var(--plotbg); padding:1px 5px; border-radius:4px; }
+#nciDlg .nciCode { font-family:var(--mono); font-weight:700; border:1px solid var(--tgt); border-radius:4px; padding:0 6px; margin-left:6px; }
+#ndgDlg { width:min(900px, 96vw); max-height:90vh; border:1px solid var(--line); border-radius:10px; padding:0; background:var(--bg); color:var(--fg); }
+#ndgDlg .nciHead { display:flex; gap:8px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); } #ndgDlg .nciHead h2 { font-size:16px; margin:0; } #ndgDlg .sp { flex:1; }
+#ndgDlg .ndgLine { padding:8px 14px; } #ndgDlg .ndgLine code { font-family:var(--mono); font-size:13px; font-weight:700; user-select:all; word-break:break-all; }
+#ndgDlg pre { margin:0 14px 10px; padding:10px; max-height:60vh; overflow:auto; font-family:var(--mono); font-size:12px; line-height:1.45; background:var(--plotbg); border-radius:6px; white-space:pre-wrap; }
+#ndgDlg #ndgMsg { padding:0 14px 10px; }
 `;
 
 /**
@@ -485,14 +494,16 @@ export function createNcImport(ctx) {
         <label>Lat <input type="number" id="nciLat" min="-89" max="89" step="0.001" aria-label="Latitude of the area centre, degrees north"> °N</label>
         <label>Lon <input type="number" id="nciLon" min="-180" max="180" step="0.001" aria-label="Longitude of the area centre, degrees east"> °E</label></div>
       <div class="nciRow" id="nciClimRow"><span><b>Built-in ocean</b> (World Ocean Atlas 2023, monthly average, 1°)</span><select id="nciClimM" aria-label="Month">${OCL_MONTH_NAMES.map((n, i) => `<option value="${i + 1}">${n}</option>`).join('')}</select><button type="button" id="nciClimUse" title="Temperature and salinity for this area and month from the built-in World Ocean Atlas (70°E to 180°, 50°S to 50°N), as a gridded ocean across the area">Use for this area</button><span id="nciClimMsg" class="hint" aria-live="polite"></span></div>
-      <div class="nciRow"><button type="button" id="nciOpen">Import NetCDF or GeoTIFF…</button><input type="file" id="nciFile" accept=".nc,.nc3,.cdf,.netcdf,application/x-netcdf,.tif,.tiff,image/tiff,.zip,application/zip" multiple hidden>
-        <span class="hint">Ocean profiles or a gridded ocean (temperature, salinity or sound speed) and seabed depth from NetCDF classic files; seabed depth from GeoTIFFs such as GEBCO's "Geotiff (Data)" download (the .zip as it comes, or the .tif with its TID .tif). Read on this computer only; nothing is uploaded.</span></div>
+      <div class="nciRow"><button type="button" id="nciOpen">Import NetCDF or GeoTIFF…</button><button type="button" id="nciCheck" title="Check a file without importing it: a report of what was found and where reading failed, with short error codes to send back">Check a file…</button><input type="file" id="nciCheckFile" hidden><input type="file" id="nciFile" accept=".nc,.nc3,.nc4,.cdf,.netcdf,.h5,.hdf5,.he5,application/x-netcdf,.tif,.tiff,image/tiff,.zip,application/zip" multiple hidden>
+        <span class="hint">Ocean profiles or a gridded ocean (temperature, salinity or sound speed) and seabed depth from NetCDF files (classic or NetCDF-4); seabed depth from GeoTIFFs such as GEBCO's "Geotiff (Data)" download (the .zip as it comes, or the .tif with its TID .tif). Read on this computer only; nothing is uploaded.</span></div>
       <div id="nciProv" class="nciProv" aria-live="polite"></div>`);
     panel.prepend(box);
     $('nciGeoOn').addEventListener('change', setGeoFromInputs);
     for (const id of ['nciLat', 'nciLon']) $(id).addEventListener('change', setGeoFromInputs);
     $('nciClimUse').addEventListener('click', useClim);
     $('nciOpen').addEventListener('click', () => $('nciFile').click());
+    $('nciCheck').addEventListener('click', () => $('nciCheckFile').click());
+    $('nciCheckFile').addEventListener('change', e => { const f = (e.target.files || [])[0]; e.target.value = ''; if (f) showReport(f); });
     $('nciFile').addEventListener('change', e => { const fs = Array.from(e.target.files || []); e.target.value = ''; if (fs.length) openFile(fs[0], fs); });
     $('nciProv').addEventListener('click', e => {
       const b = e.target.closest('[data-nci]'); if (!b) return;
@@ -520,16 +531,37 @@ export function createNcImport(ctx) {
     if (r.extraNotes) N.extraNotes = r.extraNotes; else N.extraNotes = null;
     if (r.error) { showError(f, r.error); return; }
     N.open = r; N.imp = null; N.seabed = null;
-    try { N.sum = nciSummary(r.file); if (N.extraNotes) N.sum.notes = [...N.extraNotes, ...N.sum.notes]; } catch (e) { showError(f, { code: e.code || 'ERROR', message: e.message, hint: e.hint || '' }); return; }
+    try { N.sum = nciSummary(r.file); if (N.extraNotes) N.sum.notes = [...N.extraNotes, ...N.sum.notes]; } catch (e) { showError(f, { code: e.code || 'ERROR', message: e.message, hint: e.hint || '', h5code: e.h5code || '', format: e.format || '' }); return; }
     render();
   }
   function showError(f, err) {
-    const hdf = err.code === 'NETCDF4_HDF5', nm = nciEsc(f.name), stem = nciEsc(f.name.replace(/\.(nc4?|netcdf)$/i, ''));
-    $('nciBody').innerHTML = hdf ? `<div class="nciErr"><b>This file is NetCDF-4 (HDF5). The app reads the NetCDF classic format, so the file needs converting once (the data stay the same).</b>
-      <ul><li>With the NetCDF tools: <code>nccopy -k classic ${nm} ${stem}_classic.nc</code></li>
-      <li>Or with Python (xarray plus scipy or netCDF4): <code>python -c "import xarray as x; x.open_dataset('${nm}').to_netcdf('${stem}_classic.nc', format='NETCDF3_64BIT')"</code></li>
-      <li>Or choose the "NetCDF-3 / classic" download option where the data portal offers one.</li></ul>Then import the new file. Nothing in the scenario was changed.</div>`
-      : `<div class="nciErr"><b>This file could not be read.</b><br>${nciEsc(err.message)}${err.hint ? `<br>${nciEsc(err.hint)}` : ''}</div>`;
+    const nm = nciEsc(f.name), stem = nciEsc(f.name.replace(/\.(nc4?|netcdf|h5|hdf5?)$/i, '')), code = err.h5code || err.code || 'ERROR';
+    const h5 = /^H5/.test(code) || err.format === 'hdf5';
+    const conv = h5 ? `<div>If this keeps failing, converting the file once also works (the data stay the same):<ul>
+      <li>NetCDF tools: <code>nccopy -k classic ${nm} ${stem}_classic.nc</code> (or <code>nccopy -d 4 ${nm} ${stem}_deflate.nc</code> to keep NetCDF-4 with plain compression)</li>
+      <li>Python (xarray): <code>python -c "import xarray as x; x.open_dataset('${nm}').to_netcdf('${stem}_classic.nc', format='NETCDF3_64BIT')"</code></li></ul></div>` : '';
+    $('nciBody').innerHTML = `<div class="nciErr"><b>This file could not be read.</b> <span class="nciCode">Error code ${nciEsc(code)}</span><br>${nciEsc(String(err.message || '').replace(/^H5-\d\d: /, ''))}${err.hint ? `<br><span class="hint">${nciEsc(err.hint)}</span>` : ''}
+      ${conv}<div class="nciRow"><button type="button" id="nciErrReport">File check report…</button><span class="hint">Lists what was found in the file and the step that failed (no data values), with one line to send back.</span></div>Nothing in the scenario was changed.</div>`;
+    $('nciErrReport').addEventListener('click', () => showReport(f));
+  }
+  /** v81: the file check report (data/ncdiag.js) in its own dialog, with Copy and Save. */
+  async function showReport(f) {
+    let d = $('ndgDlg');
+    if (!d) {
+      d = el('dialog', { id: 'ndgDlg', 'aria-labelledby': 'ndgTitle' });
+      d.innerHTML = `<div class="nciHead"><h2 id="ndgTitle">File check report</h2><span class="sp"></span><button type="button" id="ndgCopy">Copy</button><button type="button" id="ndgSave">Save as text</button><button type="button" id="ndgClose">Close</button></div>
+        <div class="ndgLine"><span class="hint">Feedback line:</span> <code id="ndgLine"></code></div><pre id="ndgText" tabindex="0"></pre><div id="ndgMsg" class="hint" aria-live="polite"></div>`;
+      document.body.appendChild(d);
+      $('ndgClose').addEventListener('click', () => d.close());
+      $('ndgCopy').addEventListener('click', async () => { const t = $('ndgText').textContent; try { await navigator.clipboard.writeText(t); $('ndgMsg').textContent = 'Copied.'; } catch (e) { const r = document.createRange(); r.selectNodeContents($('ndgText')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); $('ndgMsg').textContent = 'Copying is blocked here: the report is selected, press Ctrl+C.'; } });
+      $('ndgSave').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('ndgText').textContent], { type: 'text/plain' })); a.download = (d.dataset.name || 'file').replace(/[^A-Za-z0-9._-]+/g, '_') + '_check.txt'; document.body.appendChild(a); a.click(); a.remove(); });
+    }
+    d.dataset.name = f.name || 'file';
+    $('ndgLine').textContent = ''; $('ndgText').textContent = `Checking ${f.name} (${(f.size / 1048576).toFixed(1)} MB)…`; $('ndgMsg').textContent = '';
+    if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+    const r = await ndgCheck(f, { app: BRAND.version });
+    $('ndgLine').textContent = r.line; $('ndgText').textContent = r.text;
+    d.dataset.code = r.code;
   }
   function render() {
     const S = N.sum, id = S.roles, cov = S.coverage, A = state.area, f = N.open.file;
