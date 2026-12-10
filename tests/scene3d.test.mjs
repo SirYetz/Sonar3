@@ -1,5 +1,5 @@
 // v77: 3D view geometry (sim/scene3d.js): frame, camera, projection, meshes, picking.
-import { s3World, s3Perspective, s3LookAt, s3Mul, s3Project, s3Eye, s3ViewProj, s3Preset, s3DepthColor, s3Terrain, s3Curtain, s3Sheet, s3Polyline, s3Ring, s3SurfaceGrid, s3Pick, s3AutoEx } from '../src/sim/scene3d.js';
+import { s3World, s3Perspective, s3LookAt, s3Mul, s3Project, s3Eye, s3ViewProj, s3Preset, s3DepthColor, s3Terrain, s3Curtain, s3Sheet, s3Polyline, s3Ring, s3SurfaceGrid, s3Pick, s3AutoEx, s3VolSlice, s3VolValue, s3VolBottom, s3InWedge, s3CutFace, s3WallImage, s3Wall, s3CutQuads } from '../src/sim/scene3d.js';
 
 let pass = 0, fail = 0;
 const ok = (name, c, info = '') => { if (c) { pass++; console.log('PASS ' + name); } else { fail++; console.log('FAIL ' + name + ' ' + info); } };
@@ -44,5 +44,27 @@ const NM = 1852;
 
 { const b = { x0: -60 * NM, y0: -60 * NM, x1: 60 * NM, y1: 60 * NM };
   ok('automatic depth stretch: about 18 for 3000 m over 120 nm, 1 for very deep small areas, capped at 50 for shallow ones', s3AutoEx(b, 3000) === 19 && s3AutoEx({ x0: 0, y0: 0, x1: 1000, y1: 1000 }, 5000) === 1 && s3AutoEx(b, 50) === 50, [s3AutoEx(b, 3000)].join()); }
+const J = o => JSON.stringify(o);
+// v83 cutaway block: an analytic field (value = bearing index * 10 + row, so every cell says where it came from), seabed 2500 m except bearing 4 (500 m)
+{ const nr = 50, nz = 40, dr = 1000, dz = 100, K = 8, brgs = Array.from({ length: K }, (_, k) => k * 45);
+  const vol = { o: { x: 1000, y: -2000 }, brgs, nr, nz, dr, dz, fields: { lay: brgs.map((b, k) => { const a = new Float32Array(nz * nr); for (let i = 0; i < nz; i++) for (let j = 0; j < nr; j++) a[i * nr + j] = k * 10 + i; return a; }) },
+    bottom: brgs.map((b, k) => new Float32Array(nr).fill(k === 4 ? 500 : 2500)) };
+  const red = v => [255, 0, 0], at = (A, w, x, y) => A[(y * w + x) * 4 + 3];
+  ok('wedge test: inside / outside, across north', s3InWedge(10, 350, 45) && s3InWedge(350, 350, 45) && !s3InWedge(35, 350, 45) && !s3InWedge(349, 350, 45) && !s3InWedge(10, 0, 0));
+  ok('value between bearings is interpolated (22.5 deg = halfway between bearing 0 and 1), null below the seabed', Math.abs(s3VolValue(vol, 'lay', 22.5, 3, 5) - 8) < 1e-6 && s3VolValue(vol, 'lay', 180, 10, 5) === null && Math.abs(s3VolBottom(vol, 157.5, 3) - 1500) < 1e-6);
+  const F = s3CutFace(vol, 'lay', 2, 1000, red);
+  ok('cut face: transparent above the lid (1000 m = row 10) and below the seabed (2500 m), solid between', at(F, nr, 5, 9) === 0 && at(F, nr, 5, 10) === 255 && at(F, nr, 5, 24) === 255 && at(F, nr, 5, 25) === 0);
+  const F4 = s3CutFace(vol, 'lay', 4, 1000, red); let any4 = 0; for (let k = 3; k < F4.length; k += 4) any4 += F4[k];
+  ok('cut face where the seabed is above the lid: empty', any4 === 0);
+  const Wc = s3WallImage(vol, 'lay', 90, 270, 54, 300, v => [v, 0, 0]);
+  ok('outer wall image: 54 bearings from 090, value of the bearing it stands on at the last range, empty above the lid and below the seabed', at(Wc, 54, 0, 3 - 1) === 0 && at(Wc, 54, 0, 3) === 255 && Wc[(5 * 54 + 0) * 4] === Math.round(s3VolValue(vol, 'lay', 90 + 270 * 0.5 / 54, 5, nr - 1)) && at(Wc, 54, 18, 10) === 0, J([at(Wc, 54, 18, 10), s3VolBottom(vol, 90 + 270 * 18.5 / 54, nr - 1)]));
+  const M = s3Wall(vol.o, 50000, 90, 270, 4000, 10, 54), P0 = [M.pos[0], M.pos[1], M.pos[2]], P1 = [M.pos[3], M.pos[4], M.pos[5]], Pe = [M.pos[54 * 6], M.pos[54 * 6 + 1], M.pos[54 * 6 + 2]];
+  ok('outer wall mesh: starts due east of the sensor at the surface and 4000 m (x10), ends due north', Math.abs(P0[0] - 51) < 1e-3 && Math.abs(P0[1]) < 1e-6 && Math.abs(P0[2] - 2) < 1e-3 && Math.abs(P1[1] + 40) < 1e-3 && Math.abs(Pe[0] - 1) < 1e-3 && Math.abs(Pe[2] - (2 - 50)) < 1e-3 && M.idx.length === 54 * 6);
+  const S = s3VolSlice(vol, 'lay', 300, 100, red, { b0: 0, w: 90 }); const px = (e, n) => at(S, 100, Math.round((e + 1) / 2 * 100 - 0.5), Math.round((1 - n) / 2 * 100 - 0.5));
+  ok('lid (slice with the wedge cut out): north-east quarter empty, the rest solid', px(0.4, 0.4) === 0 && px(-0.4, 0.4) === 255 && px(0.4, -0.4) === 255 && px(-0.4, -0.4) === 255);
+  const Q = s3CutQuads(vol, 'lay', 1000, { k0: 0, k1: 2 }, 10, 36, 25, 15), lid = Q.filter(q => Math.abs(q.p[0][1] + 10) < 1e-6 && Math.abs(q.p[2][1] + 10) < 1e-6);
+  const faceE = Q.filter(q => Math.abs(q.p[0][2] - q.p[1][2]) < 1e-6 && Math.abs(q.p[0][2] - 2) < 1e-6 && q.p[0][1] !== q.p[2][1]);
+  ok('simple-drawing quads: lid only outside the 000-090 wedge and not where the seabed is above the lid; faces on 000 and 090 from the lid down', lid.length > 300 && lid.every(q => { const c = q.p.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[2] / 4], [0, 0]), b = (Math.atan2(c[0] - 1, -(c[1] - 2)) / Math.PI * 180 + 360) % 360; return !s3InWedge(b, 0, 90); }) && faceE.length > 50 && faceE.every(q => q.p.every(p => p[1] <= -10 + 1e-6)), J({ lid: lid.length, faceE: faceE.length, n: Q.length }));
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

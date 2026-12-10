@@ -44357,9 +44357,10 @@ const GD_CHAPTERS = [
 <p><b>Design a field</b> (Sensors and buoys tab) works out how far apart, how many and how deep the buoys should be, and the order to drop them, from the same propagation and detection physics as the Section and Force coverage. Choose the <b>Purpose</b>: a <i>barrier</i> across a transit (a line of the given size and bearing), <i>cover an area</i> (a square of that side) or a <i>ring round a datum</i> (that radius). With a search box drawn in the Coverage tab, the box sets the geometry instead: its long centre line for a barrier, the box itself for an area, its centre for a ring. Otherwise the selected unit is the centre.</p>
 <p>For each listed <b>depth</b> one buoy's field is computed at the centre for the current target and noise, and the table gives its range in kyd: the first zone (where the chance first drops under the probable threshold, set in the Coverage tab) and the furthest range above it. Then the number of buoys is swept up to <b>Most buoys</b>. A barrier or ring is scored with submarine tracks at the <b>Target speed</b> crossing the line (square-on and 30° either side) or running out from the datum: <i>best moment</i> is the best single-look chance along a track (a floor), <i>looks</i> treats looks every 5 min of track as independent (a ceiling), <i>held</i> is the share of tracks whose best moment reaches probable, and <i>gaps</i> counts places where tracks stay under possible. An area is scored by single-look coverage of the box. The <b>recommendation</b> is the fewest buoys that meet the <b>Goal</b> at the best depth; if no number does, it says so, gives the best found and a rough number needed. Click a row to choose another number; the map shows the field, numbered in drop order.</p>
 <p>The <b>drop plan</b> orders the drops for the first aircraft on your side (nearest neighbour, then untangled) at the <b>Aircraft</b> speed, and says how long laying takes and how long the whole field listens before the first buoy's <b>Buoy life</b> runs out. <b>Lay this field</b> adds the buoys (blue, at the chosen depth, in drop order). One buoy's field is moved unchanged to every position, so the design assumes the same water across the field; after laying, Force coverage recomputes every buoy where it is. Buoys count as independent, as in Force coverage. The <i>Sonobuoy (omni, active)</i> sensor is a generic active buoy for designing active fields.</p>` },
-    { id: 'view3d', title: 'The 3D view', kw: '3d three dimensional view seabed curtain orbit depth stretch exaggeration webgl picture engagement', html: `
+    { id: 'view3d', title: 'The 3D view', kw: '3d three dimensional view seabed curtain orbit depth stretch exaggeration webgl picture engagement cutaway block wedge lid cut face all round continuous', html: `
 <p>The <b>3D</b> button on the Scenario map toolbar, on the Section toolbar (next to Every bearing; also in the Section-only page) and in the Engagement bar opens the same picture in three dimensions: the seabed shaded by depth (deeper is darker; land is sand), the sea surface with a grid every 5, 10 or 20 nm, and the edges of the water drawn as a box so the seabed reads as under the surface. Units sit at their real depth or altitude with a line up to (or down to) the surface; hover one for its name, depth in m or altitude in ft, and role.</p>
 <p>In the <b>Scenario</b> the Section is shown as a vertical <b>curtain</b> from the sensor along the Section bearing, coloured with the Section's current picture (transmission loss, PD or signal excess) and, when the Section shows rays, a few of its rays. When Force coverage has been worked out, the <b>possible</b> and <b>probable</b> cells are laid as a sheet at the target depth (the not-detectable cells are left clear so the seabed shows through). The tick boxes in the panel switch the curtain, the sheet and the labels.</p>
+<p><b>Cutaway block</b> (Scenario and Section 3D views) shows the sound all round the sensor at once. It works out the Section on 8 bearings round the sensor (a first picture in seconds), then 16 and 32 (several bearings at a time on a multi-core computer), and draws them as a solid block with a wedge cut out, like a slice taken out of a cake. The <b>lid</b> is the Section's current picture (transmission loss, PD or signal excess, as chosen on the Section) at one depth all round; between worked-out bearings it is blended. The two <b>cut faces</b> are ordinary Sections on worked-out bearings (their bearings are written at the top corners), from the lid down to the seabed. The <b>outer wall</b> is the picture at the last range. <b>Lid at</b> moves the lid up and down (it starts at the target depth). <b>Face me</b> keeps the wedge turned towards you as you move round; <b>Cut at</b> sets it on a bearing of your own (and unticks Face me), and <b>Wedge</b> sets how much is cut away (45° to 180°). The camera frames the block once. The button then hides and shows it; change the scenario and the block goes, so press it again. Without WebGL the block is drawn in coarser coloured cells.</p>
 <p>In the <b>Engagement</b> the 3D view follows the clock while it plays: units with their last 20 minutes of track, blue's contacts at their estimated depth, torpedoes, buoys and dipping sonars. The submarine is only drawn when <b>Show truth</b> is ticked, as on the map.</p>
 <p><b>Moving round</b>: drag to turn the view, right-drag or Shift-drag to move it, the mouse wheel (or a pinch) to zoom. <b>Oblique</b>, <b>Overhead</b> (north up) and <b>From the sensor</b> (looking along the Section bearing) put the camera back to a known place. <b>Depth ×</b> stretches the vertical: an area is often 50-100 times wider than the sea is deep, so at true scale the water would be a thin sheet. It starts so the deepest water is about a quarter of the width (about ×19 for 3000 m over 120 nm); the note at the bottom always says the stretch in use, so slopes and angles in the picture are steeper than in the sea. <b>Save picture</b> keeps what you see as a PNG.</p>
 <p>The 3D view draws with the computer's graphics (WebGL) and needs nothing from the internet. Where a locked-down machine has WebGL switched off it falls back to a simple line drawing and says so. It adds no new physics: everything comes from the same seabed, Section and coverage the 2D views use.</p>` },
@@ -46506,6 +46507,100 @@ function s3Pick(projected, px, py, maxPx = 14) {
   return best;
 }
 
+// ---------------- v83 cutaway block ----------------
+// A volume is the Section on K bearings round a sensor: { o {x, y}, brgs [deg, ascending, equally spaced from brgs[0]], nr, nz, dr, dz (m, cell
+// centres at (j + 0.5) dr, (i + 0.5) dz), fields { lay: [Float32Array nz*nr per bearing] (the current Section layer), ... }, bottom [Float32Array nr
+// per bearing] (m) }. The cutaway draws it as a solid block round the sensor with a wedge cut out: the LID (the field at one depth all round,
+// interpolated between bearings), two CUT FACES (the computed Sections on the bearings either side of the wedge, from the lid down to the seabed)
+// and the OUTER WALL (the field at the last range, all round outside the wedge). Bearings inside the wedge: b0 <= brg < b0 + w (mod 360).
+/** True if bearing brg (deg) is inside the wedge that starts at b0 and is w degrees wide (clockwise). */
+const s3InWedge = (brg, b0, w) => w > 0 && ((((brg - b0) % 360) + 360) % 360) < w;
+/** Interpolation weights round the circle for bearing brg: [k0, k1, t]. */
+function s3Bi(vol, brg) {
+  const K = vol.brgs.length, bi = ((((brg - vol.brgs[0]) / 360 * K) % K) + K) % K, k0 = Math.floor(bi) % K;
+  return [k0, (k0 + 1) % K, bi - Math.floor(bi)];
+}
+/** Field f at bearing brg (interpolated), row i, column j; null below the seabed or with no value. */
+function s3VolValue(vol, f, brg, i, j) {
+  const [k0, k1, t] = s3Bi(vol, brg), z = (i + 0.5) * vol.dz;
+  if (z > vol.bottom[k0][j] * (1 - t) + vol.bottom[k1][j] * t) return null;
+  const a = vol.fields[f][k0][i * vol.nr + j], b = vol.fields[f][k1][i * vol.nr + j];
+  if (!Number.isFinite(a) && !Number.isFinite(b)) return null;
+  return !Number.isFinite(a) ? b : !Number.isFinite(b) ? a : a + (b - a) * t;
+}
+/** Seabed depth at bearing brg (interpolated) and column j (m). */
+function s3VolBottom(vol, brg, j) { const [k0, k1, t] = s3Bi(vol, brg); return vol.bottom[k0][j] * (1 - t) + vol.bottom[k1][j] * t; }
+/** Row of depth d (m) in the volume. */
+const s3Row = (vol, d) => Math.max(0, Math.min(vol.nz - 1, Math.floor(d / vol.dz)));
+/**
+ * A cut face: the computed Section on bearing index k as RGBA (nr wide, nz high, row 0 = the surface), transparent above the lid depth d and below
+ * the seabed. Drawn on s3Curtain(o, brgs[k], nr * dr, nz * dz).
+ */
+function s3CutFace(vol, f, k, d, colour) {
+  const { nr, nz } = vol, out = new Uint8ClampedArray(nr * nz * 4), A = vol.fields[f][k], B = vol.bottom[k], i0 = s3Row(vol, d);
+  for (let i = i0; i < nz; i++) for (let j = 0; j < nr; j++) {
+    if ((i + 0.5) * vol.dz > B[j]) continue; const v = A[i * nr + j]; if (!Number.isFinite(v)) continue; const c = colour(v); if (!c) continue;
+    const o = (i * nr + j) * 4; out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;
+  }
+  return out;
+}
+/**
+ * The outer wall as RGBA (nb wide: bearings from b0 to b0 + span, clockwise; nz high), the field at the last range, transparent above the lid
+ * depth d and below the seabed. Drawn on s3Wall(o, nr * dr, b0, span, nz * dz, ex, nb).
+ */
+function s3WallImage(vol, f, b0, span, nb, d, colour) {
+  const { nr, nz } = vol, out = new Uint8ClampedArray(nb * nz * 4), j = nr - 1, i0 = s3Row(vol, d);
+  for (let c = 0; c < nb; c++) { const brg = b0 + span * (c + 0.5) / nb;
+    for (let i = i0; i < nz; i++) { const v = s3VolValue(vol, f, brg, i, j); if (v == null) continue; const col = colour(v); if (!col) continue; const o = (i * nb + c) * 4; out[o] = col[0]; out[o + 1] = col[1]; out[o + 2] = col[2]; out[o + 3] = 255; } }
+  return out;
+}
+/** Mesh of a vertical cylinder wall of radius R (m) round o from bearing b0 clockwise through span degrees, surface to zmax: { pos, uv, idx }. */
+function s3Wall(o, R, b0, span, zmax, ex, nb = 96) {
+  const N = nb + 1, pos = new Float32Array(N * 6), uv = new Float32Array(N * 4), idx = new Uint16Array(nb * 6);
+  for (let c = 0; c < N; c++) { const b = (b0 + span * c / nb) * S3_DEG, x = o.x + Math.sin(b) * R, y = o.y + Math.cos(b) * R; pos.set(s3World(x, y, 0, ex), c * 6); pos.set(s3World(x, y, zmax, ex), c * 6 + 3); uv.set([c / nb, 0, c / nb, 1], c * 4); }
+  let q = 0; for (let c = 0; c < nb; c++) { const a = 2 * c, e = a + 2; idx[q++] = a; idx[q++] = a + 1; idx[q++] = e + 1; idx[q++] = a; idx[q++] = e + 1; idx[q++] = e; }
+  return { pos, uv, idx };
+}
+/**
+ * The cutaway as flat-coloured quads for the simple (no WebGL) drawing: [{ p: [4 world points], v }] for the lid (nb bearings x nq ranges outside
+ * the wedge), the two cut faces and the outer wall (nq ranges / nb bearings x mz depth rows from the lid down), skipping cells below the seabed.
+ * cut { k0, k1 } are the bearing indices of the two faces (b0 = brgs[k0], wedge width = brgs[k1] - brgs[k0], clockwise).
+ */
+function s3CutQuads(vol, f, d, cut, ex, nb = 72, nq = 40, mz = 32) {
+  const out = [], { o, nr, nz, dr, dz } = vol, R = nr * dr, b0 = vol.brgs[cut.k0], w = ((vol.brgs[cut.k1] - b0) % 360 + 360) % 360 || 360, span = 360 - w, bs = b0 + w;
+  const W = (r, b, z) => s3World(o.x + Math.sin(b * S3_DEG) * r, o.y + Math.cos(b * S3_DEG) * r, z, ex), i0 = s3Row(vol, d), ZR = Math.max(1, Math.ceil((nz - i0) / mz)), JR = Math.max(1, Math.ceil(nr / nq));
+  if (span > 0) for (let a = 0; a < nb; a++) { const ba = bs + span * a / nb, bb = bs + span * (a + 1) / nb, bm = (ba + bb) / 2;
+    for (let j = 0; j < nr; j += JR) { const jm = Math.min(nr - 1, j + (JR >> 1)); if (d > s3VolBottom(vol, bm, jm)) continue; const v = s3VolValue(vol, f, bm, i0, jm); if (v == null) continue; const r0 = j * dr, r1 = Math.min(R, (j + JR) * dr);
+      out.push({ p: [W(r0, ba, d), W(r1, ba, d), W(r1, bb, d), W(r0, bb, d)], v }); } }
+  for (const k of [cut.k0, cut.k1]) { const b = vol.brgs[k];
+    for (let i = i0; i < nz; i += ZR) for (let j = 0; j < nr; j += JR) { const im = Math.min(nz - 1, i + (ZR >> 1)), jm = Math.min(nr - 1, j + (JR >> 1)); if ((im + 0.5) * dz > vol.bottom[k][jm]) continue; const v = vol.fields[f][k][im * nr + jm]; if (!Number.isFinite(v)) continue;
+      const z0 = Math.max(d, i * dz), z1 = Math.min(nz * dz, (i + ZR) * dz), r0 = j * dr, r1 = Math.min(R, (j + JR) * dr); out.push({ p: [W(r0, b, z0), W(r1, b, z0), W(r1, b, z1), W(r0, b, z1)], v }); } }
+  if (span > 0) for (let a = 0; a < nb; a++) { const ba = bs + span * a / nb, bb = bs + span * (a + 1) / nb, bm = (ba + bb) / 2;
+    for (let i = i0; i < nz; i += ZR) { const im = Math.min(nz - 1, i + (ZR >> 1)), v = s3VolValue(vol, f, bm, im, nr - 1); if (v == null) continue; const z0 = Math.max(d, i * dz), z1 = Math.min(nz * dz, (i + ZR) * dz);
+      out.push({ p: [W(R, ba, z0), W(R, bb, z0), W(R, bb, z1), W(R, ba, z1)], v }); } }
+  return out;
+}
+/**
+ * A horizontal slice of the volume at depth d as RGBA (size x size, covering the square of half-width rmax round the sensor; row 0 = north):
+ * colour(v) -> [r, g, b] for field f, transparent outside the circle, below the seabed and (v83 cutaway) inside the wedge cut { b0, w } if given.
+ */
+function s3VolSlice(vol, f, d, size, colour, cut = null) {
+  const K = vol.brgs.length, rmax = vol.nr * vol.dr, out = new Uint8ClampedArray(size * size * 4), i = Math.max(0, Math.min(vol.nz - 1, Math.floor(d / vol.dz)));
+  for (let py = 0; py < size; py++) for (let px = 0; px < size; px++) {
+    const e = ((px + 0.5) / size * 2 - 1) * rmax, n = (1 - (py + 0.5) / size * 2) * rmax, r = Math.hypot(e, n);
+    if (r >= rmax) continue;
+    const brg = (Math.atan2(e, n) / S3_DEG + 360) % 360; if (cut && s3InWedge(brg, cut.b0, cut.w)) continue;
+    const bi = (((brg - vol.brgs[0]) / 360 * K) % K + K) % K, j = Math.min(vol.nr - 1, Math.max(0, Math.floor(r / vol.dr)));
+    const k0 = Math.floor(bi) % K, k1 = (k0 + 1) % K, t = bi - Math.floor(bi);
+    if (d > vol.bottom[k0][j] * (1 - t) + vol.bottom[k1][j] * t) continue;
+    const a = vol.fields[f][k0][i * vol.nr + j], b = vol.fields[f][k1][i * vol.nr + j];
+    if (!Number.isFinite(a) && !Number.isFinite(b)) continue;
+    const v = !Number.isFinite(a) ? b : !Number.isFinite(b) ? a : a + (b - a) * t, c = colour(v); if (!c) continue;
+    const o = (py * size + px) * 4; out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;
+  }
+  return out;
+}
+
 // ===== ui/view3d =====
 // 3D view (v77): an overlay panel that draws a scene spec in 3D with a small own WebGL renderer (no library, works offline), or a plain 2D
 // projection when WebGL is unavailable (locked-down machines often switch it off). The geometry lives in sim/scene3d.js. Prefix v3.
@@ -46514,7 +46609,9 @@ function s3Pick(projected, px, py, maxPx = 14) {
 //     units [{ id, name, x, y, z (m, + down, - altitude), side 'blue'|'red'|'other', kind, alive, note }], buoys [{ x, y }], torps [{ x, y, z, side }],
 //     lines [{ pts [[x, y, d]], rgba [r, g, b, a] 0-1 }], rings [{ x, y, r, rgba }],
 //     curtain { o {x, y}, brg deg, rmax m, zmax m, img canvas, key, label } | null, sheet { d m, img canvas, key, label } | null,
-//     focus { x, y, z, brg } | null, clock text | null }
+//     focus { x, y, z, brg } | null, clock text | null,
+//     v83: volume (sim/scene3d.js volume + { key, sig, label, colour(v) -> rgb | null, sliceDepth m, zmax m, status text }) | null, volumeAction() | null
+//     (works out the Section all round), drawn as the CUTAWAY BLOCK: a solid cylinder round the sensor with a wedge cut out (lid, two cut faces, outer wall).
 
 const V3_CSS = `#v3Shade{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:80}
 #v3Shade[hidden],#v3Panel[hidden]{display:none}
@@ -46552,10 +46649,10 @@ function v3Program(gl, vs, fs) {
 }
 const v3Buf = (gl, data, target = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, gl.STATIC_DRAW); return b; };
 function v3Attr(gl, loc, buf, size) { if (loc < 0) return; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); }
-function v3Tex(gl, img) {
+function v3Tex(gl, img, nearest = false) {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : gl.LINEAR], [gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   return t;
 }
 
@@ -46568,7 +46665,8 @@ function v3Segs(segs, rgba) { const pos = new Float32Array(segs.length * 3), col
  */
 function createView3D(ctx) {
   const V = { open: false, get: null, spec: null, ex: V3_EX_DEFAULT, cam: null, gl: null, mode: null, progs: null, terr: null, terrKey: '', cur: null, curKey: '', sheet: null, sheetKey: '',
-    raf: 0, drag: null, markers: [], frames: 0, showCurtain: true, showSheet: true, showLabels: true, lastErr: null, forceMode: null, pinch: null };
+    raf: 0, drag: null, markers: [], frames: 0, showCurtain: true, showSheet: true, showLabels: true, lastErr: null, forceMode: null, pinch: null,
+    cut: { on: true, d: null, b0: null, w: 90, follow: true, framed: '' }, cutImg: {}, cutQ: null, cutQKey: '', cutDrawn: null };
   const $ = id => document.getElementById(id);
   function ensureDom() {
     if ($('v3Panel')) return;
@@ -46579,6 +46677,11 @@ function createView3D(ctx) {
 <button type="button" data-v="oblique" title="Look across the area from the south-west">Oblique</button><button type="button" data-v="overhead" title="Straight down, north up">Overhead</button><button type="button" data-v="sensor" title="From behind the sensor, looking along the Section bearing">From the sensor</button>
 <label title="Depths are stretched so the water column can be seen (an area is often 50-100 times wider than the sea is deep). It starts so the deepest water is about a quarter of the width">Depth ×<input type="range" id="v3Ex" min="1" max="50" step="1" value="${V3_EX_DEFAULT}" style="width:110px"><span id="v3ExTxt">${V3_EX_DEFAULT}</span></label>
 <label><input type="checkbox" id="v3Cur" checked> Section</label><label><input type="checkbox" id="v3Sheet" checked> <span id="v3SheetL">Coverage</span></label><label><input type="checkbox" id="v3Lab" checked> Labels</label>
+<button type="button" id="v3Vol" hidden title="The sound all round the sensor as a solid block with a wedge cut out: the lid is the Section layer at one depth all round, the cut faces are Sections on two bearings. The Section is worked out on 8, then 16, then 32 bearings">Cutaway block</button>
+<span id="v3VolC" hidden><label title="The lid: the current Section layer at this depth all round the sensor">Lid at <input type="range" id="v3SliceZ" min="0" max="1000" step="5" value="100" style="width:110px"> <span id="v3SliceT">100 m</span></label>
+<label title="Bearing of the first cut face (the wedge runs clockwise from it). The cut faces are always on bearings that were worked out">Cut at <input type="range" id="v3CutB" min="0" max="359" step="1" value="180" style="width:100px"> <span id="v3CutT">180°</span></label>
+<label title="How much of the block is cut away">Wedge <select id="v3CutW"><option value="45">45°</option><option value="90" selected>90°</option><option value="135">135°</option><option value="180">180°</option></select></label>
+<label title="Keep the wedge turned towards you as you move round the block"><input type="checkbox" id="v3CutF" checked> Face me</label></span>
 <span class="sp"></span><button type="button" id="v3Png" title="Save what you see as a picture">Save picture</button><button type="button" id="v3Close" title="Close (Esc)">Close</button></div>
 <div id="v3Wrap"><canvas id="v3Gl"></canvas><canvas id="v3Ov"></canvas><div id="v3Note"></div><div id="v3Tip" hidden></div></div>`;
     document.body.appendChild(p);
@@ -46588,6 +46691,11 @@ function createView3D(ctx) {
     $('v3Cur').addEventListener('change', e => { V.showCurtain = e.target.checked; kick(); });
     $('v3Sheet').addEventListener('change', e => { V.showSheet = e.target.checked; kick(); });
     $('v3Lab').addEventListener('change', e => { V.showLabels = e.target.checked; kick(); });
+    $('v3Vol').addEventListener('click', () => { const s = V.spec || (V.get && V.get()); if (!s) return; if (s.volume && !(s.volumeBusy || s.volume.busy) && s.volume.refined) V.cut.on = !V.cut.on; else if (s.volumeAction) { V.cut.on = true; s.volumeAction(); } kick(); });
+    $('v3SliceZ').addEventListener('input', e => { V.cut.d = +e.target.value; $('v3SliceT').textContent = `${V.cut.d} m`; kick(); });
+    $('v3CutB').addEventListener('input', e => { V.cut.b0 = +e.target.value; V.cut.follow = false; $('v3CutF').checked = false; kick(); });
+    $('v3CutW').addEventListener('change', e => { V.cut.w = +e.target.value; kick(); });
+    $('v3CutF').addEventListener('change', e => { V.cut.follow = e.target.checked; kick(); });
     $('v3Png').addEventListener('click', savePng);
     document.addEventListener('keydown', e => { if (V.open && e.key === 'Escape') close(); });
     bindPointer($('v3Wrap'));
@@ -46651,6 +46759,7 @@ function createView3D(ctx) {
     let s = null; try { s = V.get(); } catch (e) { V.lastErr = String(e.message || e); }
     if (!s) { $('v3Note').textContent = 'Nothing to show yet.'; return; }
     V.spec = s; if (!V.cam) V.cam = s3Preset('oblique', s.bounds, s.focus, V.ex, V.maxD || 0);
+    cutUi(s);
     $('v3Title').textContent = s.title || '3D view';
     const { W, H, dpr } = size(), { vp } = s3ViewProj(V.cam, W / H);
     if (V.mode === 'webgl') drawGl(s, vp, W, H, dpr); else draw2d(s, vp, W, H, dpr);
@@ -46670,6 +46779,7 @@ function createView3D(ctx) {
     gl.useProgram(P.lit.p); gl.uniformMatrix4fv(P.lit.loc.um, false, vp); v3Attr(gl, P.lit.loc.p, V.terr.p, 3); v3Attr(gl, P.lit.loc.n, V.terr.n, 3); v3Attr(gl, P.lit.loc.c, V.terr.c, 3);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, V.terr.i); gl.drawElements(gl.TRIANGLES, V.terr.count, gl.UNSIGNED_SHORT, 0);
     if (P.lit.loc.n >= 0) gl.disableVertexAttribArray(P.lit.loc.n);
+    cutGl(gl, P, vp, s);
     // lines (routes, drop lines, rays, grid) with depth test
     const segs = [], cols = [];
     const add = (sg, rgba) => { for (const p of sg) { segs.push(p); cols.push(rgba); } };
@@ -46677,8 +46787,9 @@ function createView3D(ctx) {
     if (segs.length) drawLines(gl, P.col, vp, segs, cols);
     // translucent things last, no depth writes
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-    if (V.showCurtain && s.curtain && s.curtain.img) texQuad(gl, P.tex, vp, 'cur', s.curtain.key + '|' + V.ex, () => s3Curtain(s.curtain.o, s.curtain.brg, s.curtain.rmax, s.curtain.zmax, V.ex), s.curtain.img, 0.92);
-    if (V.showCurtain && s.curtains) s.curtains.forEach((C, i) => { if (C.img) texQuad(gl, P.tex, vp, 'fan' + i, C.key + '|' + V.ex, () => s3Curtain(C.o, C.brg, C.rmax, C.zmax, V.ex), C.img, 0.85); });
+    const cutOn = cutShown(s);
+    if (!cutOn && V.showCurtain && s.curtain && s.curtain.img) texQuad(gl, P.tex, vp, 'cur', s.curtain.key + '|' + V.ex, () => s3Curtain(s.curtain.o, s.curtain.brg, s.curtain.rmax, s.curtain.zmax, V.ex), s.curtain.img, 0.92);
+    if (!cutOn && V.showCurtain && s.curtains) s.curtains.forEach((C, i) => { if (C.img) texQuad(gl, P.tex, vp, 'fan' + i, C.key + '|' + V.ex, () => s3Curtain(C.o, C.brg, C.rmax, C.zmax, V.ex), C.img, 0.85); });
     if (V.showSheet && s.sheet && s.sheet.img) texQuad(gl, P.tex, vp, 'sheet', s.sheet.key + '|' + V.ex + '|' + s.sheet.d, () => s3Sheet(s.bounds, s.sheet.d, V.ex), s.sheet.img, 0.6);
     // sea surface
     const b = s.bounds, sp = s3Sheet(b, 0, V.ex), surf = [sp.pos.subarray(0, 3), sp.pos.subarray(3, 6), sp.pos.subarray(6, 9), sp.pos.subarray(0, 3), sp.pos.subarray(6, 9), sp.pos.subarray(9, 12)];
@@ -46700,7 +46811,7 @@ function createView3D(ctx) {
       if (Math.abs(u.z || 0) > 1) add([s3World(u.x, u.y, 0, V.ex), s3World(u.x, u.y, u.z, V.ex)], [c[0], c[1], c[2], 0.7]);
       if (u.kind === 'submarine' && Number.isFinite(sea)) add([s3World(u.x, u.y, u.z, V.ex), s3World(u.x, u.y, sea, V.ex)], [c[0], c[1], c[2], 0.2]);
     }
-    if (V.showCurtain && s.curtain) { const C = s.curtain, b2 = C.brg * Math.PI / 180, ex = C.o.x + Math.sin(b2) * C.rmax, ey = C.o.y + Math.cos(b2) * C.rmax; add(s3Polyline([[C.o.x, C.o.y, 0], [ex, ey, 0], [ex, ey, C.zmax], [C.o.x, C.o.y, C.zmax], [C.o.x, C.o.y, 0]], V.ex), [1, 0.82, 0.4, 0.8]); }
+    if (V.showCurtain && s.curtain && !cutShown(s)) { const C = s.curtain, b2 = C.brg * Math.PI / 180, ex = C.o.x + Math.sin(b2) * C.rmax, ey = C.o.y + Math.cos(b2) * C.rmax; add(s3Polyline([[C.o.x, C.o.y, 0], [ex, ey, 0], [ex, ey, C.zmax], [C.o.x, C.o.y, C.zmax], [C.o.x, C.o.y, 0]], V.ex), [1, 0.82, 0.4, 0.8]); }
   }
   function drawLines(gl, prog, vp, segs, cols) {
     const pos = new Float32Array(segs.length * 3), col = new Float32Array(segs.length * 4); segs.forEach((p, i) => { pos.set(p, i * 3); col.set(cols[i], i * 4); });
@@ -46713,14 +46824,68 @@ function createView3D(ctx) {
     const bp = v3Buf(gl, pos), bc = v3Buf(gl, col); gl.useProgram(prog.p); gl.uniformMatrix4fv(prog.loc.um, false, vp); v3Attr(gl, prog.loc.p, bp, 3); v3Attr(gl, prog.loc.c, bc, 4);
     gl.drawArrays(gl.TRIANGLES, 0, pts.length); gl.disableVertexAttribArray(prog.loc.c); gl.deleteBuffer(bp); gl.deleteBuffer(bc);
   }
-  function texQuad(gl, prog, vp, slot, key, build, img, alpha) {
+  function texQuad(gl, prog, vp, slot, key, build, img, alpha, nearest = false) {
     const S = V[slot + 'Gl'] || (V[slot + 'Gl'] = {});
     if (S.key !== key || S.img !== img) {
       if (S.bufs) S.bufs.forEach(b => gl.deleteBuffer(b)); if (S.tex) gl.deleteTexture(S.tex);
-      const g = build(); S.p = v3Buf(gl, g.pos); S.t = v3Buf(gl, g.uv); S.i = v3Buf(gl, g.idx, gl.ELEMENT_ARRAY_BUFFER); S.n = g.idx.length; S.bufs = [S.p, S.t, S.i]; S.tex = v3Tex(gl, img); S.key = key; S.img = img;
+      const g = build(); S.p = v3Buf(gl, g.pos); S.t = v3Buf(gl, g.uv); S.i = v3Buf(gl, g.idx, gl.ELEMENT_ARRAY_BUFFER); S.n = g.idx.length; S.bufs = [S.p, S.t, S.i]; S.tex = v3Tex(gl, img, nearest); S.key = key; S.img = img;
     }
     gl.useProgram(prog.p); gl.uniformMatrix4fv(prog.loc.um, false, vp); gl.uniform1f(prog.loc.ua, alpha); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.tex); gl.uniform1i(prog.loc.us, 0);
     v3Attr(gl, prog.loc.p, S.p, 3); v3Attr(gl, prog.loc.t, S.t, 2); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, S.i); gl.drawElements(gl.TRIANGLES, S.n, gl.UNSIGNED_SHORT, 0); gl.disableVertexAttribArray(prog.loc.t);
+  }
+  // ---------------- v83 cutaway block ----------------
+  const cutShown = s => !!(s && s.volume && V.cut.on);
+  const toCanvas = (rgba, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h); im.data.set(rgba); g.putImageData(im, 0, 0); return c; };
+  /** The current cut: lid depth, the two face bearing indices (snapped to worked-out bearings), the wedge start and width. */
+  function cutNow(vol) {
+    const K = vol.brgs.length, step = 360 / K, R = vol.nr * vol.dr, zmax = vol.nz * vol.dz;
+    if (V.cut.d == null) V.cut.d = Math.max(0, Math.min(zmax, Math.round(vol.sliceDepth || 100)));
+    const w = Math.max(step, Math.round(V.cut.w / step) * step);
+    if (V.cut.follow || V.cut.b0 == null) {
+      /* turn the wedge towards the camera: its middle on the bearing from the sensor to the eye */
+      const e = s3Eye(V.cam), brg = (Math.atan2(e[0] * 1000 - vol.o.x, -e[2] * 1000 - vol.o.y) / Math.PI * 180 + 360) % 360; V.cut.b0 = Math.round(((brg - w / 2) % 360 + 360) % 360);
+    }
+    const k0 = ((Math.round((V.cut.b0 - vol.brgs[0]) / step) % K) + K) % K, k1 = (k0 + Math.round(w / step)) % K;
+    return { K, R, zmax, d: Math.min(V.cut.d, zmax), k0, k1, b0: vol.brgs[k0], w, key: [vol.key, Math.min(V.cut.d, zmax), k0, w].join('|') };
+  }
+  function cutImages(vol, c) {
+    const I = V.cutImg; if (I.vol !== vol.key) { V.cutImg = { vol: vol.key, faces: {} }; return cutImages(vol, c); }
+    if (I.lidKey !== c.key) { I.lid = toCanvas(s3VolSlice(vol, 'lay', c.d, 512, vol.colour, { b0: c.b0, w: c.w }), 512, 512); I.lidKey = c.key;
+      const span = 360 - c.w, nb = Math.max(8, Math.round(240 * span / 360)); I.nb = nb; I.wall = span > 0 ? toCanvas(s3WallImage(vol, 'lay', c.b0 + c.w, span, nb, c.d, vol.colour), nb, vol.nz) : null; }
+    for (const k of [c.k0, c.k1]) { const fk = k + '|' + c.d; if (!I.faces[fk]) I.faces[fk] = toCanvas(s3CutFace(vol, 'lay', k, c.d, vol.colour), vol.nr, vol.nz); }
+    return I;
+  }
+  function cutGl(gl, P, vp, s) {
+    V.cutDrawn = null; if (!cutShown(s)) return;
+    const vol = s.volume, c = cutNow(vol), I = cutImages(vol, c), o = vol.o;
+    texQuad(gl, P.tex, vp, 'cutLid', c.key + '|' + V.ex, () => s3Sheet({ x0: o.x - c.R, y0: o.y - c.R, x1: o.x + c.R, y1: o.y + c.R }, c.d, V.ex), I.lid, 1, true);
+    [c.k0, c.k1].forEach((k, n) => texQuad(gl, P.tex, vp, 'cutFace' + n, [vol.key, k, c.d, V.ex].join('|'), () => s3Curtain(o, vol.brgs[k], c.R, c.zmax, V.ex, 128), I.faces[k + '|' + c.d], 1, true));
+    if (I.wall) texQuad(gl, P.tex, vp, 'cutWall', c.key + '|' + V.ex, () => s3Wall(o, c.R, c.b0 + c.w, 360 - c.w, c.zmax, V.ex, I.nb), I.wall, 1, true);
+    V.cutDrawn = { lid: true, faces: 2, wall: !!I.wall, k0: c.k0, k1: c.k1, b0: c.b0, b1: vol.brgs[c.k1], w: c.w, d: c.d };
+  }
+  function cutUi(s) {
+    const vol = s.volume, busy = !!(s.volumeBusy || (vol && vol.busy)), btn = $('v3Vol');
+    btn.hidden = !s.volumeAction; btn.disabled = busy;
+    btn.textContent = busy ? 'Working…' : !vol ? 'Cutaway block' : !vol.refined ? 'Finish the cutaway' : V.cut.on ? 'Hide cutaway' : 'Show cutaway';
+    const show = cutShown(s); $('v3VolC').hidden = !show; if (!show) return;
+    const c = cutNow(vol), zmax = Math.round(c.zmax);
+    if (+$('v3SliceZ').max !== zmax) $('v3SliceZ').max = String(zmax);
+    if (+$('v3SliceZ').value !== c.d) $('v3SliceZ').value = String(c.d); $('v3SliceT').textContent = `${c.d} m`;
+    if (+$('v3CutB').value !== c.b0) $('v3CutB').value = String(Math.round(c.b0)); $('v3CutT').textContent = `${String(Math.round(c.b0) % 360).padStart(3, '0')}°`;
+    /* frame the block the first time it is shown for this scenario: centred on the sensor, the whole block in view */
+    if (V.cut.framed !== vol.sig) { V.cut.framed = vol.sig; V.cam = { ...V.cam, at: s3World(vol.o.x, vol.o.y, c.zmax * 0.35, V.ex), dist: c.R / 1000 * 3.4 }; }
+  }
+  /** Simple drawing (no WebGL): the block as flat-coloured cells, far ones first. */
+  function cut2d(g, s, vp, W, H) {
+    if (!cutShown(s)) return 0;
+    const vol = s.volume, c = cutNow(vol), key = c.key + '|' + V.ex;
+    if (V.cutQKey !== key) { V.cutQ = s3CutQuads(vol, 'lay', c.d, { k0: c.k0, k1: c.k1 }, V.ex); V.cutQKey = key; }
+    const e = s3Eye(V.cam), L = [];
+    for (const q of V.cutQ) { const P = q.p.map(p => s3Project(vp, p, W, H)); if (!P.every(p => p.visible)) continue; let dd = 0; for (const p of q.p) dd += (p[0] - e[0]) ** 2 + (p[1] - e[1]) ** 2 + (p[2] - e[2]) ** 2; L.push([dd, P, q.v]); }
+    L.sort((a, b) => b[0] - a[0]);
+    for (const [, P, v] of L) { const col = vol.colour(v); if (!col) continue; g.fillStyle = g.strokeStyle = `rgb(${col[0] | 0},${col[1] | 0},${col[2] | 0})`; g.lineWidth = 0.6; g.beginPath(); g.moveTo(P[0].x, P[0].y); for (let k = 1; k < 4; k++) g.lineTo(P[k].x, P[k].y); g.closePath(); g.fill(); g.stroke(); }
+    V.cutDrawn = { quads: L.length, k0: c.k0, k1: c.k1, b0: c.b0, b1: vol.brgs[c.k1], w: c.w, d: c.d };
+    return L.length;
   }
   // 2D fallback: the seabed as shaded wire lines, the Section curtain and coverage sheet as outlines, everything else as in WebGL.
   function draw2d(s, vp, W, H, dpr) {
@@ -46734,6 +46899,7 @@ function createView3D(ctx) {
       for (const nb of [i + 1 < N ? j * N + i + 1 : -1, j + 1 < N ? (j + 1) * N + i : -1]) { if (nb < 0 || !pr[nb].visible) continue; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(pr[nb].x, pr[nb].y); g.stroke(); }
     }
     lineSet(s, (sg, c) => { g.strokeStyle = `rgba(${c[0] * 255 | 0},${c[1] * 255 | 0},${c[2] * 255 | 0},${c[3]})`; g.beginPath(); for (let k = 0; k + 1 < sg.length; k += 2) { const a = s3Project(vp, sg[k], W, H), b = s3Project(vp, sg[k + 1], W, H); if (a.visible && b.visible) { g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); } } g.stroke(); });
+    V.cutDrawn = null; cut2d(g, s, vp, W, H);
   }
   function drawOverlay(s, vp, W, H, dpr) {
     const g = $('v3Ov').getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); V.markers = [];
@@ -46751,10 +46917,14 @@ function createView3D(ctx) {
         g.globalAlpha = 1;
       });
     }
+    // v83: the bearings of the two cut faces, at their outer top corners
+    if (V.cutDrawn && s.volume) { const o = s.volume.o, Rr = s.volume.nr * s.volume.dr, d = V.cutDrawn.d;
+      for (const b of [V.cutDrawn.b0, V.cutDrawn.b1]) { const q = s3Project(vp, s3World(o.x + Math.sin(b * Math.PI / 180) * Rr, o.y + Math.cos(b * Math.PI / 180) * Rr, d, V.ex), W, H); if (!q.visible) continue;
+        const t = `${String(Math.round(b) % 360).padStart(3, '0')}°`; g.font = 'bold 12px sans-serif'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(t, q.x + 6, q.y - 6); g.fillStyle = '#fff'; g.fillText(t, q.x + 6, q.y - 6); } }
     // north arrow (projected) and the scale words
     const b = s.bounds, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, a = s3Project(vp, s3World(cx, cy, 0, V.ex), W, H), n = s3Project(vp, s3World(cx, cy + (b.y1 - b.y0) * 0.05, 0, V.ex), W, H);
     if (a.visible && n.visible) { const ang = Math.atan2(n.x - a.x, a.y - n.y); g.save(); g.translate(W - 34, 38); g.rotate(ang); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -16); g.lineTo(7, 8); g.lineTo(0, 3); g.lineTo(-7, 8); g.closePath(); g.fill(); g.restore(); g.fillStyle = '#fff'; g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillText('N', W - 34, 64); g.textAlign = 'left'; }
-    const bits = [V.mode === 'webgl' ? null : 'Simple drawing (WebGL is off on this machine)', `Depth stretched ×${V.ex}`, s.curtain && V.showCurtain ? s.curtain.label : null, s.fanLabel && V.showCurtain ? s.fanLabel : null, s.sheet && V.showSheet ? s.sheet.label : null, s.clock || null, 'drag to turn · right-drag or Shift-drag to move · wheel to zoom'];
+    const bits = [V.mode === 'webgl' ? null : 'Simple drawing (WebGL is off on this machine)', `Depth stretched ×${V.ex}`, s.curtain && V.showCurtain && !cutShown(s) ? s.curtain.label : null, s.fanLabel && V.showCurtain && !cutShown(s) ? s.fanLabel : null, s.sheet && V.showSheet ? s.sheet.label : null, cutShown(s) && V.cutDrawn ? `${s.volume.label}; lid ${V.cutDrawn.d} m, cut ${String(Math.round(V.cutDrawn.b0) % 360).padStart(3, '0')}° to ${String(Math.round(V.cutDrawn.b1) % 360).padStart(3, '0')}°` : null, (s.volume && s.volume.status) || s.volumeStatus || null, s.clock || null, 'drag to turn · right-drag or Shift-drag to move · wheel to zoom'];
     $('v3Note').textContent = bits.filter(Boolean).join(' · ');
   }
   function savePng() {
@@ -46765,7 +46935,7 @@ function createView3D(ctx) {
   }
   // ---------------- open / close ----------------
   function open(getSpec, opts = {}) {
-    ensureDom(); V.get = getSpec; V.open = true; V.cam = null; V.spec = null; V.forceMode = opts.mode || V.forceMode;
+    ensureDom(); V.get = getSpec; V.open = true; V.cam = null; V.spec = null; V.forceMode = opts.mode || V.forceMode; V.cut.d = null;
     $('v3Shade').hidden = false; $('v3Panel').hidden = false; initGl();
     const s = getSpec(); $('v3Cur').parentElement.hidden = !(s && (s.curtain || (s.curtains && s.curtains.length))); $('v3Sheet').parentElement.hidden = !(s && s.sheet); if ($('v3SheetL')) $('v3SheetL').textContent = s && s.sheet && s.sheet.name ? s.sheet.name : 'Coverage';
     /* the depth stretch starts automatic for each opening (the deepest water about a quarter of the width); the slider changes it */
@@ -46778,7 +46948,8 @@ function createView3D(ctx) {
   return {
     open, close, isOpen: () => V.open, setEx, preset, refresh: kick, mode: () => V.mode,
     camera: () => (V.cam ? { ...V.cam, at: V.cam.at.slice() } : null), setCamera: c => { V.cam = { ...c, at: c.at.slice() }; kick(); },
-    info: () => ({ open: V.open, mode: V.mode, ex: V.ex, frames: V.frames, markers: V.markers.map(m => ({ text: m.text, x: Math.round(m.px), y: Math.round(m.py) })), note: ($('v3Note') || {}).textContent || '', err: V.lastErr, title: ($('v3Title') || {}).textContent || '', curtain: !!(V.spec && V.spec.curtain), curtains: V.spec && V.spec.curtains ? V.spec.curtains.length : 0, sheet: !!(V.spec && V.spec.sheet) }),
+    info: () => ({ volume: V.spec && V.spec.volume ? { bearings: V.spec.volume.brgs.length, busy: !!V.spec.volume.busy, refined: !!V.spec.volume.refined, label: V.spec.volume.label } : null,
+      cut: { on: V.cut.on, follow: V.cut.follow, w: V.cut.w, b0: V.cut.b0, d: V.cut.d, drawn: V.cutDrawn ? { ...V.cutDrawn } : null }, volBtn: $('v3Vol') ? !$('v3Vol').hidden : false, volBtnText: $('v3Vol') ? $('v3Vol').textContent : '', open: V.open, mode: V.mode, ex: V.ex, frames: V.frames, markers: V.markers.map(m => ({ text: m.text, x: Math.round(m.px), y: Math.round(m.py) })), note: ($('v3Note') || {}).textContent || '', err: V.lastErr, title: ($('v3Title') || {}).textContent || '', curtain: !!(V.spec && V.spec.curtain), curtains: V.spec && V.spec.curtains ? V.spec.curtains.length : 0, sheet: !!(V.spec && V.spec.sheet) }),
   };
 }
 
@@ -46921,7 +47092,7 @@ const BRAND = {
   tagline: 'Sonar tactical decision aid',
   credit: 'Created by Laurence Covell',
   logo: null,
-  version: 'v82',
+  version: 'v83',
   disclaimer: 'All platform, sonar and weapon numbers are generic placeholders for study and experiment, not operational predictions.',
 };
 // Filled in by build.mjs (the day the page was built); '' when run unbundled.
@@ -48375,42 +48546,90 @@ function secLayerImage(C, R) {
   g.putImageData(im, 0, 0); return c;
 }
 // ---------------- v79 cross-sections on every bearing ----------------
-const fanRunner = makeRunner();
+/* v83: a small pool of workers (up to 4, one fewer than the processor cores) so several bearings are worked out at once */
+const fanPool = [];
+function fanRunners() { const k = Math.max(1, Math.min(4, ((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2) - 1)); while (fanPool.length < k) fanPool.push(makeRunner()); return fanPool; }
+const fanCancel = () => fanPool.forEach(r => r.cancel());
 let fanCache = { sig: '', map: new Map() }, lastFan = null;
 function fanSig() {
   const o = secSensor(), og = activeOceanGrid(state.area);
   return JSON.stringify([state.ocean, state.bathy, terrainKey(state.area.terrain), state.area.sizeM, state.area.lat0, state.area.lon0, featuresKey(state.area), og ? og.hash || 'og' : '', Math.round(o.x), Math.round(o.y), state.sonar, state.noise, state.target.depth, state.target.TS, state.target.radiated, state.det, state.reverb, state.view.rmax, state.view.shadowFloor, state.view.maxAngle, state.view.nRays, state.rangeDep, secF()]);
 }
+/** The Section on the given bearings round the sensor (draft resolution), each through its own seabed and water, several at once; cached by bearing. */
+async function fanMany(brgs, onProgress = () => {}) {
+  const sig = fanSig(); if (sig !== fanCache.sig) fanCache = { sig, map: new Map() };
+  const o = secSensor(), T = state.area.terrain, uniform = T.type === 'flat' && !activeFeatures(state.area).length && !activeOceanGrid(state.area);
+  const keyOf = b => (uniform ? 'U' : b), todo = [...new Set(brgs.map(keyOf))].filter(k => !fanCache.map.has(k)), base = JSON.stringify(jobParams(QUALITY.draft, false));
+  let next = 0, done = 0;
+  const one = async (R, k) => {
+    const b = k === 'U' ? brgs[0] : k;
+    const bathy = T.type === 'flat' ? { ...state.bathy, type: 'flat', depth: T.depth } : radialBathy(state.area, state.bathy, o.x, o.y, b, state.view.rmax);
+    const rangeDep = !activeFeatures(state.area).length && !activeOceanGrid(state.area) ? state.rangeDep : radialWater(state.area, state.ocean, o.x, o.y, b, state.view.rmax);
+    const res = await R.run({ ...JSON.parse(base), bathy, rangeDep });
+    const env = buildEnvironment({ ...envArgs(), bathy, rangeDep }), Ra = analyse(res.field, state.sonar.depth, secF(), env);
+    if (fanCache.sig === sig) fanCache.map.set(k, { field: res.field, env, R: Ra, far1: Ra.row.maxRange1, far2: Ra.row.maxRange2 });
+  };
+  await Promise.all(fanRunners().map(async R => { while (next < todo.length) { const k = todo[next++]; await one(R, k); onProgress(++done, todo.length); } }));
+  if (fanCache.sig !== sig) throw new Error('cancelled');
+  return brgs.map(b => ({ ...fanCache.map.get(keyOf(b)), brg: b, note: uniform ? 'Flat seabed and one water column: the same on every bearing.' : '' }));
+}
 /** The Section on n bearings round the sensor (draft resolution), each through its own seabed and water. [{ brg, far1, far2 (m), img, note, field, env, R }] */
 async function fanCompute(n, onProgress = () => {}) {
-  const sig = fanSig(); if (sig !== fanCache.sig) fanCache = { sig, map: new Map() };
-  const o = secSensor(), T = state.area.terrain, uniform = T.type === 'flat' && !activeFeatures(state.area).length && !activeOceanGrid(state.area), out = [];
-  for (const [k, b] of sfnBearings(secBearing(), n).entries()) {
-    onProgress(k + 1, n);
-    let e = fanCache.map.get(uniform ? 'U' : b);
-    if (!e) {
-      const bathy = T.type === 'flat' ? { ...state.bathy, type: 'flat', depth: T.depth } : radialBathy(state.area, state.bathy, o.x, o.y, b, state.view.rmax);
-      const rangeDep = !activeFeatures(state.area).length && !activeOceanGrid(state.area) ? state.rangeDep : radialWater(state.area, state.ocean, o.x, o.y, b, state.view.rmax);
-      const res = await fanRunner.run({ ...jobParams(QUALITY.draft, false), bathy, rangeDep });
-      const env = buildEnvironment({ ...envArgs(), bathy, rangeDep }), R = analyse(res.field, state.sonar.depth, secF(), env);
-      e = { field: res.field, env, R, far1: R.row.maxRange1, far2: R.row.maxRange2 };
-      fanCache.map.set(uniform ? 'U' : b, e);
-    }
-    out.push({ ...e, brg: b, note: uniform ? 'Flat seabed and one water column: the same on every bearing.' : '' });
-  }
+  const out = await fanMany(sfnBearings(secBearing(), n), onProgress);
   for (const e of out) e.img = secLayerImage({ field: e.field, env: e.env }, e.R);
   lastFan = out; return out;
 }
 const secFan = createSecFan({
-  compute: fanCompute, cancel: () => fanRunner.cancel(), bearing: () => secBearing(), rmax: () => state.view.rmax,
+  compute: fanCompute, cancel: fanCancel, bearing: () => secBearing(), rmax: () => state.view.rmax,
   setBearing: b => { state._secBearing = b; const t = secTarget(), o = secSensor(); if (t) { const pr = pairRangeBearing(state.area, o, t); if (Math.abs(((pr.bearing - b + 540) % 360) - 180) < 0.05) state._secBearing = null; } recompute(); if (plan && plan.roleUI) plan.roleUI(); },
   fmtRange: m => (m > 0 ? `${toDisp('underwater', m).toFixed(1)} ${unitLabel('underwater')}` : 'none'), layerLabel: () => (LAYERS[state.view.layer] || {}).label || state.view.layer,
   open3d: typeof createView3D === 'function' ? list => { v3Fan = list; window.__sonarTDA.open3d('scenario', { view: 'oblique', from: 'section' }); } : null,
 });
 window.__sonarTDA.secFan = secFan; window.__sonarTDA.fanCompute = fanCompute;
+/** v83: ray paths on several bearings round the sensor (each through its own seabed and water): [{ brg, rays [{ angleDeg, pts (range, depth pairs) m, nSurf, nBot, loss }], bottom [m per 200 m] }] */
+window.__sonarTDA.fanRays = async (brgs, nRays = 40) => {
+  const o = secSensor(), T = state.area.terrain, R = fanRunners()[0], out = [];
+  for (const b of brgs) {
+    const bathy = T.type === 'flat' ? { ...state.bathy, type: 'flat', depth: T.depth } : radialBathy(state.area, state.bathy, o.x, o.y, b, state.view.rmax);
+    const rangeDep = !activeFeatures(state.area).length && !activeOceanGrid(state.area) ? state.rangeDep : radialWater(state.area, state.ocean, o.x, o.y, b, state.view.rmax);
+    const res = await R.run({ ...jobParams(QUALITY.draft, true), bathy, rangeDep, nRays }), env = buildEnvironment({ ...envArgs(), bathy, rangeDep });
+    out.push({ brg: b, rays: (res.rays || []).map(r => ({ angleDeg: r.angleDeg, pts: Array.from(r.pts), nSurf: r.nSurf, nBot: r.nBot, loss: r.loss })), bottom: Array.from({ length: Math.ceil(state.view.rmax / 200) + 1 }, (_, k) => env.bottomDepth(k * 200)) });
+  }
+  return out;
+};
 { const b = $('secFanBtn'); if (b) b.addEventListener('click', () => secFan.open()); }
 { const b = $('sec3d'); if (b && typeof createView3D !== 'function') b.hidden = true; }
 let v3Fan = null;
+/* v83: the cutaway block: the Section on 8, then 16, then 32 bearings, drawn in the 3D view as a solid block round the sensor with a wedge cut out
+   (lid = the current layer at one depth all round, cut faces = Sections, outer wall = the layer at the last range; sim/scene3d.js, ui/view3d.js) */
+let v3Vol = null, v3VolBusy = false, v3VolTok = 0, v3VolStatus = '', v3VolSeq = 0;
+function v3VolumeFrom(list, refined = false) {
+  const e0 = list[0], F = e0.field, k = state.view.layer, L = LAYERS[k], sc = (L && L.scale) || 1;
+  return { o: { ...secSensor() }, brgs: list.map(e => e.brg), nr: F.nr, nz: F.nz, dr: F.dr, dz: F.dz, zmax: F.nz * F.dz, sig: fanCache.sig, layer: k, refined,
+    fields: { lay: list.map(e => layerData({ field: e.field, env: e.env }, e.R)) },
+    bottom: list.map(e => Float32Array.from({ length: F.nr }, (_, j) => e.env.bottomDepth((j + 0.5) * F.dr))),
+    colour: v => (Number.isFinite(v) ? layerColor(k, v * sc) : null), sliceDepth: Math.round(state.target.depth || 100), key: 'vol' + (++v3VolSeq),
+    label: `Cutaway block: ${(L && L.label) || k} from ${list.length} bearings (lid = that depth all round, cut faces = Sections)` };
+}
+async function v3VolumeRun() {
+  if (v3VolBusy) return; v3VolBusy = true; const tok = ++v3VolTok, b0 = secBearing();
+  try {
+    for (const n of [8, 16, 32]) {
+      v3VolStatus = `working out ${n} bearings…`; if (view3d) view3d.refresh();
+      const list = await fanMany(sfnBearings(b0, n), (k, m) => { if (tok === v3VolTok) { v3VolStatus = `working out bearing ${k} of ${m} (${n} round)…`; if (view3d) view3d.refresh(); } });
+      if (tok !== v3VolTok) return;
+      v3Vol = v3VolumeFrom(list, n === 32); if (view3d) view3d.refresh();
+    }
+    v3VolStatus = '';
+  } catch (e) { v3VolStatus = e && e.message === 'cancelled' ? 'stopped: the scenario changed' : 'could not work out the volume: ' + (e.message || e); }
+  finally { if (tok === v3VolTok) v3VolBusy = false; if (view3d) view3d.refresh(); }
+}
+function v3VolumeSpec() {
+  if (!v3Vol) return null;
+  const sig = fanSig(); if (v3Vol.sig !== sig) return null;
+  if (v3Vol.layer !== state.view.layer) { const list = v3Vol.brgs.map(b => ({ ...(fanCache.map.get(b) || fanCache.map.get('U') || {}), brg: b })); if (list.every(e => e.field)) v3Vol = v3VolumeFrom(list, v3Vol.refined); }
+  return { ...v3Vol, busy: v3VolBusy, status: v3VolStatus ? 'Cutaway: ' + v3VolStatus : '' };
+}
 function v3CurtainImage() {
   if (!cache.field || !cache.env || !result) return null;
   const k = state.view.layer, key = [cache.sig, k, cache.stage, state.det.threshold].join('|');
@@ -48437,7 +48656,8 @@ function v3ScenarioSpec() {
   const cv = plan && plan.cover3d ? plan.cover3d() : null;
   const sheet = cv && cv.img ? { d: cv.d, img: cv.img, key: 'cov' + cv.d, label: `Coverage at ${cv.d} m${cv.fresh ? '' : ' (out of date)'}` } : null;
   return { title: v3FromSection || typeof SONAR_BUILD_TARGET !== 'undefined' ? '3D · Section' : '3D · Scenario', key: terrainKey(A.terrain) + '|' + A.sizeM, bounds: { x0: -h, y0: -h, x1: h, y1: h }, depthAt: (x, y) => terrainDepth(A, x, y), land: (x, y) => terrainIsLand(A, x, y),
-    units, lines, rings: [], buoys: [], torps: [], curtain, curtains, fanLabel: curtains.length ? `${curtains.length} sections round the sensor (Every bearing)` : '', sheet, focus: o ? { x: o.x, y: o.y, z: o.z || 0, brg } : null, live: false };
+    units, lines, rings: [], buoys: [], torps: [], curtain, curtains, fanLabel: curtains.length ? `${curtains.length} sections round the sensor (Every bearing)` : '', sheet, focus: o ? { x: o.x, y: o.y, z: o.z || 0, brg } : null, live: false,
+    volume: o ? v3VolumeSpec() : null, volumeAction: o ? () => { v3VolumeRun(); } : null, volumeBusy: v3VolBusy, volumeStatus: v3VolStatus ? 'Cutaway: ' + v3VolStatus : '' };
 }
 function v3EngageSpec() {
   const d = eng && eng.view3d ? eng.view3d() : null; if (!d) return null;

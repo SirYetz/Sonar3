@@ -1101,6 +1101,22 @@ User: "place names, eez, also military areas and other important lines, like lat
 - Tests: tests/mapfeatures.test.mjs (27); tools/worldmap2_check.mjs (24). Branding v79. Section-only page 26 MB (from 1 MB) by the user's choice.
 - Full suite (119 entries incl. worldmap2_check and mapfeatures tests): all pass (worldmap shading test rewritten for the removed baked contour lines; ocean_check timed out once under load and passes alone). Published v79: full app 1796818591-559b, standalone 1796818595-1e2d. Package sonar-tda-package-2026-12-09d.zip.
 
+## v83 — cutaway block in 3D (the sound all round in one picture) (2026-12-10)
+- User: make the 3D more continuous than the section cut-outs, without much performance cost and easy to view.
+- First try: passive/active detection envelopes as see-through solids. User: "they look more confusing". They are removed (s3Envelope gone).
+- Four options were shown as an interactive example page built from real model output off Jervis Bay (36 bearings, Plotly, not part of the app): cutaway block, 3D ray paths, stacked coverage maps, rotating sweep. User chose option 1, the **cutaway block**.
+- 3D header gains **Cutaway block**: the Section on 8 -> 16 -> 32 bearings (several at once: worker pool, cores-1 up to 4; Every bearing uses the pool too; fanMany caches per bearing).
+- The block is drawn in the Section's own layer and colours:
+  - Lid at any depth (starts at the target depth).
+  - Two cut faces, always on worked-out bearings, with their bearings labelled.
+  - Outer wall at the last range.
+- Controls: the wedge faces the viewer (Face me) or sits at Cut at; Wedge 45-180°. The camera frames the block once; the button then hides and shows it.
+- Simple drawing (no WebGL): flat-coloured cells drawn far-first.
+- app.js fanRays(brgs) hook (ray paths on several bearings) kept for the examples and a possible rays-on-faces option.
+- Tests: scene3d.test (35, the cutaway part replaces the envelope tests); NEW tools/cutaway3d_check.mjs (both builds, replaces volume3d_check). Guide 3D section and labels. docs/VIEW3D.md v83 part rewritten. Branding v83.
+- Every bearing's Show in 3D still shows its fan of Sections (the first full run caught it switching straight to the cutaway; worldmap2_check). Cutaway block then reuses those bearings from the cache.
+- Full suite (126 entries incl. cutaway3d_check): all pass. Published v83: full app 1796909485-0079, Section-only 1796909486-13b9 (index.html only; the data files are unchanged). Pushed to GitHub SirYetz/Sonar3.
+
 ## v82 — curvilinear model grids + Ocean data view (2026-12-10)
 - User's real file (his own network, cannot be shared): Check a file… gave "TDA v81 nc cdf2 OK vars 17/17 [lat lon]".
   - NetCDF 64-bit offset, about 200 MB; up to 1 GB seen.

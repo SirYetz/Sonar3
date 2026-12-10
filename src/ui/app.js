@@ -1395,42 +1395,90 @@ function secLayerImage(C, R) {
   g.putImageData(im, 0, 0); return c;
 }
 // ---------------- v79 cross-sections on every bearing ----------------
-const fanRunner = makeRunner();
+/* v83: a small pool of workers (up to 4, one fewer than the processor cores) so several bearings are worked out at once */
+const fanPool = [];
+function fanRunners() { const k = Math.max(1, Math.min(4, ((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2) - 1)); while (fanPool.length < k) fanPool.push(makeRunner()); return fanPool; }
+const fanCancel = () => fanPool.forEach(r => r.cancel());
 let fanCache = { sig: '', map: new Map() }, lastFan = null;
 function fanSig() {
   const o = secSensor(), og = activeOceanGrid(state.area);
   return JSON.stringify([state.ocean, state.bathy, terrainKey(state.area.terrain), state.area.sizeM, state.area.lat0, state.area.lon0, featuresKey(state.area), og ? og.hash || 'og' : '', Math.round(o.x), Math.round(o.y), state.sonar, state.noise, state.target.depth, state.target.TS, state.target.radiated, state.det, state.reverb, state.view.rmax, state.view.shadowFloor, state.view.maxAngle, state.view.nRays, state.rangeDep, secF()]);
 }
+/** The Section on the given bearings round the sensor (draft resolution), each through its own seabed and water, several at once; cached by bearing. */
+async function fanMany(brgs, onProgress = () => {}) {
+  const sig = fanSig(); if (sig !== fanCache.sig) fanCache = { sig, map: new Map() };
+  const o = secSensor(), T = state.area.terrain, uniform = T.type === 'flat' && !activeFeatures(state.area).length && !activeOceanGrid(state.area);
+  const keyOf = b => (uniform ? 'U' : b), todo = [...new Set(brgs.map(keyOf))].filter(k => !fanCache.map.has(k)), base = JSON.stringify(jobParams(QUALITY.draft, false));
+  let next = 0, done = 0;
+  const one = async (R, k) => {
+    const b = k === 'U' ? brgs[0] : k;
+    const bathy = T.type === 'flat' ? { ...state.bathy, type: 'flat', depth: T.depth } : radialBathy(state.area, state.bathy, o.x, o.y, b, state.view.rmax);
+    const rangeDep = !activeFeatures(state.area).length && !activeOceanGrid(state.area) ? state.rangeDep : radialWater(state.area, state.ocean, o.x, o.y, b, state.view.rmax);
+    const res = await R.run({ ...JSON.parse(base), bathy, rangeDep });
+    const env = buildEnvironment({ ...envArgs(), bathy, rangeDep }), Ra = analyse(res.field, state.sonar.depth, secF(), env);
+    if (fanCache.sig === sig) fanCache.map.set(k, { field: res.field, env, R: Ra, far1: Ra.row.maxRange1, far2: Ra.row.maxRange2 });
+  };
+  await Promise.all(fanRunners().map(async R => { while (next < todo.length) { const k = todo[next++]; await one(R, k); onProgress(++done, todo.length); } }));
+  if (fanCache.sig !== sig) throw new Error('cancelled');
+  return brgs.map(b => ({ ...fanCache.map.get(keyOf(b)), brg: b, note: uniform ? 'Flat seabed and one water column: the same on every bearing.' : '' }));
+}
 /** The Section on n bearings round the sensor (draft resolution), each through its own seabed and water. [{ brg, far1, far2 (m), img, note, field, env, R }] */
 async function fanCompute(n, onProgress = () => {}) {
-  const sig = fanSig(); if (sig !== fanCache.sig) fanCache = { sig, map: new Map() };
-  const o = secSensor(), T = state.area.terrain, uniform = T.type === 'flat' && !activeFeatures(state.area).length && !activeOceanGrid(state.area), out = [];
-  for (const [k, b] of sfnBearings(secBearing(), n).entries()) {
-    onProgress(k + 1, n);
-    let e = fanCache.map.get(uniform ? 'U' : b);
-    if (!e) {
-      const bathy = T.type === 'flat' ? { ...state.bathy, type: 'flat', depth: T.depth } : radialBathy(state.area, state.bathy, o.x, o.y, b, state.view.rmax);
-      const rangeDep = !activeFeatures(state.area).length && !activeOceanGrid(state.area) ? state.rangeDep : radialWater(state.area, state.ocean, o.x, o.y, b, state.view.rmax);
-      const res = await fanRunner.run({ ...jobParams(QUALITY.draft, false), bathy, rangeDep });
-      const env = buildEnvironment({ ...envArgs(), bathy, rangeDep }), R = analyse(res.field, state.sonar.depth, secF(), env);
-      e = { field: res.field, env, R, far1: R.row.maxRange1, far2: R.row.maxRange2 };
-      fanCache.map.set(uniform ? 'U' : b, e);
-    }
-    out.push({ ...e, brg: b, note: uniform ? 'Flat seabed and one water column: the same on every bearing.' : '' });
-  }
+  const out = await fanMany(sfnBearings(secBearing(), n), onProgress);
   for (const e of out) e.img = secLayerImage({ field: e.field, env: e.env }, e.R);
   lastFan = out; return out;
 }
 const secFan = createSecFan({
-  compute: fanCompute, cancel: () => fanRunner.cancel(), bearing: () => secBearing(), rmax: () => state.view.rmax,
+  compute: fanCompute, cancel: fanCancel, bearing: () => secBearing(), rmax: () => state.view.rmax,
   setBearing: b => { state._secBearing = b; const t = secTarget(), o = secSensor(); if (t) { const pr = pairRangeBearing(state.area, o, t); if (Math.abs(((pr.bearing - b + 540) % 360) - 180) < 0.05) state._secBearing = null; } recompute(); if (plan && plan.roleUI) plan.roleUI(); },
   fmtRange: m => (m > 0 ? `${toDisp('underwater', m).toFixed(1)} ${unitLabel('underwater')}` : 'none'), layerLabel: () => (LAYERS[state.view.layer] || {}).label || state.view.layer,
   open3d: typeof createView3D === 'function' ? list => { v3Fan = list; window.__sonarTDA.open3d('scenario', { view: 'oblique', from: 'section' }); } : null,
 });
 window.__sonarTDA.secFan = secFan; window.__sonarTDA.fanCompute = fanCompute;
+/** v83: ray paths on several bearings round the sensor (each through its own seabed and water): [{ brg, rays [{ angleDeg, pts (range, depth pairs) m, nSurf, nBot, loss }], bottom [m per 200 m] }] */
+window.__sonarTDA.fanRays = async (brgs, nRays = 40) => {
+  const o = secSensor(), T = state.area.terrain, R = fanRunners()[0], out = [];
+  for (const b of brgs) {
+    const bathy = T.type === 'flat' ? { ...state.bathy, type: 'flat', depth: T.depth } : radialBathy(state.area, state.bathy, o.x, o.y, b, state.view.rmax);
+    const rangeDep = !activeFeatures(state.area).length && !activeOceanGrid(state.area) ? state.rangeDep : radialWater(state.area, state.ocean, o.x, o.y, b, state.view.rmax);
+    const res = await R.run({ ...jobParams(QUALITY.draft, true), bathy, rangeDep, nRays }), env = buildEnvironment({ ...envArgs(), bathy, rangeDep });
+    out.push({ brg: b, rays: (res.rays || []).map(r => ({ angleDeg: r.angleDeg, pts: Array.from(r.pts), nSurf: r.nSurf, nBot: r.nBot, loss: r.loss })), bottom: Array.from({ length: Math.ceil(state.view.rmax / 200) + 1 }, (_, k) => env.bottomDepth(k * 200)) });
+  }
+  return out;
+};
 { const b = $('secFanBtn'); if (b) b.addEventListener('click', () => secFan.open()); }
 { const b = $('sec3d'); if (b && typeof createView3D !== 'function') b.hidden = true; }
 let v3Fan = null;
+/* v83: the cutaway block: the Section on 8, then 16, then 32 bearings, drawn in the 3D view as a solid block round the sensor with a wedge cut out
+   (lid = the current layer at one depth all round, cut faces = Sections, outer wall = the layer at the last range; sim/scene3d.js, ui/view3d.js) */
+let v3Vol = null, v3VolBusy = false, v3VolTok = 0, v3VolStatus = '', v3VolSeq = 0;
+function v3VolumeFrom(list, refined = false) {
+  const e0 = list[0], F = e0.field, k = state.view.layer, L = LAYERS[k], sc = (L && L.scale) || 1;
+  return { o: { ...secSensor() }, brgs: list.map(e => e.brg), nr: F.nr, nz: F.nz, dr: F.dr, dz: F.dz, zmax: F.nz * F.dz, sig: fanCache.sig, layer: k, refined,
+    fields: { lay: list.map(e => layerData({ field: e.field, env: e.env }, e.R)) },
+    bottom: list.map(e => Float32Array.from({ length: F.nr }, (_, j) => e.env.bottomDepth((j + 0.5) * F.dr))),
+    colour: v => (Number.isFinite(v) ? layerColor(k, v * sc) : null), sliceDepth: Math.round(state.target.depth || 100), key: 'vol' + (++v3VolSeq),
+    label: `Cutaway block: ${(L && L.label) || k} from ${list.length} bearings (lid = that depth all round, cut faces = Sections)` };
+}
+async function v3VolumeRun() {
+  if (v3VolBusy) return; v3VolBusy = true; const tok = ++v3VolTok, b0 = secBearing();
+  try {
+    for (const n of [8, 16, 32]) {
+      v3VolStatus = `working out ${n} bearings…`; if (view3d) view3d.refresh();
+      const list = await fanMany(sfnBearings(b0, n), (k, m) => { if (tok === v3VolTok) { v3VolStatus = `working out bearing ${k} of ${m} (${n} round)…`; if (view3d) view3d.refresh(); } });
+      if (tok !== v3VolTok) return;
+      v3Vol = v3VolumeFrom(list, n === 32); if (view3d) view3d.refresh();
+    }
+    v3VolStatus = '';
+  } catch (e) { v3VolStatus = e && e.message === 'cancelled' ? 'stopped: the scenario changed' : 'could not work out the volume: ' + (e.message || e); }
+  finally { if (tok === v3VolTok) v3VolBusy = false; if (view3d) view3d.refresh(); }
+}
+function v3VolumeSpec() {
+  if (!v3Vol) return null;
+  const sig = fanSig(); if (v3Vol.sig !== sig) return null;
+  if (v3Vol.layer !== state.view.layer) { const list = v3Vol.brgs.map(b => ({ ...(fanCache.map.get(b) || fanCache.map.get('U') || {}), brg: b })); if (list.every(e => e.field)) v3Vol = v3VolumeFrom(list, v3Vol.refined); }
+  return { ...v3Vol, busy: v3VolBusy, status: v3VolStatus ? 'Cutaway: ' + v3VolStatus : '' };
+}
 function v3CurtainImage() {
   if (!cache.field || !cache.env || !result) return null;
   const k = state.view.layer, key = [cache.sig, k, cache.stage, state.det.threshold].join('|');
@@ -1457,7 +1505,8 @@ function v3ScenarioSpec() {
   const cv = plan && plan.cover3d ? plan.cover3d() : null;
   const sheet = cv && cv.img ? { d: cv.d, img: cv.img, key: 'cov' + cv.d, label: `Coverage at ${cv.d} m${cv.fresh ? '' : ' (out of date)'}` } : null;
   return { title: v3FromSection || typeof SONAR_BUILD_TARGET !== 'undefined' ? '3D · Section' : '3D · Scenario', key: terrainKey(A.terrain) + '|' + A.sizeM, bounds: { x0: -h, y0: -h, x1: h, y1: h }, depthAt: (x, y) => terrainDepth(A, x, y), land: (x, y) => terrainIsLand(A, x, y),
-    units, lines, rings: [], buoys: [], torps: [], curtain, curtains, fanLabel: curtains.length ? `${curtains.length} sections round the sensor (Every bearing)` : '', sheet, focus: o ? { x: o.x, y: o.y, z: o.z || 0, brg } : null, live: false };
+    units, lines, rings: [], buoys: [], torps: [], curtain, curtains, fanLabel: curtains.length ? `${curtains.length} sections round the sensor (Every bearing)` : '', sheet, focus: o ? { x: o.x, y: o.y, z: o.z || 0, brg } : null, live: false,
+    volume: o ? v3VolumeSpec() : null, volumeAction: o ? () => { v3VolumeRun(); } : null, volumeBusy: v3VolBusy, volumeStatus: v3VolStatus ? 'Cutaway: ' + v3VolStatus : '' };
 }
 function v3EngageSpec() {
   const d = eng && eng.view3d ? eng.view3d() : null; if (!d) return null;

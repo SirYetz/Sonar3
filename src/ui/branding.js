@@ -6,7 +6,7 @@ export const BRAND = {
   tagline: 'Sonar tactical decision aid',
   credit: 'Created by Laurence Covell',
   logo: null,
-  version: 'v82',
+  version: 'v83',
   disclaimer: 'All platform, sonar and weapon numbers are generic placeholders for study and experiment, not operational predictions.',
 };
 // Filled in by build.mjs (the day the page was built); '' when run unbundled.

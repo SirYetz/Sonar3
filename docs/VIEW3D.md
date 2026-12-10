@@ -27,3 +27,48 @@ WebGL 1, `alpha: false`, `preserveDrawingBuffer: true` (for Save picture). Three
 
 ## Not yet (board guesses)
 A fan of curtains every 30° as an option; red's own picture in 3D (only with truth).
+
+
+## v83: cutaway block (the sound all round, in one picture)
+**Why.** The user wanted the 3D view to show the sound continuously, not as a few Section curtains, "without sacrificing too much performance,
+and still easy to view". A first try drew passive/active detection envelopes as see-through solids; the user found them confusing. Four ways
+were then shown side by side as interactive examples from real model output off Jervis Bay (cutaway block, 3D ray paths, stacked coverage
+maps, rotating sweep). The user chose the **cutaway block**, and the envelopes were removed.
+
+**What.** The 3D header has a **Cutaway block** button (Scenario and Section 3D, both builds). It computes the Section on 8 bearings round the
+sensor, then 16, then 32 (`fanMany` in app.js). Results are cached by bearing and shared with Every bearing. Up to 4 bearings run at once on
+a pool of workers (cores − 1, capped at 4), which Every bearing now uses too. `v3VolumeFrom` packs the bearings into a volume,
+`{ o, brgs, nr, nz, dr, dz, fields { lay }, bottom }`, where `lay` is the Section's current layer, coloured with the Section's own colours.
+
+The block is a cylinder round the sensor out to the Section's range, from the lid down to the seabed, with a wedge cut out. Parts, in
+sim/scene3d.js:
+* **Lid**: `s3VolSlice` at the lid depth, with the wedge left clear. A 512² texture, blended between bearings.
+* **Two cut faces**: `s3CutFace`. These are the worked-out Sections on the bearings either side of the wedge, from the lid down to the
+  seabed. The wedge always snaps to worked-out bearings, so the faces are never blended.
+* **Outer wall**: `s3WallImage` on `s3Wall`, the layer at the last range all round outside the wedge.
+
+All parts are opaque, depth-tested, nearest-sampled textures. The bearings of the faces are written at their top corners.
+
+Controls:
+* **Lid at**: the lid depth; it starts at the target depth.
+* **Face me** (default on): the middle of the wedge stays on the bearing from the sensor to the camera.
+* **Cut at**: a fixed bearing; moving it unticks Face me.
+* **Wedge**: 45, 90, 135 or 180°.
+
+The camera frames the block once per scenario. The button then hides and shows it. The Section curtain and the Every-bearing fan are not drawn
+while the block is shown, because they lie inside it.
+
+Without WebGL, `s3CutQuads` gives about 7 k flat-coloured cells, drawn far-first.
+
+**Speed.** On the 2-core sandbox, at a real-seabed position off Jervis Bay: about 12 s to the first picture and about 40 s to 32 bearings.
+Building the pictures takes a few ms; the lid rebuilds as its slider moves.
+
+**Tests.** tests/scene3d.test.mjs checks the wedge test, bearing interpolation, face and wall images, the lid with its wedge, the wall mesh, and
+the simple-drawing cells. tools/cutaway3d_check.mjs runs in both builds and checks:
+* the progressive passes, with the block on screen;
+* faces on worked-out bearings, and the lid at the target depth;
+* framing, the wedge facing the viewer and turning with the view;
+* the lid slider, Cut at and Wedge;
+* re-colouring on a layer change, and hide/show;
+* the simple drawing with WebGL off;
+* the block dropped after a scenario change.

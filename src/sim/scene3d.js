@@ -128,3 +128,97 @@ export function s3Pick(projected, px, py, maxPx = 14) {
   for (const m of projected) { if (!m.visible) continue; const d = (m.px - px) ** 2 + (m.py - py) ** 2; if (d < bd) { bd = d; best = m; } }
   return best;
 }
+
+// ---------------- v83 cutaway block ----------------
+// A volume is the Section on K bearings round a sensor: { o {x, y}, brgs [deg, ascending, equally spaced from brgs[0]], nr, nz, dr, dz (m, cell
+// centres at (j + 0.5) dr, (i + 0.5) dz), fields { lay: [Float32Array nz*nr per bearing] (the current Section layer), ... }, bottom [Float32Array nr
+// per bearing] (m) }. The cutaway draws it as a solid block round the sensor with a wedge cut out: the LID (the field at one depth all round,
+// interpolated between bearings), two CUT FACES (the computed Sections on the bearings either side of the wedge, from the lid down to the seabed)
+// and the OUTER WALL (the field at the last range, all round outside the wedge). Bearings inside the wedge: b0 <= brg < b0 + w (mod 360).
+/** True if bearing brg (deg) is inside the wedge that starts at b0 and is w degrees wide (clockwise). */
+export const s3InWedge = (brg, b0, w) => w > 0 && ((((brg - b0) % 360) + 360) % 360) < w;
+/** Interpolation weights round the circle for bearing brg: [k0, k1, t]. */
+function s3Bi(vol, brg) {
+  const K = vol.brgs.length, bi = ((((brg - vol.brgs[0]) / 360 * K) % K) + K) % K, k0 = Math.floor(bi) % K;
+  return [k0, (k0 + 1) % K, bi - Math.floor(bi)];
+}
+/** Field f at bearing brg (interpolated), row i, column j; null below the seabed or with no value. */
+export function s3VolValue(vol, f, brg, i, j) {
+  const [k0, k1, t] = s3Bi(vol, brg), z = (i + 0.5) * vol.dz;
+  if (z > vol.bottom[k0][j] * (1 - t) + vol.bottom[k1][j] * t) return null;
+  const a = vol.fields[f][k0][i * vol.nr + j], b = vol.fields[f][k1][i * vol.nr + j];
+  if (!Number.isFinite(a) && !Number.isFinite(b)) return null;
+  return !Number.isFinite(a) ? b : !Number.isFinite(b) ? a : a + (b - a) * t;
+}
+/** Seabed depth at bearing brg (interpolated) and column j (m). */
+export function s3VolBottom(vol, brg, j) { const [k0, k1, t] = s3Bi(vol, brg); return vol.bottom[k0][j] * (1 - t) + vol.bottom[k1][j] * t; }
+/** Row of depth d (m) in the volume. */
+const s3Row = (vol, d) => Math.max(0, Math.min(vol.nz - 1, Math.floor(d / vol.dz)));
+/**
+ * A cut face: the computed Section on bearing index k as RGBA (nr wide, nz high, row 0 = the surface), transparent above the lid depth d and below
+ * the seabed. Drawn on s3Curtain(o, brgs[k], nr * dr, nz * dz).
+ */
+export function s3CutFace(vol, f, k, d, colour) {
+  const { nr, nz } = vol, out = new Uint8ClampedArray(nr * nz * 4), A = vol.fields[f][k], B = vol.bottom[k], i0 = s3Row(vol, d);
+  for (let i = i0; i < nz; i++) for (let j = 0; j < nr; j++) {
+    if ((i + 0.5) * vol.dz > B[j]) continue; const v = A[i * nr + j]; if (!Number.isFinite(v)) continue; const c = colour(v); if (!c) continue;
+    const o = (i * nr + j) * 4; out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;
+  }
+  return out;
+}
+/**
+ * The outer wall as RGBA (nb wide: bearings from b0 to b0 + span, clockwise; nz high), the field at the last range, transparent above the lid
+ * depth d and below the seabed. Drawn on s3Wall(o, nr * dr, b0, span, nz * dz, ex, nb).
+ */
+export function s3WallImage(vol, f, b0, span, nb, d, colour) {
+  const { nr, nz } = vol, out = new Uint8ClampedArray(nb * nz * 4), j = nr - 1, i0 = s3Row(vol, d);
+  for (let c = 0; c < nb; c++) { const brg = b0 + span * (c + 0.5) / nb;
+    for (let i = i0; i < nz; i++) { const v = s3VolValue(vol, f, brg, i, j); if (v == null) continue; const col = colour(v); if (!col) continue; const o = (i * nb + c) * 4; out[o] = col[0]; out[o + 1] = col[1]; out[o + 2] = col[2]; out[o + 3] = 255; } }
+  return out;
+}
+/** Mesh of a vertical cylinder wall of radius R (m) round o from bearing b0 clockwise through span degrees, surface to zmax: { pos, uv, idx }. */
+export function s3Wall(o, R, b0, span, zmax, ex, nb = 96) {
+  const N = nb + 1, pos = new Float32Array(N * 6), uv = new Float32Array(N * 4), idx = new Uint16Array(nb * 6);
+  for (let c = 0; c < N; c++) { const b = (b0 + span * c / nb) * S3_DEG, x = o.x + Math.sin(b) * R, y = o.y + Math.cos(b) * R; pos.set(s3World(x, y, 0, ex), c * 6); pos.set(s3World(x, y, zmax, ex), c * 6 + 3); uv.set([c / nb, 0, c / nb, 1], c * 4); }
+  let q = 0; for (let c = 0; c < nb; c++) { const a = 2 * c, e = a + 2; idx[q++] = a; idx[q++] = a + 1; idx[q++] = e + 1; idx[q++] = a; idx[q++] = e + 1; idx[q++] = e; }
+  return { pos, uv, idx };
+}
+/**
+ * The cutaway as flat-coloured quads for the simple (no WebGL) drawing: [{ p: [4 world points], v }] for the lid (nb bearings x nq ranges outside
+ * the wedge), the two cut faces and the outer wall (nq ranges / nb bearings x mz depth rows from the lid down), skipping cells below the seabed.
+ * cut { k0, k1 } are the bearing indices of the two faces (b0 = brgs[k0], wedge width = brgs[k1] - brgs[k0], clockwise).
+ */
+export function s3CutQuads(vol, f, d, cut, ex, nb = 72, nq = 40, mz = 32) {
+  const out = [], { o, nr, nz, dr, dz } = vol, R = nr * dr, b0 = vol.brgs[cut.k0], w = ((vol.brgs[cut.k1] - b0) % 360 + 360) % 360 || 360, span = 360 - w, bs = b0 + w;
+  const W = (r, b, z) => s3World(o.x + Math.sin(b * S3_DEG) * r, o.y + Math.cos(b * S3_DEG) * r, z, ex), i0 = s3Row(vol, d), ZR = Math.max(1, Math.ceil((nz - i0) / mz)), JR = Math.max(1, Math.ceil(nr / nq));
+  if (span > 0) for (let a = 0; a < nb; a++) { const ba = bs + span * a / nb, bb = bs + span * (a + 1) / nb, bm = (ba + bb) / 2;
+    for (let j = 0; j < nr; j += JR) { const jm = Math.min(nr - 1, j + (JR >> 1)); if (d > s3VolBottom(vol, bm, jm)) continue; const v = s3VolValue(vol, f, bm, i0, jm); if (v == null) continue; const r0 = j * dr, r1 = Math.min(R, (j + JR) * dr);
+      out.push({ p: [W(r0, ba, d), W(r1, ba, d), W(r1, bb, d), W(r0, bb, d)], v }); } }
+  for (const k of [cut.k0, cut.k1]) { const b = vol.brgs[k];
+    for (let i = i0; i < nz; i += ZR) for (let j = 0; j < nr; j += JR) { const im = Math.min(nz - 1, i + (ZR >> 1)), jm = Math.min(nr - 1, j + (JR >> 1)); if ((im + 0.5) * dz > vol.bottom[k][jm]) continue; const v = vol.fields[f][k][im * nr + jm]; if (!Number.isFinite(v)) continue;
+      const z0 = Math.max(d, i * dz), z1 = Math.min(nz * dz, (i + ZR) * dz), r0 = j * dr, r1 = Math.min(R, (j + JR) * dr); out.push({ p: [W(r0, b, z0), W(r1, b, z0), W(r1, b, z1), W(r0, b, z1)], v }); } }
+  if (span > 0) for (let a = 0; a < nb; a++) { const ba = bs + span * a / nb, bb = bs + span * (a + 1) / nb, bm = (ba + bb) / 2;
+    for (let i = i0; i < nz; i += ZR) { const im = Math.min(nz - 1, i + (ZR >> 1)), v = s3VolValue(vol, f, bm, im, nr - 1); if (v == null) continue; const z0 = Math.max(d, i * dz), z1 = Math.min(nz * dz, (i + ZR) * dz);
+      out.push({ p: [W(R, ba, z0), W(R, bb, z0), W(R, bb, z1), W(R, ba, z1)], v }); } }
+  return out;
+}
+/**
+ * A horizontal slice of the volume at depth d as RGBA (size x size, covering the square of half-width rmax round the sensor; row 0 = north):
+ * colour(v) -> [r, g, b] for field f, transparent outside the circle, below the seabed and (v83 cutaway) inside the wedge cut { b0, w } if given.
+ */
+export function s3VolSlice(vol, f, d, size, colour, cut = null) {
+  const K = vol.brgs.length, rmax = vol.nr * vol.dr, out = new Uint8ClampedArray(size * size * 4), i = Math.max(0, Math.min(vol.nz - 1, Math.floor(d / vol.dz)));
+  for (let py = 0; py < size; py++) for (let px = 0; px < size; px++) {
+    const e = ((px + 0.5) / size * 2 - 1) * rmax, n = (1 - (py + 0.5) / size * 2) * rmax, r = Math.hypot(e, n);
+    if (r >= rmax) continue;
+    const brg = (Math.atan2(e, n) / S3_DEG + 360) % 360; if (cut && s3InWedge(brg, cut.b0, cut.w)) continue;
+    const bi = (((brg - vol.brgs[0]) / 360 * K) % K + K) % K, j = Math.min(vol.nr - 1, Math.max(0, Math.floor(r / vol.dr)));
+    const k0 = Math.floor(bi) % K, k1 = (k0 + 1) % K, t = bi - Math.floor(bi);
+    if (d > vol.bottom[k0][j] * (1 - t) + vol.bottom[k1][j] * t) continue;
+    const a = vol.fields[f][k0][i * vol.nr + j], b = vol.fields[f][k1][i * vol.nr + j];
+    if (!Number.isFinite(a) && !Number.isFinite(b)) continue;
+    const v = !Number.isFinite(a) ? b : !Number.isFinite(b) ? a : a + (b - a) * t, c = colour(v); if (!c) continue;
+    const o = (py * size + px) * 4; out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;
+  }
+  return out;
+}

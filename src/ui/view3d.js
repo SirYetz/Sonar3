@@ -5,8 +5,10 @@
 //     units [{ id, name, x, y, z (m, + down, - altitude), side 'blue'|'red'|'other', kind, alive, note }], buoys [{ x, y }], torps [{ x, y, z, side }],
 //     lines [{ pts [[x, y, d]], rgba [r, g, b, a] 0-1 }], rings [{ x, y, r, rgba }],
 //     curtain { o {x, y}, brg deg, rmax m, zmax m, img canvas, key, label } | null, sheet { d m, img canvas, key, label } | null,
-//     focus { x, y, z, brg } | null, clock text | null }
-import { s3World, s3ViewProj, s3Project, s3Preset, s3Terrain, s3Curtain, s3Sheet, s3Polyline, s3Ring, s3SurfaceGrid, s3Pick, s3AutoEx } from '../sim/scene3d.js';
+//     focus { x, y, z, brg } | null, clock text | null,
+//     v83: volume (sim/scene3d.js volume + { key, sig, label, colour(v) -> rgb | null, sliceDepth m, zmax m, status text }) | null, volumeAction() | null
+//     (works out the Section all round), drawn as the CUTAWAY BLOCK: a solid cylinder round the sensor with a wedge cut out (lid, two cut faces, outer wall).
+import { s3World, s3ViewProj, s3Project, s3Preset, s3Terrain, s3Curtain, s3Sheet, s3Polyline, s3Ring, s3SurfaceGrid, s3Pick, s3AutoEx, s3VolSlice, s3CutFace, s3WallImage, s3Wall, s3CutQuads, s3Eye } from '../sim/scene3d.js';
 
 const V3_CSS = `#v3Shade{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:80}
 #v3Shade[hidden],#v3Panel[hidden]{display:none}
@@ -44,10 +46,10 @@ function v3Program(gl, vs, fs) {
 }
 const v3Buf = (gl, data, target = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, gl.STATIC_DRAW); return b; };
 function v3Attr(gl, loc, buf, size) { if (loc < 0) return; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); }
-function v3Tex(gl, img) {
+function v3Tex(gl, img, nearest = false) {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : gl.LINEAR], [gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   return t;
 }
 
@@ -60,7 +62,8 @@ export function v3Segs(segs, rgba) { const pos = new Float32Array(segs.length * 
  */
 export function createView3D(ctx) {
   const V = { open: false, get: null, spec: null, ex: V3_EX_DEFAULT, cam: null, gl: null, mode: null, progs: null, terr: null, terrKey: '', cur: null, curKey: '', sheet: null, sheetKey: '',
-    raf: 0, drag: null, markers: [], frames: 0, showCurtain: true, showSheet: true, showLabels: true, lastErr: null, forceMode: null, pinch: null };
+    raf: 0, drag: null, markers: [], frames: 0, showCurtain: true, showSheet: true, showLabels: true, lastErr: null, forceMode: null, pinch: null,
+    cut: { on: true, d: null, b0: null, w: 90, follow: true, framed: '' }, cutImg: {}, cutQ: null, cutQKey: '', cutDrawn: null };
   const $ = id => document.getElementById(id);
   function ensureDom() {
     if ($('v3Panel')) return;
@@ -71,6 +74,11 @@ export function createView3D(ctx) {
 <button type="button" data-v="oblique" title="Look across the area from the south-west">Oblique</button><button type="button" data-v="overhead" title="Straight down, north up">Overhead</button><button type="button" data-v="sensor" title="From behind the sensor, looking along the Section bearing">From the sensor</button>
 <label title="Depths are stretched so the water column can be seen (an area is often 50-100 times wider than the sea is deep). It starts so the deepest water is about a quarter of the width">Depth ×<input type="range" id="v3Ex" min="1" max="50" step="1" value="${V3_EX_DEFAULT}" style="width:110px"><span id="v3ExTxt">${V3_EX_DEFAULT}</span></label>
 <label><input type="checkbox" id="v3Cur" checked> Section</label><label><input type="checkbox" id="v3Sheet" checked> <span id="v3SheetL">Coverage</span></label><label><input type="checkbox" id="v3Lab" checked> Labels</label>
+<button type="button" id="v3Vol" hidden title="The sound all round the sensor as a solid block with a wedge cut out: the lid is the Section layer at one depth all round, the cut faces are Sections on two bearings. The Section is worked out on 8, then 16, then 32 bearings">Cutaway block</button>
+<span id="v3VolC" hidden><label title="The lid: the current Section layer at this depth all round the sensor">Lid at <input type="range" id="v3SliceZ" min="0" max="1000" step="5" value="100" style="width:110px"> <span id="v3SliceT">100 m</span></label>
+<label title="Bearing of the first cut face (the wedge runs clockwise from it). The cut faces are always on bearings that were worked out">Cut at <input type="range" id="v3CutB" min="0" max="359" step="1" value="180" style="width:100px"> <span id="v3CutT">180°</span></label>
+<label title="How much of the block is cut away">Wedge <select id="v3CutW"><option value="45">45°</option><option value="90" selected>90°</option><option value="135">135°</option><option value="180">180°</option></select></label>
+<label title="Keep the wedge turned towards you as you move round the block"><input type="checkbox" id="v3CutF" checked> Face me</label></span>
 <span class="sp"></span><button type="button" id="v3Png" title="Save what you see as a picture">Save picture</button><button type="button" id="v3Close" title="Close (Esc)">Close</button></div>
 <div id="v3Wrap"><canvas id="v3Gl"></canvas><canvas id="v3Ov"></canvas><div id="v3Note"></div><div id="v3Tip" hidden></div></div>`;
     document.body.appendChild(p);
@@ -80,6 +88,11 @@ export function createView3D(ctx) {
     $('v3Cur').addEventListener('change', e => { V.showCurtain = e.target.checked; kick(); });
     $('v3Sheet').addEventListener('change', e => { V.showSheet = e.target.checked; kick(); });
     $('v3Lab').addEventListener('change', e => { V.showLabels = e.target.checked; kick(); });
+    $('v3Vol').addEventListener('click', () => { const s = V.spec || (V.get && V.get()); if (!s) return; if (s.volume && !(s.volumeBusy || s.volume.busy) && s.volume.refined) V.cut.on = !V.cut.on; else if (s.volumeAction) { V.cut.on = true; s.volumeAction(); } kick(); });
+    $('v3SliceZ').addEventListener('input', e => { V.cut.d = +e.target.value; $('v3SliceT').textContent = `${V.cut.d} m`; kick(); });
+    $('v3CutB').addEventListener('input', e => { V.cut.b0 = +e.target.value; V.cut.follow = false; $('v3CutF').checked = false; kick(); });
+    $('v3CutW').addEventListener('change', e => { V.cut.w = +e.target.value; kick(); });
+    $('v3CutF').addEventListener('change', e => { V.cut.follow = e.target.checked; kick(); });
     $('v3Png').addEventListener('click', savePng);
     document.addEventListener('keydown', e => { if (V.open && e.key === 'Escape') close(); });
     bindPointer($('v3Wrap'));
@@ -143,6 +156,7 @@ export function createView3D(ctx) {
     let s = null; try { s = V.get(); } catch (e) { V.lastErr = String(e.message || e); }
     if (!s) { $('v3Note').textContent = 'Nothing to show yet.'; return; }
     V.spec = s; if (!V.cam) V.cam = s3Preset('oblique', s.bounds, s.focus, V.ex, V.maxD || 0);
+    cutUi(s);
     $('v3Title').textContent = s.title || '3D view';
     const { W, H, dpr } = size(), { vp } = s3ViewProj(V.cam, W / H);
     if (V.mode === 'webgl') drawGl(s, vp, W, H, dpr); else draw2d(s, vp, W, H, dpr);
@@ -162,6 +176,7 @@ export function createView3D(ctx) {
     gl.useProgram(P.lit.p); gl.uniformMatrix4fv(P.lit.loc.um, false, vp); v3Attr(gl, P.lit.loc.p, V.terr.p, 3); v3Attr(gl, P.lit.loc.n, V.terr.n, 3); v3Attr(gl, P.lit.loc.c, V.terr.c, 3);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, V.terr.i); gl.drawElements(gl.TRIANGLES, V.terr.count, gl.UNSIGNED_SHORT, 0);
     if (P.lit.loc.n >= 0) gl.disableVertexAttribArray(P.lit.loc.n);
+    cutGl(gl, P, vp, s);
     // lines (routes, drop lines, rays, grid) with depth test
     const segs = [], cols = [];
     const add = (sg, rgba) => { for (const p of sg) { segs.push(p); cols.push(rgba); } };
@@ -169,8 +184,9 @@ export function createView3D(ctx) {
     if (segs.length) drawLines(gl, P.col, vp, segs, cols);
     // translucent things last, no depth writes
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-    if (V.showCurtain && s.curtain && s.curtain.img) texQuad(gl, P.tex, vp, 'cur', s.curtain.key + '|' + V.ex, () => s3Curtain(s.curtain.o, s.curtain.brg, s.curtain.rmax, s.curtain.zmax, V.ex), s.curtain.img, 0.92);
-    if (V.showCurtain && s.curtains) s.curtains.forEach((C, i) => { if (C.img) texQuad(gl, P.tex, vp, 'fan' + i, C.key + '|' + V.ex, () => s3Curtain(C.o, C.brg, C.rmax, C.zmax, V.ex), C.img, 0.85); });
+    const cutOn = cutShown(s);
+    if (!cutOn && V.showCurtain && s.curtain && s.curtain.img) texQuad(gl, P.tex, vp, 'cur', s.curtain.key + '|' + V.ex, () => s3Curtain(s.curtain.o, s.curtain.brg, s.curtain.rmax, s.curtain.zmax, V.ex), s.curtain.img, 0.92);
+    if (!cutOn && V.showCurtain && s.curtains) s.curtains.forEach((C, i) => { if (C.img) texQuad(gl, P.tex, vp, 'fan' + i, C.key + '|' + V.ex, () => s3Curtain(C.o, C.brg, C.rmax, C.zmax, V.ex), C.img, 0.85); });
     if (V.showSheet && s.sheet && s.sheet.img) texQuad(gl, P.tex, vp, 'sheet', s.sheet.key + '|' + V.ex + '|' + s.sheet.d, () => s3Sheet(s.bounds, s.sheet.d, V.ex), s.sheet.img, 0.6);
     // sea surface
     const b = s.bounds, sp = s3Sheet(b, 0, V.ex), surf = [sp.pos.subarray(0, 3), sp.pos.subarray(3, 6), sp.pos.subarray(6, 9), sp.pos.subarray(0, 3), sp.pos.subarray(6, 9), sp.pos.subarray(9, 12)];
@@ -192,7 +208,7 @@ export function createView3D(ctx) {
       if (Math.abs(u.z || 0) > 1) add([s3World(u.x, u.y, 0, V.ex), s3World(u.x, u.y, u.z, V.ex)], [c[0], c[1], c[2], 0.7]);
       if (u.kind === 'submarine' && Number.isFinite(sea)) add([s3World(u.x, u.y, u.z, V.ex), s3World(u.x, u.y, sea, V.ex)], [c[0], c[1], c[2], 0.2]);
     }
-    if (V.showCurtain && s.curtain) { const C = s.curtain, b2 = C.brg * Math.PI / 180, ex = C.o.x + Math.sin(b2) * C.rmax, ey = C.o.y + Math.cos(b2) * C.rmax; add(s3Polyline([[C.o.x, C.o.y, 0], [ex, ey, 0], [ex, ey, C.zmax], [C.o.x, C.o.y, C.zmax], [C.o.x, C.o.y, 0]], V.ex), [1, 0.82, 0.4, 0.8]); }
+    if (V.showCurtain && s.curtain && !cutShown(s)) { const C = s.curtain, b2 = C.brg * Math.PI / 180, ex = C.o.x + Math.sin(b2) * C.rmax, ey = C.o.y + Math.cos(b2) * C.rmax; add(s3Polyline([[C.o.x, C.o.y, 0], [ex, ey, 0], [ex, ey, C.zmax], [C.o.x, C.o.y, C.zmax], [C.o.x, C.o.y, 0]], V.ex), [1, 0.82, 0.4, 0.8]); }
   }
   function drawLines(gl, prog, vp, segs, cols) {
     const pos = new Float32Array(segs.length * 3), col = new Float32Array(segs.length * 4); segs.forEach((p, i) => { pos.set(p, i * 3); col.set(cols[i], i * 4); });
@@ -205,14 +221,68 @@ export function createView3D(ctx) {
     const bp = v3Buf(gl, pos), bc = v3Buf(gl, col); gl.useProgram(prog.p); gl.uniformMatrix4fv(prog.loc.um, false, vp); v3Attr(gl, prog.loc.p, bp, 3); v3Attr(gl, prog.loc.c, bc, 4);
     gl.drawArrays(gl.TRIANGLES, 0, pts.length); gl.disableVertexAttribArray(prog.loc.c); gl.deleteBuffer(bp); gl.deleteBuffer(bc);
   }
-  function texQuad(gl, prog, vp, slot, key, build, img, alpha) {
+  function texQuad(gl, prog, vp, slot, key, build, img, alpha, nearest = false) {
     const S = V[slot + 'Gl'] || (V[slot + 'Gl'] = {});
     if (S.key !== key || S.img !== img) {
       if (S.bufs) S.bufs.forEach(b => gl.deleteBuffer(b)); if (S.tex) gl.deleteTexture(S.tex);
-      const g = build(); S.p = v3Buf(gl, g.pos); S.t = v3Buf(gl, g.uv); S.i = v3Buf(gl, g.idx, gl.ELEMENT_ARRAY_BUFFER); S.n = g.idx.length; S.bufs = [S.p, S.t, S.i]; S.tex = v3Tex(gl, img); S.key = key; S.img = img;
+      const g = build(); S.p = v3Buf(gl, g.pos); S.t = v3Buf(gl, g.uv); S.i = v3Buf(gl, g.idx, gl.ELEMENT_ARRAY_BUFFER); S.n = g.idx.length; S.bufs = [S.p, S.t, S.i]; S.tex = v3Tex(gl, img, nearest); S.key = key; S.img = img;
     }
     gl.useProgram(prog.p); gl.uniformMatrix4fv(prog.loc.um, false, vp); gl.uniform1f(prog.loc.ua, alpha); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.tex); gl.uniform1i(prog.loc.us, 0);
     v3Attr(gl, prog.loc.p, S.p, 3); v3Attr(gl, prog.loc.t, S.t, 2); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, S.i); gl.drawElements(gl.TRIANGLES, S.n, gl.UNSIGNED_SHORT, 0); gl.disableVertexAttribArray(prog.loc.t);
+  }
+  // ---------------- v83 cutaway block ----------------
+  const cutShown = s => !!(s && s.volume && V.cut.on);
+  const toCanvas = (rgba, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h); im.data.set(rgba); g.putImageData(im, 0, 0); return c; };
+  /** The current cut: lid depth, the two face bearing indices (snapped to worked-out bearings), the wedge start and width. */
+  function cutNow(vol) {
+    const K = vol.brgs.length, step = 360 / K, R = vol.nr * vol.dr, zmax = vol.nz * vol.dz;
+    if (V.cut.d == null) V.cut.d = Math.max(0, Math.min(zmax, Math.round(vol.sliceDepth || 100)));
+    const w = Math.max(step, Math.round(V.cut.w / step) * step);
+    if (V.cut.follow || V.cut.b0 == null) {
+      /* turn the wedge towards the camera: its middle on the bearing from the sensor to the eye */
+      const e = s3Eye(V.cam), brg = (Math.atan2(e[0] * 1000 - vol.o.x, -e[2] * 1000 - vol.o.y) / Math.PI * 180 + 360) % 360; V.cut.b0 = Math.round(((brg - w / 2) % 360 + 360) % 360);
+    }
+    const k0 = ((Math.round((V.cut.b0 - vol.brgs[0]) / step) % K) + K) % K, k1 = (k0 + Math.round(w / step)) % K;
+    return { K, R, zmax, d: Math.min(V.cut.d, zmax), k0, k1, b0: vol.brgs[k0], w, key: [vol.key, Math.min(V.cut.d, zmax), k0, w].join('|') };
+  }
+  function cutImages(vol, c) {
+    const I = V.cutImg; if (I.vol !== vol.key) { V.cutImg = { vol: vol.key, faces: {} }; return cutImages(vol, c); }
+    if (I.lidKey !== c.key) { I.lid = toCanvas(s3VolSlice(vol, 'lay', c.d, 512, vol.colour, { b0: c.b0, w: c.w }), 512, 512); I.lidKey = c.key;
+      const span = 360 - c.w, nb = Math.max(8, Math.round(240 * span / 360)); I.nb = nb; I.wall = span > 0 ? toCanvas(s3WallImage(vol, 'lay', c.b0 + c.w, span, nb, c.d, vol.colour), nb, vol.nz) : null; }
+    for (const k of [c.k0, c.k1]) { const fk = k + '|' + c.d; if (!I.faces[fk]) I.faces[fk] = toCanvas(s3CutFace(vol, 'lay', k, c.d, vol.colour), vol.nr, vol.nz); }
+    return I;
+  }
+  function cutGl(gl, P, vp, s) {
+    V.cutDrawn = null; if (!cutShown(s)) return;
+    const vol = s.volume, c = cutNow(vol), I = cutImages(vol, c), o = vol.o;
+    texQuad(gl, P.tex, vp, 'cutLid', c.key + '|' + V.ex, () => s3Sheet({ x0: o.x - c.R, y0: o.y - c.R, x1: o.x + c.R, y1: o.y + c.R }, c.d, V.ex), I.lid, 1, true);
+    [c.k0, c.k1].forEach((k, n) => texQuad(gl, P.tex, vp, 'cutFace' + n, [vol.key, k, c.d, V.ex].join('|'), () => s3Curtain(o, vol.brgs[k], c.R, c.zmax, V.ex, 128), I.faces[k + '|' + c.d], 1, true));
+    if (I.wall) texQuad(gl, P.tex, vp, 'cutWall', c.key + '|' + V.ex, () => s3Wall(o, c.R, c.b0 + c.w, 360 - c.w, c.zmax, V.ex, I.nb), I.wall, 1, true);
+    V.cutDrawn = { lid: true, faces: 2, wall: !!I.wall, k0: c.k0, k1: c.k1, b0: c.b0, b1: vol.brgs[c.k1], w: c.w, d: c.d };
+  }
+  function cutUi(s) {
+    const vol = s.volume, busy = !!(s.volumeBusy || (vol && vol.busy)), btn = $('v3Vol');
+    btn.hidden = !s.volumeAction; btn.disabled = busy;
+    btn.textContent = busy ? 'Working…' : !vol ? 'Cutaway block' : !vol.refined ? 'Finish the cutaway' : V.cut.on ? 'Hide cutaway' : 'Show cutaway';
+    const show = cutShown(s); $('v3VolC').hidden = !show; if (!show) return;
+    const c = cutNow(vol), zmax = Math.round(c.zmax);
+    if (+$('v3SliceZ').max !== zmax) $('v3SliceZ').max = String(zmax);
+    if (+$('v3SliceZ').value !== c.d) $('v3SliceZ').value = String(c.d); $('v3SliceT').textContent = `${c.d} m`;
+    if (+$('v3CutB').value !== c.b0) $('v3CutB').value = String(Math.round(c.b0)); $('v3CutT').textContent = `${String(Math.round(c.b0) % 360).padStart(3, '0')}°`;
+    /* frame the block the first time it is shown for this scenario: centred on the sensor, the whole block in view */
+    if (V.cut.framed !== vol.sig) { V.cut.framed = vol.sig; V.cam = { ...V.cam, at: s3World(vol.o.x, vol.o.y, c.zmax * 0.35, V.ex), dist: c.R / 1000 * 3.4 }; }
+  }
+  /** Simple drawing (no WebGL): the block as flat-coloured cells, far ones first. */
+  function cut2d(g, s, vp, W, H) {
+    if (!cutShown(s)) return 0;
+    const vol = s.volume, c = cutNow(vol), key = c.key + '|' + V.ex;
+    if (V.cutQKey !== key) { V.cutQ = s3CutQuads(vol, 'lay', c.d, { k0: c.k0, k1: c.k1 }, V.ex); V.cutQKey = key; }
+    const e = s3Eye(V.cam), L = [];
+    for (const q of V.cutQ) { const P = q.p.map(p => s3Project(vp, p, W, H)); if (!P.every(p => p.visible)) continue; let dd = 0; for (const p of q.p) dd += (p[0] - e[0]) ** 2 + (p[1] - e[1]) ** 2 + (p[2] - e[2]) ** 2; L.push([dd, P, q.v]); }
+    L.sort((a, b) => b[0] - a[0]);
+    for (const [, P, v] of L) { const col = vol.colour(v); if (!col) continue; g.fillStyle = g.strokeStyle = `rgb(${col[0] | 0},${col[1] | 0},${col[2] | 0})`; g.lineWidth = 0.6; g.beginPath(); g.moveTo(P[0].x, P[0].y); for (let k = 1; k < 4; k++) g.lineTo(P[k].x, P[k].y); g.closePath(); g.fill(); g.stroke(); }
+    V.cutDrawn = { quads: L.length, k0: c.k0, k1: c.k1, b0: c.b0, b1: vol.brgs[c.k1], w: c.w, d: c.d };
+    return L.length;
   }
   // 2D fallback: the seabed as shaded wire lines, the Section curtain and coverage sheet as outlines, everything else as in WebGL.
   function draw2d(s, vp, W, H, dpr) {
@@ -226,6 +296,7 @@ export function createView3D(ctx) {
       for (const nb of [i + 1 < N ? j * N + i + 1 : -1, j + 1 < N ? (j + 1) * N + i : -1]) { if (nb < 0 || !pr[nb].visible) continue; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(pr[nb].x, pr[nb].y); g.stroke(); }
     }
     lineSet(s, (sg, c) => { g.strokeStyle = `rgba(${c[0] * 255 | 0},${c[1] * 255 | 0},${c[2] * 255 | 0},${c[3]})`; g.beginPath(); for (let k = 0; k + 1 < sg.length; k += 2) { const a = s3Project(vp, sg[k], W, H), b = s3Project(vp, sg[k + 1], W, H); if (a.visible && b.visible) { g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); } } g.stroke(); });
+    V.cutDrawn = null; cut2d(g, s, vp, W, H);
   }
   function drawOverlay(s, vp, W, H, dpr) {
     const g = $('v3Ov').getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); V.markers = [];
@@ -243,10 +314,14 @@ export function createView3D(ctx) {
         g.globalAlpha = 1;
       });
     }
+    // v83: the bearings of the two cut faces, at their outer top corners
+    if (V.cutDrawn && s.volume) { const o = s.volume.o, Rr = s.volume.nr * s.volume.dr, d = V.cutDrawn.d;
+      for (const b of [V.cutDrawn.b0, V.cutDrawn.b1]) { const q = s3Project(vp, s3World(o.x + Math.sin(b * Math.PI / 180) * Rr, o.y + Math.cos(b * Math.PI / 180) * Rr, d, V.ex), W, H); if (!q.visible) continue;
+        const t = `${String(Math.round(b) % 360).padStart(3, '0')}°`; g.font = 'bold 12px sans-serif'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(t, q.x + 6, q.y - 6); g.fillStyle = '#fff'; g.fillText(t, q.x + 6, q.y - 6); } }
     // north arrow (projected) and the scale words
     const b = s.bounds, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, a = s3Project(vp, s3World(cx, cy, 0, V.ex), W, H), n = s3Project(vp, s3World(cx, cy + (b.y1 - b.y0) * 0.05, 0, V.ex), W, H);
     if (a.visible && n.visible) { const ang = Math.atan2(n.x - a.x, a.y - n.y); g.save(); g.translate(W - 34, 38); g.rotate(ang); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -16); g.lineTo(7, 8); g.lineTo(0, 3); g.lineTo(-7, 8); g.closePath(); g.fill(); g.restore(); g.fillStyle = '#fff'; g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillText('N', W - 34, 64); g.textAlign = 'left'; }
-    const bits = [V.mode === 'webgl' ? null : 'Simple drawing (WebGL is off on this machine)', `Depth stretched ×${V.ex}`, s.curtain && V.showCurtain ? s.curtain.label : null, s.fanLabel && V.showCurtain ? s.fanLabel : null, s.sheet && V.showSheet ? s.sheet.label : null, s.clock || null, 'drag to turn · right-drag or Shift-drag to move · wheel to zoom'];
+    const bits = [V.mode === 'webgl' ? null : 'Simple drawing (WebGL is off on this machine)', `Depth stretched ×${V.ex}`, s.curtain && V.showCurtain && !cutShown(s) ? s.curtain.label : null, s.fanLabel && V.showCurtain && !cutShown(s) ? s.fanLabel : null, s.sheet && V.showSheet ? s.sheet.label : null, cutShown(s) && V.cutDrawn ? `${s.volume.label}; lid ${V.cutDrawn.d} m, cut ${String(Math.round(V.cutDrawn.b0) % 360).padStart(3, '0')}° to ${String(Math.round(V.cutDrawn.b1) % 360).padStart(3, '0')}°` : null, (s.volume && s.volume.status) || s.volumeStatus || null, s.clock || null, 'drag to turn · right-drag or Shift-drag to move · wheel to zoom'];
     $('v3Note').textContent = bits.filter(Boolean).join(' · ');
   }
   function savePng() {
@@ -257,7 +332,7 @@ export function createView3D(ctx) {
   }
   // ---------------- open / close ----------------
   function open(getSpec, opts = {}) {
-    ensureDom(); V.get = getSpec; V.open = true; V.cam = null; V.spec = null; V.forceMode = opts.mode || V.forceMode;
+    ensureDom(); V.get = getSpec; V.open = true; V.cam = null; V.spec = null; V.forceMode = opts.mode || V.forceMode; V.cut.d = null;
     $('v3Shade').hidden = false; $('v3Panel').hidden = false; initGl();
     const s = getSpec(); $('v3Cur').parentElement.hidden = !(s && (s.curtain || (s.curtains && s.curtains.length))); $('v3Sheet').parentElement.hidden = !(s && s.sheet); if ($('v3SheetL')) $('v3SheetL').textContent = s && s.sheet && s.sheet.name ? s.sheet.name : 'Coverage';
     /* the depth stretch starts automatic for each opening (the deepest water about a quarter of the width); the slider changes it */
@@ -270,6 +345,7 @@ export function createView3D(ctx) {
   return {
     open, close, isOpen: () => V.open, setEx, preset, refresh: kick, mode: () => V.mode,
     camera: () => (V.cam ? { ...V.cam, at: V.cam.at.slice() } : null), setCamera: c => { V.cam = { ...c, at: c.at.slice() }; kick(); },
-    info: () => ({ open: V.open, mode: V.mode, ex: V.ex, frames: V.frames, markers: V.markers.map(m => ({ text: m.text, x: Math.round(m.px), y: Math.round(m.py) })), note: ($('v3Note') || {}).textContent || '', err: V.lastErr, title: ($('v3Title') || {}).textContent || '', curtain: !!(V.spec && V.spec.curtain), curtains: V.spec && V.spec.curtains ? V.spec.curtains.length : 0, sheet: !!(V.spec && V.spec.sheet) }),
+    info: () => ({ volume: V.spec && V.spec.volume ? { bearings: V.spec.volume.brgs.length, busy: !!V.spec.volume.busy, refined: !!V.spec.volume.refined, label: V.spec.volume.label } : null,
+      cut: { on: V.cut.on, follow: V.cut.follow, w: V.cut.w, b0: V.cut.b0, d: V.cut.d, drawn: V.cutDrawn ? { ...V.cutDrawn } : null }, volBtn: $('v3Vol') ? !$('v3Vol').hidden : false, volBtnText: $('v3Vol') ? $('v3Vol').textContent : '', open: V.open, mode: V.mode, ex: V.ex, frames: V.frames, markers: V.markers.map(m => ({ text: m.text, x: Math.round(m.px), y: Math.round(m.py) })), note: ($('v3Note') || {}).textContent || '', err: V.lastErr, title: ($('v3Title') || {}).textContent || '', curtain: !!(V.spec && V.spec.curtain), curtains: V.spec && V.spec.curtains ? V.spec.curtains.length : 0, sheet: !!(V.spec && V.spec.sheet) }),
   };
 }
