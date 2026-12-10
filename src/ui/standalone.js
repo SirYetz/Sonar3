@@ -120,7 +120,7 @@ export function sstPlanStub(ctx) {
     const A = state.area, o = sensor();
     if (!A.geo) return 'No real position yet: the seabed and water are the generic ones set below. Type a position or choose a quick place, then Move here.';
     const q = latLonOf(A, o), g = A.terrain && A.terrain.type === 'grid', og = A.oceanGrid && A.oceanGrid.source;
-    return `Sensor at <b>${wmFmtPos(q.lat, q.lon)}</b> · seabed: ${g ? 'real (grid)' : 'generic (' + esc(A.terrain ? A.terrain.type : 'flat') + ')'} · water: ${og ? esc(og.timeLabel ? 'World Ocean Atlas, ' + og.timeLabel : 'imported grid') : A.oceanSource ? 'imported profile' : 'generic preset'}`;
+    return `Sensor at <b>${wmFmtPos(q.lat, q.lon)}</b> · seabed: ${g ? 'real (grid)' : 'generic (' + esc(A.terrain ? A.terrain.type : 'flat') + ')'} · water: ${og ? esc((/World Ocean Atlas|WOA/i.test(og.file || '') || /\(average\)/.test(og.timeLabel || '') ? 'World Ocean Atlas' : og.file || 'imported grid') + (og.timeLabel ? ', ' + og.timeLabel : '')) : A.oceanSource ? 'imported profile' : 'generic preset'}`;
   }
   function sync() {
     if (!ready) return;

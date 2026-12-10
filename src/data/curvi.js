@@ -8,9 +8,13 @@
 // cells a selection needs (data/netcdf.js ncReadRaw / ncReadAsync dispatch to file.virtual), so 1 GB files work through the lazy path.
 // Depth levels stored as zc(k) pass through; zc(k, j, i) or zc(time, k, j, i) (the same levels everywhere, written per cell) become a 1-D level
 // list from a sample of wet columns, with a note.
-// Prefix cvg. Units: degrees (positions), metres (spacing), as stored for data.
+// v85 (the user's real files: SHOC-style CDF-2, zc(k), botz(j, i) under standard_name "depth" but negative): when the file has a seabed variable
+// on the model cells, every read through the view leaves LAND cells (no positive depth) and LEVELS BELOW THE LOCAL SEABED empty, whatever the file
+// wrote there (a fill value, 1e35 without a fill attribute, or zeros). A level is kept while its top (its centre less half its thickness) is above
+// the seabed, so a model's part-filled bottom cell stays. Only if at least a tenth of the cells have a depth (a credible seabed).
+// Prefix cvg. Units: degrees (positions), metres (spacing, depths), as stored for data.
 import { ncRead, ncReadRaw, ncReadAsync, ncVar, ncSelection, ncPacking, NcError, NC_DEFAULT_FILL } from './netcdf.js';
-import { nciScoreLat, nciScoreLon, nciScoreZ } from './oceanimport.js';
+import { nciScoreLat, nciScoreLon, nciScoreZ, nciScoreBathy, nciBathySign } from './oceanimport.js';
 
 const CVG_MAX_CELLS = 1500000;
 const CVG_DEG_M = 111195;
@@ -110,12 +114,39 @@ export function cvgBuild(src, pre = {}, opts = {}) {
     vars.push({ ...v, dims: nd, shape, isRecord: v.isRecord, gridded: { pj, pi } });
   }
   if (skipped.length) notes.push(`Not shown (on cell edges rather than centres): ${skipped.slice(0, 8).join(', ')}${skipped.length > 8 ? ' …' : ''}.`);
-  const G = { src, f, nj, ni, nLat, nLon, map, lats, lons, dLat, dLon, d, wrap, memv };
+  const bed = cvgSeabed(src, f, N, pre, zInfo, memv, notes);
+  const G = { src, f, nj, ni, nLat, nLon, map, lats, lons, dLat, dLon, d, wrap, memv, bed };
   const vf = { format: 'regrid', version: src.version, formatLabel: `${src.formatLabel}, curvilinear grid resampled to regular latitude/longitude`, name: src.name, size: src.size, numrecs: src.numrecs, recsize: 0,
     dims, recordDim: dims.find(q => q.isRecord) || null, attrs: src.attrs, attrTypes: src.attrTypes, vars, warnings: [...notes, ...(src.warnings || [])], src: { kind: 'virtual', size: src.size },
-    curvilinear: { ni, nj, nLat, nLon, dLat, dLon, cellM: d * CVG_DEG_M, filledShare: filled / (nLat * nLon), latVar: f.lat, lonVar: f.lon, jDim: f.jDim, iDim: f.iDim, zFromCells: zInfo ? zInfo.name : null }, notes };
+    curvilinear: { ni, nj, nLat, nLon, dLat, dLon, cellM: d * CVG_DEG_M, filledShare: filled / (nLat * nLon), latVar: f.lat, lonVar: f.lon, jDim: f.jDim, iDim: f.iDim, zFromCells: zInfo ? zInfo.name : null, seabed: bed ? { var: bed.name, sign: bed.sign, wetCells: bed.wet, levels: bed.kDim ? bed.levels.length : 0 } : null }, notes };
   vf.virtual = cvgVirtual(vf, G);
   return vf;
+}
+/** The model's seabed variable on the cells (2-D on j, i) and depth levels: { name, sign, depth Float32Array per cell (m, NaN = land), wet, kDim,
+ * levels (m, positive down, per index of kDim), top (m: each level's top) } or null (no seabed variable, or not credible). */
+function cvgSeabed(src, f, N, pre, zInfo, memv, notes) {
+  let bv = null, best = 0;
+  for (const v of src.vars) { const own = v.dims.filter(q => q !== f.jDim && q !== f.iDim); if (!v.dims.includes(f.jDim) || !v.dims.includes(f.iDim) || own.some(q => (src.dims.find(x => x.name === q).len || 1) > 1 && !src.dims.find(x => x.name === q).isRecord)) continue; const sc = nciScoreBathy(v); if (sc && sc.score > best) { best = sc.score; bv = { v, sc }; } }
+  if (!bv) return null;
+  let raw;
+  try { raw = pre.bed && pre.bed.name === bv.v.name ? pre.bed.data : ncRead(src, bv.v.name, Object.fromEntries(bv.v.dims.filter(q => q !== f.jDim && q !== f.iDim).map(q => [q, 0]))).data; } catch { return null; }
+  if (!raw || raw.length !== N) return null;
+  const sign = nciBathySign(bv.sc.sign, cvgMedian(Array.from(raw))), depth = new Float32Array(N);
+  let wet = 0; for (let m = 0; m < N; m++) { const x = sign * raw[m]; depth[m] = Number.isFinite(x) && x > 0 ? x : NaN; if (depth[m] > 0) wet++; }
+  if (wet < 0.1 * N) { notes.push(`Seabed ${bv.v.name}: too few cells with a depth to use it to mark land and the seabed.`); return null; }
+  // depth levels: the per-cell levels found above, else a 1-D depth variable on a non-record dimension
+  let kDim = null, lv = null, zv = null;
+  if (zInfo) { kDim = zInfo.kDim; lv = Array.from(memv.get(zInfo.name)); zv = src.vars.find(v => v.name === zInfo.name); }
+  else { zv = src.vars.find(v => v.dims.length === 1 && nciScoreZ(v) > 0 && !src.dims.find(x => x.name === v.dims[0]).isRecord && (src.dims.find(x => x.name === v.dims[0]).len || 0) > 1); if (zv) { kDim = zv.dims[0]; try { lv = Array.from(pre.z1 && pre.z1.name === zv.name ? pre.z1.data : ncRead(src, zv.name).data); } catch { lv = null; } } }
+  let levels = null, top = null;
+  if (lv && lv.length > 1 && lv.every(Number.isFinite)) {
+    const up = String(zv.attrs.positive || '').toLowerCase() === 'up' || lv.every(z => z <= 0);
+    levels = lv.map(z => (up ? -z : z));
+    const ord = levels.map((z, k) => k).sort((a, b) => levels[a] - levels[b]); top = new Array(levels.length);
+    ord.forEach((k, n) => { const up1 = n > 0 ? levels[ord[n - 1]] : 0, dn1 = n + 1 < ord.length ? levels[ord[n + 1]] : null, th = dn1 == null ? levels[k] - up1 : (dn1 - up1) / 2; top[k] = levels[k] - Math.max(0, th) / 2; });
+  } else kDim = null;
+  notes.push(`Seabed from ${bv.v.name}${sign < 0 ? ' (heights below sea level, read as depth)' : ''}: ${wet} of ${N} model cells are sea; land cells${kDim ? ' and levels below each cell\'s seabed' : ''} are left empty.`);
+  return { name: bv.v.name, sign, depth, wet, kDim, levels, top };
 }
 /** The same regular-grid view over another copy of the source (for the lazy path: a source with more of the file fetched). */
 export function cvgWith(vf, src) { const G = { ...vf.virtual.G, src }; const out = { ...vf }; out.virtual = cvgVirtual(out, G); return out; }
@@ -126,7 +157,12 @@ export async function cvgBuildAsync(src, opts = {}) {
   let zLevels = null;
   const zv = src.vars.find(v => v.dims.length >= 3 && v.dims.includes(f.jDim) && v.dims.includes(f.iDim) && nciScoreZ(v) > 0);
   if (zv) zLevels = await cvgLevelsAsync(src, zv, f);
-  return cvgBuild(src, { lat, lon, zLevels }, opts);
+  const pre = { lat, lon, zLevels };
+  const bv = src.vars.filter(v => v.dims.includes(f.jDim) && v.dims.includes(f.iDim) && v.dims.length <= 3 && nciScoreBathy(v)).sort((a, b) => nciScoreBathy(b).score - nciScoreBathy(a).score)[0];
+  if (bv) try { pre.bed = { name: bv.name, data: (await ncReadAsync(src, bv.name, Object.fromEntries(bv.dims.filter(q => q !== f.jDim && q !== f.iDim).map(q => [q, 0])))).data }; } catch { /* the seabed cut is skipped */ }
+  const z1 = src.vars.find(v => v.dims.length === 1 && nciScoreZ(v) > 0 && !src.dims.find(x => x.name === v.dims[0]).isRecord);
+  if (z1 && !zv) try { pre.z1 = { name: z1.name, data: (await ncReadAsync(src, z1.name)).data }; } catch { /* no levels: land only */ }
+  return cvgBuild(src, pre, opts);
 }
 // Per-level median of a per-cell depth variable over up to 400 cells spread across the grid (first time step).
 function cvgLevelSel(src, v, f) {
@@ -167,13 +203,17 @@ function cvgVirtual(vf, G) {
     sStart[pj] = jmin; sCount[pj] = jmax - jmin + 1; sStride[pj] = 1; sStart[pi] = imin; sCount[pi] = imax - imin + 1; sStride[pi] = 1;
     const rs = []; { let acc = 1; for (let q = sCount.length - 1; q >= 0; q--) { rs[q] = acc; acc *= sCount[q]; } }
     const cellOff = new Int32Array(na * nb);
+    /* v85: land cells and levels below the local seabed are left empty (not the seabed variable itself) */
+    const B = G.bed && v.name !== G.bed.name ? G.bed : null, kk = B && B.kDim ? v.dims.indexOf(B.kDim) : -1;
     for (let c = 0; c < cells.length; c++) { const m = cells[c]; if (m < 0) { cellOff[c] = -1; continue; } const j = Math.floor(m / G.ni), i = m - j * G.ni; cellOff[c] = (j - jmin) * rs[pj] + (i - imin) * rs[pi]; }
     const gather = d => {
       const out = new C(total), nd = s.count.length, idx = new Array(nd).fill(0);
       for (let o = 0; o < total; o++) {
         let base = 0; for (let q = 0; q < nd; q++) if (q !== pj && q !== pi) base += idx[q] * rs[q];
-        const co = cellOff[idx[pj] * nb + idx[pi]];
-        out[o] = co < 0 ? fillVal : d[base + co];
+        const c = idx[pj] * nb + idx[pi], co = cellOff[c];
+        if (co < 0) out[o] = fillVal;
+        else if (B) { const bd = B.depth[cells[c]]; out[o] = !(bd > 0) || (kk >= 0 && B.top[s.start[kk] + idx[kk] * s.stride[kk]] >= bd) ? fillVal : d[base + co]; }
+        else out[o] = d[base + co];
         let q = nd - 1; while (q >= 0) { if (++idx[q] < s.count[q]) break; idx[q] = 0; q--; }
       }
       return out;

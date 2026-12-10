@@ -5,7 +5,7 @@
 // Every read has a "reqs" twin listing the { name, sel } reads it needs, so the UI can prefetch them from a large file (ui/ncimport.js
 // nciPrefetch) before reading synchronously. Prefix odv. Units: degrees, metres (depth positive down), file units for file layers.
 import { ncRead, ncVar } from './netcdf.js';
-import { nciIdentify, nciDecodeTime, nciInSituFromPotential, nciPressureFromDepth, NCI_SA_TO_SP } from './oceanimport.js';
+import { nciIdentify, nciDecodeTime, nciInSituFromPotential, nciPressureFromDepth, NCI_SA_TO_SP, nciBathySign } from './oceanimport.js';
 import { soundSpeed } from '../physics/seawater.js';
 
 const odvLow = s => (typeof s === 'string' ? s : '').toLowerCase();
@@ -162,7 +162,7 @@ export function odvSlice(file, info, L, t, k, stride = 1) {
       const r = odvSldAxis(zs.map(q => q.z), cz); v[i] = L.derived === 'sld' ? r.sld : r.axis;
     }
   } else v = grid(V.v).out;
-  if (L.bed != null) { let sg = L.bed; if (!sg) { const f2 = Array.from(v).filter(Number.isFinite).sort((x, y) => x - y); sg = f2.length && f2[f2.length >> 1] < 0 ? -1 : 1; } if (sg < 0) for (let i = 0; i < n; i++) v[i] = -v[i]; for (let i = 0; i < n; i++) if (!(v[i] > 0)) v[i] = NaN; }
+  if (L.bed != null) { let sg = L.bed; if (sg >= 0) { const f2 = Array.from(v).filter(Number.isFinite).sort((x, y) => x - y); sg = nciBathySign(sg, f2.length ? f2[f2.length >> 1] : NaN); } if (sg < 0) for (let i = 0; i < n; i++) v[i] = -v[i]; for (let i = 0; i < n; i++) if (!(v[i] > 0)) v[i] = NaN; }
   const fin = Array.from(v).filter(Number.isFinite).sort((a, b) => a - b), q = p => (fin.length ? fin[Math.min(fin.length - 1, Math.max(0, Math.floor(p * (fin.length - 1))))] : NaN);
   let range = [q(0.02), q(0.98)];
   if (L.palette === 'diverging' && fin.length) { const m = Math.max(Math.abs(range[0]), Math.abs(range[1])); range = [-m, m]; }

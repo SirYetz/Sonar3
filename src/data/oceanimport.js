@@ -484,6 +484,16 @@ function nciRuns(idx) {
   }
   return runs.map(r => { const asc = r.step >= 0; return { start: asc ? r.first : r.last, count: r.count, stride: Math.max(1, Math.abs(r.step)), reversed: !asc }; });
 }
+/**
+ * v85: the sign that turns a seabed variable's values into depths (positive down). declared: +1 depth / -1 elevation / 0 unknown (from the
+ * metadata); med: the median of its values. Unknown: from the data. Declared depth but the values are mostly negative: they are heights below sea
+ * level (ocean models such as SHOC / eReefs write botz that way under standard_name "depth"), so -1. Declared elevation is kept.
+ */
+export function nciBathySign(declared, med) {
+  if (!Number.isFinite(med)) return declared || 1;
+  if (!declared) return med < 0 ? -1 : 1;
+  return declared > 0 && med < 0 ? -1 : declared;
+}
 // Median of a strided sample of a variable (to guess the sign convention of an ambiguous bathymetry variable).
 function nciSampleMedian(file, v, fixed) {
   const sel = {};
@@ -507,10 +517,12 @@ export function nciBathyGrid(fileOrBytes, latRange, lonRange, stride = 1, opts =
   const fixed = {};
   for (let k = 0; k < bv.dims.length; k++) { const d = bv.dims[k]; if (d !== id.latDim && d !== id.lonDim) fixed[d] = d === id.timeDim ? (opts.timeIndex || 0) : 0; }
   let sign = opts.sign || info.sign, how = info.how;
-  if (!sign) {
+  if (!opts.sign && sign >= 0) {
     const med = nciSampleMedian(file, bv, fixed);
-    sign = med < 0 ? -1 : 1;
-    how += `; sign not stated, guessed from the data (median ${Number.isFinite(med) ? med.toFixed(0) : '?'} m: ${sign < 0 ? 'mostly negative, so elevation positive up' : 'mostly positive, so depth positive down'}): CONFIRM`;
+    if (!sign) {
+      sign = nciBathySign(0, med);
+      how += `; sign not stated, guessed from the data (median ${Number.isFinite(med) ? med.toFixed(0) : '?'} m: ${sign < 0 ? 'mostly negative, so elevation positive up' : 'mostly positive, so depth positive down'}): CONFIRM`;
+    } else if (nciBathySign(sign, med) < 0) { sign = -1; how += `; but its values are mostly negative (median ${med.toFixed(0)} m): heights below sea level, as ocean models write them, so depth = minus the value`; }
   }
   notes.push(`Bathymetry from ${bname}: ${how}.`);
   const lats = nciAxis(file, id.lat), lons = nciAxis(file, id.lon), li = nciLonInfo(lons);
@@ -624,7 +636,7 @@ export function nciSummary(fileOrBytes) {
   id.T.forEach((q, k) => { role[q.name] = (k ? 'temperature (alternative)' : 'temperature') + ` (${q.kind})`; });
   id.S.forEach((q, k) => { role[q.name] = (k ? 'salinity (alternative)' : 'salinity') + ` (${q.kind})`; });
   id.c.forEach((q, k) => { role[q.name] = k ? 'sound speed (alternative)' : 'sound speed'; });
-  if (id.bathy) role[id.bathy.name] = `bathymetry (${id.bathy.sign > 0 ? 'depth, positive down' : id.bathy.sign < 0 ? 'elevation, positive up' : 'sign to be confirmed'})`;
+  if (id.bathy) role[id.bathy.name] = `bathymetry (${id.bathy.sign > 0 ? 'depth, positive down; read as heights if its values are mostly negative' : id.bathy.sign < 0 ? 'elevation, positive up' : 'sign to be confirmed'})`;
   const vars = file.vars.map(v => ({ name: v.name, dims: v.dims.slice(), shape: v.shape.slice(), type: v.typeName, units: typeof v.attrs.units === 'string' ? v.attrs.units : '',
     standard_name: typeof v.attrs.standard_name === 'string' ? v.attrs.standard_name : '', long_name: typeof v.attrs.long_name === 'string' ? v.attrs.long_name : '', role: role[v.name] || '' }));
   let coverage = null, depthLevels = null;

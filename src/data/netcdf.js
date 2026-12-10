@@ -8,7 +8,9 @@
 // v81: NetCDF-4 files are HDF5 underneath: read by data/hdf5.js (format 'hdf5'); ncOpen / ncOpenBlob / ncRead / ncReadAsync dispatch to it, and its
 // errors come back as NcError with code H5_* plus h5code (H5-01 ...) and the explanation in hint.
 // Units: none (raw file values). CF unpacking in ncRead: real = stored * scale_factor + add_offset, missing (NaN) from _FillValue, missing_value,
-// valid_min / valid_max / valid_range and the default fill values; _Unsigned = "true" reinterprets signed bytes, shorts and ints.
+// valid_min / valid_max / valid_range and the default fill values; _Unsigned = "true" reinterprets signed bytes, shorts and ints. v85: in float and
+// double variables that are not packed, values of 1e30 or more (either sign) are missing too: ocean models write 1e35 on land and below the seabed,
+// sometimes without a _FillValue attribute, and no real value is that large.
 
 import { h5Open, h5MemSource, h5OpenBlob, h5ReadRaw, h5ReadRawAsync, H5_CODE_TEXT } from './hdf5.js';
 // nc_type codes 1..11 (7..11 only in CDF-5).
@@ -85,7 +87,7 @@ function ncPrefixSource(u8, size, blob) {
     return new DataView(u8.buffer, u8.byteOffset + off, len);
   } };
 }
-function ncRangeSource(size, ranges) {
+export function ncRangeSource(size, ranges) {
   return { kind: 'ranges', size, view(off, len) {
     for (const r of ranges) if (off >= r.off && off + len <= r.off + r.u8.length) return new DataView(r.u8.buffer, r.u8.byteOffset + off - r.off, len);
     throw new NcError('TRUNCATED', `Bytes ${off}..${off + len} are not available (file truncated?).`, { offset: off, length: len });
@@ -346,7 +348,7 @@ export function ncPacking(v) {
   const validPacked = !packed || validType === v.type || validType == null;
   // Unpacked values have the type of scale_factor / add_offset: compare unpacked valid limits in float precision when those are floats.
   const f32 = packed && (t.scale_factor === 5 || t.add_offset === 5) && !(t.scale_factor === 6 || t.add_offset === 6);
-  return { scale, offset, fill, missing, vmin, vmax, validPacked, unsigned, packed, f32 };
+  return { scale, offset, fill, missing, vmin, vmax, validPacked, unsigned, packed, f32, huge: (v.type === 5 || v.type === 6) && !packed };
 }
 
 /**
@@ -362,7 +364,7 @@ export function ncRead(file, name, sel, { mask = true, unpack = true, src = file
   for (let i = 0; i < n; i++) {
     let x = big ? Number(raw.data[i]) : raw.data[i];
     if (mask) {
-      if (x !== x || x === P.fill || (P.missing.length && P.missing.includes(x))) { out[i] = NaN; nMissing++; continue; }
+      if (x !== x || x === P.fill || (P.missing.length && P.missing.includes(x)) || (P.huge && (x >= 1e30 || x <= -1e30))) { out[i] = NaN; nMissing++; continue; }
     }
     if (P.unsigned && x < 0) x += wrap;
     if (mask && P.validPacked && (x < P.vmin || x > P.vmax)) { out[i] = NaN; nMissing++; continue; }

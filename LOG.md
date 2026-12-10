@@ -1101,6 +1101,26 @@ User: "place names, eez, also military areas and other important lines, like lat
 - Tests: tests/mapfeatures.test.mjs (27); tools/worldmap2_check.mjs (24). Branding v79. Section-only page 26 MB (from 1 MB) by the user's choice.
 - Full suite (119 entries incl. worldmap2_check and mapfeatures tests): all pass (worldmap shading test rewritten for the removed baked contour lines; ocean_check timed out once under load and passes alone). Published v79: full app 1796818591-559b, standalone 1796818595-1e2d. Package sonar-tda-package-2026-12-09d.zip.
 
+## v85 — the user's real model file layout (2026-12-11)
+- User sent the full Check a file reports for two real files (out_cf (5).nc 170 MB, 261208 - test.nc 202 MB; run on v81):
+  - CDF-2; time unlimited (21 / 25 steps), i = 52, j = 79, k = 64.
+  - zc(k), lat/lon(j, i) and botz(j, i) are doubles; botz has standard_name depth.
+  - 4-D temp, salt, u, v, Kz, sound, sound_channel, dens; 3-D eta, sonic_depth.
+  - wind_u / wind_v in N m-2 (stress).
+- NEW tools/make_userlayout_fixture.py: replicas of that exact layout (synthetic values). The small ones come in three variants for how land and below-seabed cells are marked: CF fill, raw 1e35 with land botz +99, zeros with land botz NaN. --big writes a full-size 178 MB copy.
+- Running v84 on them found five problems, all fixed:
+  1. Seabed read as all land: botz is labelled depth but stored as negative heights. NEW nciBathySign, used in 4 places.
+  2. Raw 1e35 without a fill attribute read as data: ncPacking `huge` (|v| >= 1e30 is missing in unpacked float/double).
+  3. Zeros below the seabed read as water: curvi.js cvgSeabed empties land cells and levels whose top is below the cell's seabed.
+  4. Check a file failed with NEED_BYTES on big (lazy) files: ndgWithAxes fetches the 1-D axes first. Regular grids would have failed the same way.
+  5. The Section-only Position line said "World Ocean Atlas" for any gridded water with a time.
+- On the 178 MB replica:
+  - Check a file gives `TDA v85 nc cdf2 cv52x79 OK vars 17/17 [T S c z lat lon bathy time]`.
+  - Ocean data opens in under 1 s (11 layers, 64 levels, 21 steps).
+  - Columns stop at the seabed; Show section takes about 2 s.
+- Tests: NEW tests/userlayout.test.mjs (37); NEW tools/userfile_check.mjs (both builds, 178 MB replica). Guide (Ocean data) and docs/OCEANDATA.md v85 part plus the field checklist. Branding v85.
+- At the user's request, pushed to GitHub BEFORE the full suite; the suite runs after, and the code is re-pushed if anything needs changing.
+
 ## v84 — rays on the cutaway's cut faces (2026-12-11)
 - User: "Do that" (ray paths on the two cut faces, suggested after v83).
 - fanMany asks each job for the Section's display rays too (cheap separate trace; nRays and maxAngle now in the fan signature). Rays are thinned to 300 points and cached with each bearing, so they are ready when the wedge turns.

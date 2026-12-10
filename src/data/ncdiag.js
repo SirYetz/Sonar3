@@ -2,10 +2,20 @@
 // failed, with short error codes (H5-xx for the HDF5 reader, the NetCDF codes otherwise) that can be read back by hand from a machine with no
 // connection. The report lists structure only (format, dimensions, variable names, types, shapes, storage and compression); no data values.
 // Prefix ndg. Pure and DOM-free apart from the Blob/File it is given.
-import { ncDetect, ncOpen, ncOpenBlob, ncReadAsync, ncSelection, NcError } from './netcdf.js';
+import { ncDetect, ncOpen, ncOpenBlob, ncReadAsync, ncSelection, NcError, ncByteRanges, ncRangeSource, ncPrefetchH5 } from './netcdf.js';
 import { h5Signature, H5_CODE_TEXT, H5_FILTER_NAMES } from './hdf5.js';
 import { nciSummary, nciIdentify } from './oceanimport.js';
-import { cvgBuild, cvgBuildAsync } from './curvi.js';
+import { cvgBuild, cvgBuildAsync, cvgWith } from './curvi.js';
+/** v85: a file read in pieces (large files) with its small 1-D variables (the axes: depth levels, time, regular lat/lon) fetched, so the importer's
+ * summary can read them; the user's 178 MB model file stopped at NEED_BYTES without this. */
+async function ndgWithAxes(F) {
+  if (!F.src || F.src.kind === 'mem') return F;
+  const axes = F.vars.filter(v => v.dims.length === 1 && v.type !== 2 && v.type !== 12 && ((v.shape[0] || F.numrecs || 0) * (v.size || 8)) < 8e6);
+  if (F.format === 'hdf5') { for (const v of axes) await ncPrefetchH5(F, v.name); return F; }
+  const ranges = [];
+  for (const v of axes) for (const r of ncByteRanges(F, v.name)) if (r.off + r.len <= F.size) ranges.push({ off: r.off, u8: new Uint8Array(await F.src.blob.slice(r.off, r.off + r.len).arrayBuffer()) });
+  return { ...F, src: { ...ncRangeSource(F.size, ranges), blob: F.src.blob } };
+}
 
 const NDG_MEM_LIMIT = 64 * 1048576;
 const ndgHex = u8 => Array.from(u8, b => b.toString(16).padStart(2, '0')).join(' ');
@@ -72,15 +82,16 @@ export async function ndgCheck(file, { app = '', maxVars = 80 } = {}) {
       catch (e) { fail(`read a sample of ${v.name}`, e); }
     }
     step(`read a sample of every variable`, varsOk === varsTried, `${varsOk} of ${varsTried}`);
-    // v82: curvilinear model grids are seen through a regular-grid view
-    let G = F;
+    // v82: curvilinear model grids are seen through a regular-grid view (v85: over a copy with the axes fetched, for files read in pieces)
+    let FA = F; try { FA = await ndgWithAxes(F); } catch { FA = F; }
+    let G = FA;
     if (nciIdentify(F).layout === 'curvilinear') {
       try {
-        G = F.src && F.src.kind === 'mem' ? cvgBuild(F) : await cvgBuildAsync(F);
+        G = F.src && F.src.kind === 'mem' ? cvgBuild(F) : cvgWith(await cvgBuildAsync(F), FA);
         const c = G.curvilinear; step('resample the curvilinear grid', true, `${c.ni} x ${c.nj} model cells -> ${c.nLat} x ${c.nLon} regular`);
         L.push(`Curvilinear: ${G.notes.join(' ')}`); sig = (sig ? sig + ' ' : '') + `cv${c.ni}x${c.nj}`;
         const tv = G.vars.find(v => v.gridded && v.dims.length >= 3); if (tv) { const s = ndgSample(tv); s.start = s.start.map((x, k) => (k >= s.start.length - 2 ? Math.floor(tv.shape[k] / 2) - Math.floor(s.count[k] / 2) : x)); await ncReadAsync(G, tv.name, s, { raw: true }); step(`read ${tv.name} through the regular grid`, true); }
-      } catch (e) { fail('resample the curvilinear grid', e); G = F; }
+      } catch (e) { fail('resample the curvilinear grid', e); G = FA; }
     }
     // what the importer would use
     try {

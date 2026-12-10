@@ -33258,7 +33258,9 @@ function h5Signature(file) {
 // v81: NetCDF-4 files are HDF5 underneath: read by data/hdf5.js (format 'hdf5'); ncOpen / ncOpenBlob / ncRead / ncReadAsync dispatch to it, and its
 // errors come back as NcError with code H5_* plus h5code (H5-01 ...) and the explanation in hint.
 // Units: none (raw file values). CF unpacking in ncRead: real = stored * scale_factor + add_offset, missing (NaN) from _FillValue, missing_value,
-// valid_min / valid_max / valid_range and the default fill values; _Unsigned = "true" reinterprets signed bytes, shorts and ints.
+// valid_min / valid_max / valid_range and the default fill values; _Unsigned = "true" reinterprets signed bytes, shorts and ints. v85: in float and
+// double variables that are not packed, values of 1e30 or more (either sign) are missing too: ocean models write 1e35 on land and below the seabed,
+// sometimes without a _FillValue attribute, and no real value is that large.
 
 
 // nc_type codes 1..11 (7..11 only in CDF-5).
@@ -33596,7 +33598,7 @@ function ncPacking(v) {
   const validPacked = !packed || validType === v.type || validType == null;
   // Unpacked values have the type of scale_factor / add_offset: compare unpacked valid limits in float precision when those are floats.
   const f32 = packed && (t.scale_factor === 5 || t.add_offset === 5) && !(t.scale_factor === 6 || t.add_offset === 6);
-  return { scale, offset, fill, missing, vmin, vmax, validPacked, unsigned, packed, f32 };
+  return { scale, offset, fill, missing, vmin, vmax, validPacked, unsigned, packed, f32, huge: (v.type === 5 || v.type === 6) && !packed };
 }
 
 /**
@@ -33612,7 +33614,7 @@ function ncRead(file, name, sel, { mask = true, unpack = true, src = file.src } 
   for (let i = 0; i < n; i++) {
     let x = big ? Number(raw.data[i]) : raw.data[i];
     if (mask) {
-      if (x !== x || x === P.fill || (P.missing.length && P.missing.includes(x))) { out[i] = NaN; nMissing++; continue; }
+      if (x !== x || x === P.fill || (P.missing.length && P.missing.includes(x)) || (P.huge && (x >= 1e30 || x <= -1e30))) { out[i] = NaN; nMissing++; continue; }
     }
     if (P.unsigned && x < 0) x += wrap;
     if (mask && P.validPacked && (x < P.vmin || x > P.vmax)) { out[i] = NaN; nMissing++; continue; }
@@ -34158,6 +34160,16 @@ function nciRuns(idx) {
   }
   return runs.map(r => { const asc = r.step >= 0; return { start: asc ? r.first : r.last, count: r.count, stride: Math.max(1, Math.abs(r.step)), reversed: !asc }; });
 }
+/**
+ * v85: the sign that turns a seabed variable's values into depths (positive down). declared: +1 depth / -1 elevation / 0 unknown (from the
+ * metadata); med: the median of its values. Unknown: from the data. Declared depth but the values are mostly negative: they are heights below sea
+ * level (ocean models such as SHOC / eReefs write botz that way under standard_name "depth"), so -1. Declared elevation is kept.
+ */
+function nciBathySign(declared, med) {
+  if (!Number.isFinite(med)) return declared || 1;
+  if (!declared) return med < 0 ? -1 : 1;
+  return declared > 0 && med < 0 ? -1 : declared;
+}
 // Median of a strided sample of a variable (to guess the sign convention of an ambiguous bathymetry variable).
 function nciSampleMedian(file, v, fixed) {
   const sel = {};
@@ -34181,10 +34193,12 @@ function nciBathyGrid(fileOrBytes, latRange, lonRange, stride = 1, opts = {}) {
   const fixed = {};
   for (let k = 0; k < bv.dims.length; k++) { const d = bv.dims[k]; if (d !== id.latDim && d !== id.lonDim) fixed[d] = d === id.timeDim ? (opts.timeIndex || 0) : 0; }
   let sign = opts.sign || info.sign, how = info.how;
-  if (!sign) {
+  if (!opts.sign && sign >= 0) {
     const med = nciSampleMedian(file, bv, fixed);
-    sign = med < 0 ? -1 : 1;
-    how += `; sign not stated, guessed from the data (median ${Number.isFinite(med) ? med.toFixed(0) : '?'} m: ${sign < 0 ? 'mostly negative, so elevation positive up' : 'mostly positive, so depth positive down'}): CONFIRM`;
+    if (!sign) {
+      sign = nciBathySign(0, med);
+      how += `; sign not stated, guessed from the data (median ${Number.isFinite(med) ? med.toFixed(0) : '?'} m: ${sign < 0 ? 'mostly negative, so elevation positive up' : 'mostly positive, so depth positive down'}): CONFIRM`;
+    } else if (nciBathySign(sign, med) < 0) { sign = -1; how += `; but its values are mostly negative (median ${med.toFixed(0)} m): heights below sea level, as ocean models write them, so depth = minus the value`; }
   }
   notes.push(`Bathymetry from ${bname}: ${how}.`);
   const lats = nciAxis(file, id.lat), lons = nciAxis(file, id.lon), li = nciLonInfo(lons);
@@ -34298,7 +34312,7 @@ function nciSummary(fileOrBytes) {
   id.T.forEach((q, k) => { role[q.name] = (k ? 'temperature (alternative)' : 'temperature') + ` (${q.kind})`; });
   id.S.forEach((q, k) => { role[q.name] = (k ? 'salinity (alternative)' : 'salinity') + ` (${q.kind})`; });
   id.c.forEach((q, k) => { role[q.name] = k ? 'sound speed (alternative)' : 'sound speed'; });
-  if (id.bathy) role[id.bathy.name] = `bathymetry (${id.bathy.sign > 0 ? 'depth, positive down' : id.bathy.sign < 0 ? 'elevation, positive up' : 'sign to be confirmed'})`;
+  if (id.bathy) role[id.bathy.name] = `bathymetry (${id.bathy.sign > 0 ? 'depth, positive down; read as heights if its values are mostly negative' : id.bathy.sign < 0 ? 'elevation, positive up' : 'sign to be confirmed'})`;
   const vars = file.vars.map(v => ({ name: v.name, dims: v.dims.slice(), shape: v.shape.slice(), type: v.typeName, units: typeof v.attrs.units === 'string' ? v.attrs.units : '',
     standard_name: typeof v.attrs.standard_name === 'string' ? v.attrs.standard_name : '', long_name: typeof v.attrs.long_name === 'string' ? v.attrs.long_name : '', role: role[v.name] || '' }));
   let coverage = null, depthLevels = null;
@@ -34342,6 +34356,17 @@ function nciSummary(fileOrBytes) {
 
 
 
+
+/** v85: a file read in pieces (large files) with its small 1-D variables (the axes: depth levels, time, regular lat/lon) fetched, so the importer's
+ * summary can read them; the user's 178 MB model file stopped at NEED_BYTES without this. */
+async function ndgWithAxes(F) {
+  if (!F.src || F.src.kind === 'mem') return F;
+  const axes = F.vars.filter(v => v.dims.length === 1 && v.type !== 2 && v.type !== 12 && ((v.shape[0] || F.numrecs || 0) * (v.size || 8)) < 8e6);
+  if (F.format === 'hdf5') { for (const v of axes) await ncPrefetchH5(F, v.name); return F; }
+  const ranges = [];
+  for (const v of axes) for (const r of ncByteRanges(F, v.name)) if (r.off + r.len <= F.size) ranges.push({ off: r.off, u8: new Uint8Array(await F.src.blob.slice(r.off, r.off + r.len).arrayBuffer()) });
+  return { ...F, src: { ...ncRangeSource(F.size, ranges), blob: F.src.blob } };
+}
 
 const NDG_MEM_LIMIT = 64 * 1048576;
 const ndgHex = u8 => Array.from(u8, b => b.toString(16).padStart(2, '0')).join(' ');
@@ -34408,15 +34433,16 @@ async function ndgCheck(file, { app = '', maxVars = 80 } = {}) {
       catch (e) { fail(`read a sample of ${v.name}`, e); }
     }
     step(`read a sample of every variable`, varsOk === varsTried, `${varsOk} of ${varsTried}`);
-    // v82: curvilinear model grids are seen through a regular-grid view
-    let G = F;
+    // v82: curvilinear model grids are seen through a regular-grid view (v85: over a copy with the axes fetched, for files read in pieces)
+    let FA = F; try { FA = await ndgWithAxes(F); } catch { FA = F; }
+    let G = FA;
     if (nciIdentify(F).layout === 'curvilinear') {
       try {
-        G = F.src && F.src.kind === 'mem' ? cvgBuild(F) : await cvgBuildAsync(F);
+        G = F.src && F.src.kind === 'mem' ? cvgBuild(F) : cvgWith(await cvgBuildAsync(F), FA);
         const c = G.curvilinear; step('resample the curvilinear grid', true, `${c.ni} x ${c.nj} model cells -> ${c.nLat} x ${c.nLon} regular`);
         L.push(`Curvilinear: ${G.notes.join(' ')}`); sig = (sig ? sig + ' ' : '') + `cv${c.ni}x${c.nj}`;
         const tv = G.vars.find(v => v.gridded && v.dims.length >= 3); if (tv) { const s = ndgSample(tv); s.start = s.start.map((x, k) => (k >= s.start.length - 2 ? Math.floor(tv.shape[k] / 2) - Math.floor(s.count[k] / 2) : x)); await ncReadAsync(G, tv.name, s, { raw: true }); step(`read ${tv.name} through the regular grid`, true); }
-      } catch (e) { fail('resample the curvilinear grid', e); G = F; }
+      } catch (e) { fail('resample the curvilinear grid', e); G = FA; }
     }
     // what the importer would use
     try {
@@ -34452,7 +34478,11 @@ async function ndgCheck(file, { app = '', maxVars = 80 } = {}) {
 // cells a selection needs (data/netcdf.js ncReadRaw / ncReadAsync dispatch to file.virtual), so 1 GB files work through the lazy path.
 // Depth levels stored as zc(k) pass through; zc(k, j, i) or zc(time, k, j, i) (the same levels everywhere, written per cell) become a 1-D level
 // list from a sample of wet columns, with a note.
-// Prefix cvg. Units: degrees (positions), metres (spacing), as stored for data.
+// v85 (the user's real files: SHOC-style CDF-2, zc(k), botz(j, i) under standard_name "depth" but negative): when the file has a seabed variable
+// on the model cells, every read through the view leaves LAND cells (no positive depth) and LEVELS BELOW THE LOCAL SEABED empty, whatever the file
+// wrote there (a fill value, 1e35 without a fill attribute, or zeros). A level is kept while its top (its centre less half its thickness) is above
+// the seabed, so a model's part-filled bottom cell stays. Only if at least a tenth of the cells have a depth (a credible seabed).
+// Prefix cvg. Units: degrees (positions), metres (spacing, depths), as stored for data.
 
 
 const CVG_MAX_CELLS = 1500000;
@@ -34553,12 +34583,39 @@ function cvgBuild(src, pre = {}, opts = {}) {
     vars.push({ ...v, dims: nd, shape, isRecord: v.isRecord, gridded: { pj, pi } });
   }
   if (skipped.length) notes.push(`Not shown (on cell edges rather than centres): ${skipped.slice(0, 8).join(', ')}${skipped.length > 8 ? ' …' : ''}.`);
-  const G = { src, f, nj, ni, nLat, nLon, map, lats, lons, dLat, dLon, d, wrap, memv };
+  const bed = cvgSeabed(src, f, N, pre, zInfo, memv, notes);
+  const G = { src, f, nj, ni, nLat, nLon, map, lats, lons, dLat, dLon, d, wrap, memv, bed };
   const vf = { format: 'regrid', version: src.version, formatLabel: `${src.formatLabel}, curvilinear grid resampled to regular latitude/longitude`, name: src.name, size: src.size, numrecs: src.numrecs, recsize: 0,
     dims, recordDim: dims.find(q => q.isRecord) || null, attrs: src.attrs, attrTypes: src.attrTypes, vars, warnings: [...notes, ...(src.warnings || [])], src: { kind: 'virtual', size: src.size },
-    curvilinear: { ni, nj, nLat, nLon, dLat, dLon, cellM: d * CVG_DEG_M, filledShare: filled / (nLat * nLon), latVar: f.lat, lonVar: f.lon, jDim: f.jDim, iDim: f.iDim, zFromCells: zInfo ? zInfo.name : null }, notes };
+    curvilinear: { ni, nj, nLat, nLon, dLat, dLon, cellM: d * CVG_DEG_M, filledShare: filled / (nLat * nLon), latVar: f.lat, lonVar: f.lon, jDim: f.jDim, iDim: f.iDim, zFromCells: zInfo ? zInfo.name : null, seabed: bed ? { var: bed.name, sign: bed.sign, wetCells: bed.wet, levels: bed.kDim ? bed.levels.length : 0 } : null }, notes };
   vf.virtual = cvgVirtual(vf, G);
   return vf;
+}
+/** The model's seabed variable on the cells (2-D on j, i) and depth levels: { name, sign, depth Float32Array per cell (m, NaN = land), wet, kDim,
+ * levels (m, positive down, per index of kDim), top (m: each level's top) } or null (no seabed variable, or not credible). */
+function cvgSeabed(src, f, N, pre, zInfo, memv, notes) {
+  let bv = null, best = 0;
+  for (const v of src.vars) { const own = v.dims.filter(q => q !== f.jDim && q !== f.iDim); if (!v.dims.includes(f.jDim) || !v.dims.includes(f.iDim) || own.some(q => (src.dims.find(x => x.name === q).len || 1) > 1 && !src.dims.find(x => x.name === q).isRecord)) continue; const sc = nciScoreBathy(v); if (sc && sc.score > best) { best = sc.score; bv = { v, sc }; } }
+  if (!bv) return null;
+  let raw;
+  try { raw = pre.bed && pre.bed.name === bv.v.name ? pre.bed.data : ncRead(src, bv.v.name, Object.fromEntries(bv.v.dims.filter(q => q !== f.jDim && q !== f.iDim).map(q => [q, 0]))).data; } catch { return null; }
+  if (!raw || raw.length !== N) return null;
+  const sign = nciBathySign(bv.sc.sign, cvgMedian(Array.from(raw))), depth = new Float32Array(N);
+  let wet = 0; for (let m = 0; m < N; m++) { const x = sign * raw[m]; depth[m] = Number.isFinite(x) && x > 0 ? x : NaN; if (depth[m] > 0) wet++; }
+  if (wet < 0.1 * N) { notes.push(`Seabed ${bv.v.name}: too few cells with a depth to use it to mark land and the seabed.`); return null; }
+  // depth levels: the per-cell levels found above, else a 1-D depth variable on a non-record dimension
+  let kDim = null, lv = null, zv = null;
+  if (zInfo) { kDim = zInfo.kDim; lv = Array.from(memv.get(zInfo.name)); zv = src.vars.find(v => v.name === zInfo.name); }
+  else { zv = src.vars.find(v => v.dims.length === 1 && nciScoreZ(v) > 0 && !src.dims.find(x => x.name === v.dims[0]).isRecord && (src.dims.find(x => x.name === v.dims[0]).len || 0) > 1); if (zv) { kDim = zv.dims[0]; try { lv = Array.from(pre.z1 && pre.z1.name === zv.name ? pre.z1.data : ncRead(src, zv.name).data); } catch { lv = null; } } }
+  let levels = null, top = null;
+  if (lv && lv.length > 1 && lv.every(Number.isFinite)) {
+    const up = String(zv.attrs.positive || '').toLowerCase() === 'up' || lv.every(z => z <= 0);
+    levels = lv.map(z => (up ? -z : z));
+    const ord = levels.map((z, k) => k).sort((a, b) => levels[a] - levels[b]); top = new Array(levels.length);
+    ord.forEach((k, n) => { const up1 = n > 0 ? levels[ord[n - 1]] : 0, dn1 = n + 1 < ord.length ? levels[ord[n + 1]] : null, th = dn1 == null ? levels[k] - up1 : (dn1 - up1) / 2; top[k] = levels[k] - Math.max(0, th) / 2; });
+  } else kDim = null;
+  notes.push(`Seabed from ${bv.v.name}${sign < 0 ? ' (heights below sea level, read as depth)' : ''}: ${wet} of ${N} model cells are sea; land cells${kDim ? ' and levels below each cell\'s seabed' : ''} are left empty.`);
+  return { name: bv.v.name, sign, depth, wet, kDim, levels, top };
 }
 /** The same regular-grid view over another copy of the source (for the lazy path: a source with more of the file fetched). */
 function cvgWith(vf, src) { const G = { ...vf.virtual.G, src }; const out = { ...vf }; out.virtual = cvgVirtual(out, G); return out; }
@@ -34569,7 +34626,12 @@ async function cvgBuildAsync(src, opts = {}) {
   let zLevels = null;
   const zv = src.vars.find(v => v.dims.length >= 3 && v.dims.includes(f.jDim) && v.dims.includes(f.iDim) && nciScoreZ(v) > 0);
   if (zv) zLevels = await cvgLevelsAsync(src, zv, f);
-  return cvgBuild(src, { lat, lon, zLevels }, opts);
+  const pre = { lat, lon, zLevels };
+  const bv = src.vars.filter(v => v.dims.includes(f.jDim) && v.dims.includes(f.iDim) && v.dims.length <= 3 && nciScoreBathy(v)).sort((a, b) => nciScoreBathy(b).score - nciScoreBathy(a).score)[0];
+  if (bv) try { pre.bed = { name: bv.name, data: (await ncReadAsync(src, bv.name, Object.fromEntries(bv.dims.filter(q => q !== f.jDim && q !== f.iDim).map(q => [q, 0])))).data }; } catch { /* the seabed cut is skipped */ }
+  const z1 = src.vars.find(v => v.dims.length === 1 && nciScoreZ(v) > 0 && !src.dims.find(x => x.name === v.dims[0]).isRecord);
+  if (z1 && !zv) try { pre.z1 = { name: z1.name, data: (await ncReadAsync(src, z1.name)).data }; } catch { /* no levels: land only */ }
+  return cvgBuild(src, pre, opts);
 }
 // Per-level median of a per-cell depth variable over up to 400 cells spread across the grid (first time step).
 function cvgLevelSel(src, v, f) {
@@ -34610,13 +34672,17 @@ function cvgVirtual(vf, G) {
     sStart[pj] = jmin; sCount[pj] = jmax - jmin + 1; sStride[pj] = 1; sStart[pi] = imin; sCount[pi] = imax - imin + 1; sStride[pi] = 1;
     const rs = []; { let acc = 1; for (let q = sCount.length - 1; q >= 0; q--) { rs[q] = acc; acc *= sCount[q]; } }
     const cellOff = new Int32Array(na * nb);
+    /* v85: land cells and levels below the local seabed are left empty (not the seabed variable itself) */
+    const B = G.bed && v.name !== G.bed.name ? G.bed : null, kk = B && B.kDim ? v.dims.indexOf(B.kDim) : -1;
     for (let c = 0; c < cells.length; c++) { const m = cells[c]; if (m < 0) { cellOff[c] = -1; continue; } const j = Math.floor(m / G.ni), i = m - j * G.ni; cellOff[c] = (j - jmin) * rs[pj] + (i - imin) * rs[pi]; }
     const gather = d => {
       const out = new C(total), nd = s.count.length, idx = new Array(nd).fill(0);
       for (let o = 0; o < total; o++) {
         let base = 0; for (let q = 0; q < nd; q++) if (q !== pj && q !== pi) base += idx[q] * rs[q];
-        const co = cellOff[idx[pj] * nb + idx[pi]];
-        out[o] = co < 0 ? fillVal : d[base + co];
+        const c = idx[pj] * nb + idx[pi], co = cellOff[c];
+        if (co < 0) out[o] = fillVal;
+        else if (B) { const bd = B.depth[cells[c]]; out[o] = !(bd > 0) || (kk >= 0 && B.top[s.start[kk] + idx[kk] * s.stride[kk]] >= bd) ? fillVal : d[base + co]; }
+        else out[o] = d[base + co];
         let q = nd - 1; while (q >= 0) { if (++idx[q] < s.count[q]) break; idx[q] = 0; q--; }
       }
       return out;
@@ -34798,7 +34864,7 @@ function odvSlice(file, info, L, t, k, stride = 1) {
       const r = odvSldAxis(zs.map(q => q.z), cz); v[i] = L.derived === 'sld' ? r.sld : r.axis;
     }
   } else v = grid(V.v).out;
-  if (L.bed != null) { let sg = L.bed; if (!sg) { const f2 = Array.from(v).filter(Number.isFinite).sort((x, y) => x - y); sg = f2.length && f2[f2.length >> 1] < 0 ? -1 : 1; } if (sg < 0) for (let i = 0; i < n; i++) v[i] = -v[i]; for (let i = 0; i < n; i++) if (!(v[i] > 0)) v[i] = NaN; }
+  if (L.bed != null) { let sg = L.bed; if (sg >= 0) { const f2 = Array.from(v).filter(Number.isFinite).sort((x, y) => x - y); sg = nciBathySign(sg, f2.length ? f2[f2.length >> 1] : NaN); } if (sg < 0) for (let i = 0; i < n; i++) v[i] = -v[i]; for (let i = 0; i < n; i++) if (!(v[i] > 0)) v[i] = NaN; }
   const fin = Array.from(v).filter(Number.isFinite).sort((a, b) => a - b), q = p => (fin.length ? fin[Math.min(fin.length - 1, Math.max(0, Math.floor(p * (fin.length - 1))))] : NaN);
   let range = [q(0.02), q(0.98)];
   if (L.palette === 'diverging' && fin.length) { const m = Math.max(Math.abs(range[0]), Math.abs(range[1])); range = [-m, m]; }
@@ -36366,7 +36432,7 @@ function nciSlice(file, id, opts = {}) {
   const rl = Array.from({ length: ny }, (_, a) => lats[a * sl]), cl = Array.from({ length: nx }, (_, b) => lons[b * so]);
   const rows = rl.map((_, a) => a).sort((a, b) => rl[b] - rl[a]), cols = cl.map((_, b) => b).sort((a, b) => cl[a] - cl[b]);
   const isB = id.bathy && id.bathy.name === name; let sign = isB ? id.bathy.sign : 0;
-  if (isB && !sign) { const f = Array.from(d).filter(Number.isFinite).sort((a, b) => a - b); sign = f.length && f[Math.floor(f.length / 2)] < 0 ? -1 : 1; }
+  if (isB && sign >= 0) { const f = Array.from(d).filter(Number.isFinite).sort((a, b) => a - b); sign = nciBathySign(sign, f.length ? f[Math.floor(f.length / 2)] : NaN); }
   const out = new Float32Array(nx * ny); let lo = Infinity, hi = -Infinity;
   rows.forEach((a, r) => cols.forEach((b, c) => {
     let q = latFirst ? d[a * nx + b] : d[b * ny + a];
@@ -36823,7 +36889,7 @@ function createNcImport(ctx) {
       if (N.open.lazy) {
         const id = nciIdentify(file), v = file.vars.find(q => q.name === id.bathy.name);
         file = await nciPrefetchBox(N.open.lazy, file, area, 0, [v.name]);
-        if (!id.bathy.sign) { const smp = {}; for (let k = 0; k < v.dims.length; k++) { const dn = v.dims[k], len = v.shape[k] || file.numrecs; smp[dn] = dn === id.latDim || dn === id.lonDim ? [0, Math.min(len, 100), Math.max(1, Math.floor(len / 100))] : 0; } file = await nciPrefetch(N.open.lazy, [{ name: v.name, sel: smp }]); }
+        if (id.bathy.sign >= 0) { const smp = {}; for (let k = 0; k < v.dims.length; k++) { const dn = v.dims[k], len = v.shape[k] || file.numrecs; smp[dn] = dn === id.latDim || dn === id.lonDim ? [0, Math.min(len, 100), Math.max(1, Math.floor(len / 100))] : 0; } file = await nciPrefetch(N.open.lazy, [{ name: v.name, sel: smp }]); }
       }
       const r = nciImportSeabed(file, area, { fileName: N.open.name });
       if (fit) nciFitArea(state, area.lat0, area.lon0, area.sizeM / NM_M);
@@ -44417,7 +44483,7 @@ const GD_CHAPTERS = [
     { id: 'overview', title: 'Looking into an ocean file', kw: 'ocean data view tab file netcdf map layer depth time temperature salinity current eddy front model curvilinear', html: `
 <p><b>Ocean data</b> (top bar, also in the Section-only page) shows what is in an ocean file before it goes into a scenario. <b>Open a file…</b> takes NetCDF classic or NetCDF-4 files of any size (large ones are read in parts), on a regular latitude/longitude grid or on a <b>curvilinear model grid</b> (latitude and longitude stored per model cell, as SHOC, COMPAS, eReefs, ROMS and NEMO write them); <b>Built-in ocean</b> shows the World Ocean Atlas month around the scenario area. Nothing leaves the computer.</p>
 <p><b>Show</b> lists every field on the grid: temperature, salinity, sound speed, density, currents (colour = speed, arrows = direction), wind or wind stress, surface height, seabed depth (shown positive down), layer depths and anything else the file holds. When the file has temperature and salinity but not sound speed, density, sonic layer depth or channel axis, those are computed (Mackenzie 1981 sound speed, UNESCO 1981 sigma-t, first sound-speed maximum, sound-speed minimum) and labelled "computed". <b>Depth</b> steps through the file's own levels and <b>Time</b> through its time steps. Grey is land or no data; hover for the value; the colour bar gives the range shown (2nd to 98th percentile of the picture).</p>
-<p>A curvilinear model is shown on a regular grid at about the model's own spacing, each value taken from the nearest model cell (nothing smoothed); the note under the file says how the grid was built.</p>` },
+<p>A curvilinear model is shown on a regular grid at about the model's own spacing, each value taken from the nearest model cell (nothing smoothed); the note under the file says how the grid was built. When the model file has a seabed variable (such as <b>botz</b>), land cells and the levels below each cell's seabed are left empty, whatever the file wrote there, so profiles and the Section never pick up fill values or zeros from under the seabed. A seabed written as negative heights (as many ocean models do, even under the name "depth") is read as depth. Wind given in N m⁻² is wind <b>stress</b>, shown as such and never used as wind speed.</p>` },
     { id: 'column', title: 'The water column at a point', kw: 'profile column point click sonic layer depth channel axis sigma use as ocean', html: `
 <p>With <b>Click: Profile</b> chosen, click the map: the side panel draws temperature, salinity, sound speed and sigma-t down to the seabed at that cell and gives the sonic layer depth and the sound channel axis. When the file carries its own (for example <code>sonic_depth</code>, <code>sound_channel</code>) those are shown first, with the values from the profile beside them. <b>Use as the ocean</b> makes that column the scenario's ocean.</p>` },
     { id: 'pair', title: 'Ship, submarine and the Section', kw: 'ship sub submarine place section cross section line range bearing gridded seabed', html: `
@@ -47138,7 +47204,7 @@ const BRAND = {
   tagline: 'Sonar tactical decision aid',
   credit: 'Created by Laurence Covell',
   logo: null,
-  version: 'v84',
+  version: 'v85',
   disclaimer: 'All platform, sonar and weapon numbers are generic placeholders for study and experiment, not operational predictions.',
 };
 // Filled in by build.mjs (the day the page was built); '' when run unbundled.

@@ -4,7 +4,7 @@
 // The pure pipeline (nciImportProfile, nciImportSeabed, nciApplyOcean, nciApplySeabed, labels and validation) is DOM-free and tested in Node
 // (tests/ncimport.test.mjs); createNcImport is the UI. Units shown: depth m, surface distance nm, positions in decimal degrees.
 import { ncOpen, ncOpenBlob, ncRead, ncByteRanges, ncDetect, ncPrefetchH5, NC_HDF5_HINT } from '../data/netcdf.js';
-import { nciIdentify, nciProfileAt, nciToOceanReport, nciBathyGrid, nciGridDepthAt, nciSummary, nciLonInfo, nciLonToGrid } from '../data/oceanimport.js';
+import { nciIdentify, nciProfileAt, nciToOceanReport, nciBathyGrid, nciGridDepthAt, nciSummary, nciLonInfo, nciLonToGrid, nciBathySign } from '../data/oceanimport.js';
 import { fromLocal } from '../common/geo.js';
 import { terrainDepth, NM_M } from '../sim/area.js';
 import { tgFromLatLonGrid, tgStats, TG_MAX_N } from '../sim/terraingrid.js';
@@ -337,7 +337,7 @@ export function nciSlice(file, id, opts = {}) {
   const rl = Array.from({ length: ny }, (_, a) => lats[a * sl]), cl = Array.from({ length: nx }, (_, b) => lons[b * so]);
   const rows = rl.map((_, a) => a).sort((a, b) => rl[b] - rl[a]), cols = cl.map((_, b) => b).sort((a, b) => cl[a] - cl[b]);
   const isB = id.bathy && id.bathy.name === name; let sign = isB ? id.bathy.sign : 0;
-  if (isB && !sign) { const f = Array.from(d).filter(Number.isFinite).sort((a, b) => a - b); sign = f.length && f[Math.floor(f.length / 2)] < 0 ? -1 : 1; }
+  if (isB && sign >= 0) { const f = Array.from(d).filter(Number.isFinite).sort((a, b) => a - b); sign = nciBathySign(sign, f.length ? f[Math.floor(f.length / 2)] : NaN); }
   const out = new Float32Array(nx * ny); let lo = Infinity, hi = -Infinity;
   rows.forEach((a, r) => cols.forEach((b, c) => {
     let q = latFirst ? d[a * nx + b] : d[b * ny + a];
@@ -794,7 +794,7 @@ export function createNcImport(ctx) {
       if (N.open.lazy) {
         const id = nciIdentify(file), v = file.vars.find(q => q.name === id.bathy.name);
         file = await nciPrefetchBox(N.open.lazy, file, area, 0, [v.name]);
-        if (!id.bathy.sign) { const smp = {}; for (let k = 0; k < v.dims.length; k++) { const dn = v.dims[k], len = v.shape[k] || file.numrecs; smp[dn] = dn === id.latDim || dn === id.lonDim ? [0, Math.min(len, 100), Math.max(1, Math.floor(len / 100))] : 0; } file = await nciPrefetch(N.open.lazy, [{ name: v.name, sel: smp }]); }
+        if (id.bathy.sign >= 0) { const smp = {}; for (let k = 0; k < v.dims.length; k++) { const dn = v.dims[k], len = v.shape[k] || file.numrecs; smp[dn] = dn === id.latDim || dn === id.lonDim ? [0, Math.min(len, 100), Math.max(1, Math.floor(len / 100))] : 0; } file = await nciPrefetch(N.open.lazy, [{ name: v.name, sel: smp }]); }
       }
       const r = nciImportSeabed(file, area, { fileName: N.open.name });
       if (fit) nciFitArea(state, area.lat0, area.lon0, area.sizeM / NM_M);
