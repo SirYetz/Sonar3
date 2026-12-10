@@ -1119,7 +1119,7 @@ User: "place names, eez, also military areas and other important lines, like lat
   - Ocean data opens in under 1 s (11 layers, 64 levels, 21 steps).
   - Columns stop at the seabed; Show section takes about 2 s.
 - Tests: NEW tests/userlayout.test.mjs (37); NEW tools/userfile_check.mjs (both builds, 178 MB replica). Guide (Ocean data) and docs/OCEANDATA.md v85 part plus the field checklist. Branding v85.
-- At the user's request, pushed to GitHub BEFORE the full suite; the suite runs after, and the code is re-pushed if anything needs changing.
+- At the user's request, pushed to GitHub (175b1e7) BEFORE the full suite. Full suite afterwards (128 entries incl. userlayout.test and userfile_check): all pass, no code change needed. Published v85: full app 1796943839-6d94, Section-only 1796943841-0e20 (index.html only; data files unchanged). Pushed the log.
 
 ## v84 — rays on the cutaway's cut faces (2026-12-11)
 - User: "Do that" (ray paths on the two cut faces, suggested after v83).
