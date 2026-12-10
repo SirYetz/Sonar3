@@ -9703,8 +9703,9 @@ const GD_CHAPTERS = [
 <p><b>Map background</b> (Ocean tab): none, sea-surface temperature, or sonic layer depth, shaded where the water differs from the main ocean. Hover the map to read the local surface temperature, sonic layer depth and seabed depth (and latitude and longitude when the area has a real position).</p>` },
     { id: 'terrain', title: 'Terrain', kw: 'terrain flat slope shelf break seamount grid imported area size', html: `
 <p>The left rail's <b>Terrain &amp; map area</b> group sets the area size (a square, in nm) and the terrain shared by every view: <b>Flat</b> (one water depth), <b>Slope / shelf break</b> (deep and shallow depths, the bearing it deepens toward, where it starts and ends), <b>Seamount</b> (height, position, width) or <b>Imported seabed (grid)</b> from a NetCDF file. Until a grid is imported the flat depth is used. On a grid, depths are interpolated between nodes and land blocks sound (seabed at 5 m).</p>` },
-    { id: 'realpos', title: 'Real position (latitude and longitude)', kw: 'lat lon geo anchor position', html: `
-<p>In the Ocean tab, tick <b>Area centre at a real position</b> and type latitude and longitude (decimal degrees). The map stays a flat plane about that centre; hover read-outs then include latitude and longitude, and imports use it. Importing a file can set it for you.</p>` },
+    { id: 'realpos', title: 'Real position (latitude and longitude)', kw: 'lat lon geo anchor position move here quick place section-only sensor position', html: `
+<p>In the Ocean tab, tick <b>Area centre at a real position</b> and type latitude and longitude (decimal degrees). The map stays a flat plane about that centre; hover read-outs then include latitude and longitude, and imports use it. Importing a file can set it for you.</p>
+<p>In the <b>Section-only page</b>, use <b>Position</b> in Sensor and target: type the sensor's latitude and longitude (35 30 S, 35°30.0′S or -35.5 all work) or choose a quick place, tick <b>Real seabed</b> and <b>Real water for</b> a month, and press <b>Move here</b> (or Enter). The area is re-centred on the sensor, the seabed and water come from the built-in data, and the target keeps its range and bearing. <b>Pick on world map…</b> does the same by clicking.</p>` },
     { id: 'worldmap', title: 'World map and the built-in seabed', kw: 'world map real position latitude longitude box gebco etopo built-in seabed bathymetry australia japan south china sea eaxa place unit ocean atlas woa month climatology water season', html: `
 <p><b>World</b> (Scenario map toolbar, or <b>World map…</b> in the Ocean tab) opens a map from <b>70°E to 180° and 50°S to 50°N</b>: Japan, the East and South China Seas, the Philippines, Indonesia, Australia and New Zealand. It is drawn from the <b>built-in seabed</b> (NOAA ETOPO 2022 at 1 arc-minute, about 1 nm cells, held inside the app: no internet needed) with coastlines and a latitude/longitude grid. Hover for the position and the depth in m.</p>
 <ul><li><b>The box</b> is the scenario area (square, 10 to 600 nm). Drag it to move it, drag a corner to resize it, or type the centre (for example <code>35 30 S</code>, <code>151 30.0 E</code> or decimals) and the side in nm. The grey dashed square is where the area is now.</li>
@@ -12231,7 +12232,7 @@ const BRAND = {
   disclaimer: 'All platform, sonar and weapon numbers are generic placeholders for study and experiment, not operational predictions.',
 };
 // Filled in by build.mjs (the day the page was built); '' when run unbundled.
-const BRAND_BUILD_DATE = "2026-12-09";
+const BRAND_BUILD_DATE = "2026-12-10";
 const BRAND_LOGO_SVG = `<svg viewBox="0 0 120 120" role="img" aria-label="Placeholder logo: sonar ping">
 <circle cx="60" cy="60" r="56" fill="none" stroke="currentColor" stroke-width="3" opacity=".35"/>
 <path d="M60 60 L60 6 A54 54 0 0 1 106.8 33 Z" fill="currentColor" opacity=".16"/>
@@ -12291,6 +12292,9 @@ function createSplash(opts = {}) {
 
 
 
+
+
+
 // Section-only standalone page (v62, `node build.mjs --section` -> dist/sonar-tda-section.html). This module is bundled ONLY in that build, before
 // ui/app.js. It stands in for the left-out Scenario map, Engagement and Section-from-engagement modules (ui/app.js picks sstPlanStub,
 // sstEngStub and sstEngSecStub when createPlanView etc. are not defined), adds a compact sensor/target set-up and the NetCDF import to the
@@ -12319,22 +12323,36 @@ function sstEngStub() { return { hide() {}, show() {}, loadSection() {}, playMin
 function sstEngSecStub() { return { active: () => false, exit() {}, drop() {}, enter() {}, savedUser: () => ({}) }; }
 
 // Stand-in for the Scenario/Planner view: the sensor and target set-up and the NetCDF import live in the left rail.
+/** Quick places for the Section-only page (sensor positions in deep or shelf water, inside the built-in data). [name, lat, lon] */
+const SST_PLACES = [['East Australian exercise area (off Jervis Bay)', -35.5, 151.5], ['Tasman Sea, off Sydney', -34.5, 152.5], ['Bass Strait, eastern entrance', -38.8, 149.5],
+  ['Coral Sea', -17.0, 153.0], ['Timor Sea', -11.5, 127.0], ['Lombok Strait, south', -9.2, 115.8], ['South China Sea, central', 14.5, 114.5], ['Luzon Strait', 20.5, 121.0],
+  ['Philippine Sea', 18.0, 130.0], ['East China Sea, shelf', 30.0, 125.5], ['Sea of Japan', 40.5, 135.5], ['Guam, west', 13.5, 144.0]];
+const SST_CSS = '#sstGeo .sstPosHead{font-weight:600;margin:10px 0 2px}#sstGeo .sstChecks{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0}#sstGeo .sstQuickL{display:block;margin:6px 0}#sstGeo .sstQuickL select{width:100%}#sstGeo input[type=text]{width:100%}';
 function sstPlanStub(ctx) {
   const { state, $, cssv, onRoles, onEnvImported } = ctx;
   const app = () => window.__sonarTDA;
-  let nci = null, ready = false, typing = '', wmap = null;
+  let nci = null, ready = false, typing = '', wmap = null, posTyped = false;
   const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const sensor = () => state.platforms.find(p => p.id === state.sensorId) || state.platforms[0];
   const target = () => (state.targetId ? state.platforms.find(p => p.id === state.targetId && p.id !== state.sensorId) || null : null);
   function setup() {
     if (ready || !$('controls')) return; ready = true;
+    if (!document.getElementById('sstCss')) { const st = document.createElement('style'); st.id = 'sstCss'; st.textContent = SST_CSS; document.head.appendChild(st); }
     const geo = document.createElement('details'); geo.className = 'sec'; geo.open = true; geo.id = 'sstGeo';
     geo.innerHTML = `<summary>Sensor and target</summary><div class="secbody">
       <div class="hint">The section runs from the sensor unit toward the target unit. Sonar depth and settings: Sonar / receiver; target depth, noise and strength: Target.</div>
       <div class="ppGrid"><label>Sensor unit <select id="sstSensor"></select></label><label>Target unit <select id="sstTarget"></select></label>
       <label>Bearing <span class="ofin"><input type="number" id="sstBrg" min="0" max="359.9" step="1"> ° true</span></label>
       <label>Target range <span class="ofin"><input type="number" id="sstRng" min="0" step="0.5"> <span id="sstRngU">kyd</span></span></label></div>
-      <div class="ppRow"><button type="button" id="sstWorld" title="Place the area and the units on a world map (Japan to Australia), see the Section line, and cut the seabed from the built-in grid">World map…</button></div>
+      <div class="sstPosHead">Position</div>
+      <div id="sstWhere" class="hint" aria-live="polite"></div>
+      <div class="ppGrid"><label>Sensor latitude <input type="text" id="sstLat" placeholder="35 30 S" spellcheck="false" title="Degrees and minutes or decimal degrees, e.g. 35 30 S, 35°30.0′S or -35.5"></label>
+      <label>Sensor longitude <input type="text" id="sstLon" placeholder="153 30 E" spellcheck="false" title="Degrees and minutes or decimal degrees, e.g. 153 30 E or 153.5"></label></div>
+      <label class="sstQuickL">Or a quick place <select id="sstQuick"><option value="">Choose…</option>${SST_PLACES.map((q, i) => `<option value="${i}">${q[0]}</option>`).join('')}</select></label>
+      <div class="sstChecks"><label><input type="checkbox" id="sstSeabed" checked> Real seabed</label>
+      <label><input type="checkbox" id="sstWater" checked> Real water for <select id="sstMonth">${OCL_MONTH_NAMES.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')}</select></label></div>
+      <div class="ppRow"><button type="button" id="sstGo" class="primary" title="Move the sensor (and the area round it) to this position; the target and other units keep their range and bearing from the sensor">Move here</button>
+      <button type="button" id="sstWorld" title="Place the area and the units on a world map (Japan to Australia), see the Section line, and cut the seabed from the built-in grid">Pick on world map…</button></div>
       <div id="sstNote" class="hint" aria-live="polite"></div></div>`;
     const data = document.createElement('details'); data.className = 'sec'; data.id = 'sstData';
     data.innerHTML = '<summary>Real-world data (NetCDF)</summary><div class="secbody"><div class="tabpanel" data-t="ocean"></div></div>';
@@ -12357,6 +12375,11 @@ function sstPlanStub(ctx) {
       app().recompute(); sync(); $('sstNote').textContent = note;
     };
     for (const id of ['sstBrg', 'sstRng']) { $(id).addEventListener('input', () => { typing = id; }); $(id).addEventListener('change', () => { if (typing !== id) return; typing = ''; place(); }); }
+    $('sstMonth').value = String(new Date().getMonth() + 1);
+    if (!OCL_READY) { $('sstWater').checked = false; $('sstWater').disabled = true; }
+    $('sstQuick').addEventListener('change', e => { const q = SST_PLACES[+e.target.value]; if (!q) return; $('sstLat').value = wmFmt(q[1], true); $('sstLon').value = wmFmt(q[2], false); posTyped = true; $('sstNote').textContent = `${q[0]}: press Move here.`; });
+    for (const id of ['sstLat', 'sstLon']) { $(id).addEventListener('input', () => { posTyped = true; }); $(id).addEventListener('keydown', e => { if (e.key === 'Enter') moveHere(); }); }
+    $('sstGo').addEventListener('click', moveHere);
     nci = createNcImport({ state, $, cssv, changed: what => { if (onEnvImported) onEnvImported(what); app().recompute(); } });
     nci.setup();
     /* v79 World map in the Section-only page too */
@@ -12364,6 +12387,27 @@ function sstPlanStub(ctx) {
       sectionLine: () => { const o = sensor(), q = latLonOf(state.area, o); return { lat: q.lat, lon: q.lon, brg: app().secBearing ? app().secBearing() : 0, rangeM: state.view.rmax }; } });
     $('sstWorld').addEventListener('click', () => wmap.open()); app().world = wmap;
     sync();
+  }
+  /** Move the sensor to the typed position: the area is re-centred on it (same size), every other unit keeps its range and bearing from
+   * the sensor, the seabed is cut from the built-in grid and the water set to the chosen month (each if ticked and inside the data). */
+  function moveHere() {
+    const lat = wmParse($('sstLat').value, true), lon = wmParse($('sstLon').value, false);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) { $('sstNote').textContent = 'Type a latitude and a longitude first, e.g. 35 30 S and 153 30 E, or choose a quick place.'; return; }
+    const o = sensor(), A = state.area, box = { lat, lon, sizeNm: Math.round(A.sizeM / NM_M) }, placed = {};
+    for (const p of state.platforms) placed[p.id] = p === o ? { lat, lon } : fromLocal(lat, lon, p.x - o.x, p.y - o.y);
+    const water = $('sstWater').checked && OCL_READY ? +$('sstMonth').value : 0;
+    let r;
+    try { r = wmApply(state, { box, placed, keepEarth: false, seabed: $('sstSeabed').checked, ocean: water }); }
+    catch (e) { $('sstNote').textContent = 'Could not move: ' + (e.message || e); return; }
+    posTyped = false; $('sstQuick').value = '';
+    if (onEnvImported) onEnvImported('geo'); app().recompute(); sync();
+    $('sstNote').textContent = [`Sensor now at ${wmFmtPos(lat, lon)}.`, r.seabed === 'builtin' ? 'Seabed from the built-in grid.' : '', ...r.notes].filter(Boolean).join(' ');
+  }
+  function whereText() {
+    const A = state.area, o = sensor();
+    if (!A.geo) return 'No real position yet: the seabed and water are the generic ones set below. Type a position or choose a quick place, then Move here.';
+    const q = latLonOf(A, o), g = A.terrain && A.terrain.type === 'grid', og = A.oceanGrid && A.oceanGrid.source;
+    return `Sensor at <b>${wmFmtPos(q.lat, q.lon)}</b> · seabed: ${g ? 'real (grid)' : 'generic (' + esc(A.terrain ? A.terrain.type : 'flat') + ')'} · water: ${og ? esc(og.timeLabel ? 'World Ocean Atlas, ' + og.timeLabel : 'imported grid') : A.oceanSource ? 'imported profile' : 'generic preset'}`;
   }
   function sync() {
     if (!ready) return;
@@ -12374,6 +12418,8 @@ function sstPlanStub(ctx) {
     if (typing !== 'sstBrg') $('sstBrg').value = (Math.round(b * 10) / 10).toString();
     $('sstRng').disabled = !t; $('sstRngU').textContent = unitLabel('underwater');
     if (typing !== 'sstRng') $('sstRng').value = pr ? (Math.round(toDisp('underwater', pr.range) * 10) / 10).toString() : '';
+    $('sstWhere').innerHTML = whereText();
+    if (!posTyped && state.area.geo) { const q = latLonOf(state.area, o); for (const [id, v, isLat] of [['sstLat', q.lat, true], ['sstLon', q.lon, false]]) if (document.activeElement !== $(id)) $(id).value = wmFmt(v, isLat); }
     if (nci) nci.sync();
   }
   setTimeout(setup, 0);
