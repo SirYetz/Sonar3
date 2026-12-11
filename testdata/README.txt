@@ -1,0 +1,1 @@
+sonar_tda_test_eddy.zip: synthetic test ocean (NOT real data) in the layout of the user model output; made by tools/make_hometest_nc.py (v88, 2026-12-11). One-off upload; future test files are not stored in the repo.
