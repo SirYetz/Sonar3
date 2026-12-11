@@ -233,7 +233,7 @@ for (let k = 0; k < 2400; k++) { const i = await info(); if (i.simDone) break; a
 await p.evaluate(() => document.dispatchEvent(new CustomEvent('sonar:playMine')));
 for (let k = 0; k < 900; k++) { const i = await info(); if (i.frames > 30) break; await p.waitForTimeout(100); }
 const my = await p.evaluate(() => ({ i: window.__sonarTDA.eng.info(), m: window.__sonarTDA.eng.mineInfo(), sel: document.getElementById('engScn').value, brief: document.getElementById('engBrief').innerText }));
-chk('"My scenario" runs the user\'s convoy demonstration in the Engagement view', my.sel === 'mine' && my.m && my.m.errors.length === 0 && my.i.frames > 30 && my.i.playing && /my scenario/i.test(my.brief) && /Escort 1/.test(my.brief), J({ sel: my.sel, m: my.m, f: my.i.frames, pl: my.i.playing, b: my.brief.slice(0, 300) }));
+chk('"My scenario" runs the user\'s convoy demonstration in the Engagement view', my.sel === 'mine' && my.m && my.m.errors.length === 0 && my.i.frames > 30 && my.i.playing && /my scenario|convoy/i.test(my.brief) && /Escort 1/.test(my.brief), J({ sel: my.sel, m: my.m, f: my.i.frames, pl: my.i.playing, b: my.brief.slice(0, 300) }));
 await p.waitForTimeout(1500); await shot('my_scenario');
 { const noEng = t => { const o = JSON.parse(t); delete o.state.engagement; return JSON.stringify(o); }; const u = await p.evaluate(() => window.__sonarTDA.serialize()); chk('user scenario (apart from the engagement selection) untouched by My scenario', noEng(u) === noEng(userS), dif(noEng(userS), noEng(u))); }
 chk('no page errors', errs.length === 0, J(errs));

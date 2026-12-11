@@ -527,7 +527,7 @@ export function createEngageUI(ctx) {
     if (E.job) E.job.cancel();
     E.gen++; const gen = E.gen;
     E.mine = null;
-    if (E.sec.id === 'mine') { const r = efsScenarioFromState(state, { name: 'My scenario' }); E.mine = r; if (r.errors.length) { E.scn = null; E.frames = []; E.events = []; E.final = null; E.simDone = false; E.t = 0; renderBrief(); $('engSim').textContent = 'My scenario cannot run: ' + r.errors.join('; ') + '. Add a blue ship and a red submarine in the Scenario tab.'; E.dirty = true; kick(); return; } E.scn = r.scenario; }
+    if (E.sec.id === 'mine') { const r = efsScenarioFromState(state, { name: (state._scnName || '').trim() || 'My scenario' }); E.mine = r; if (r.errors.length) { E.scn = null; E.frames = []; E.events = []; E.final = null; E.simDone = false; E.t = 0; renderBrief(); $('engSim').textContent = 'My scenario cannot run: ' + r.errors.join('; ') + '. Add a blue ship and a red submarine in the Scenario tab.'; E.dirty = true; kick(); return; } E.scn = r.scenario; }
     else { try { E.scn = euScenarioOf(E.sec); } catch (e) { E.sec.id = 'convoy'; E.scn = euScenarioOf(E.sec); } }
     /* v74: the active branch's tactics ride on the scenario object, so every run of it (play, base, batch) uses them; none = exactly the old run */
     { const tac = tacState(); E.scn = { ...E.scn, tactics: tac || null }; }
@@ -979,8 +979,8 @@ export function createEngageUI(ctx) {
     if (!E.scn) { $('engBrief').innerHTML = `<h3 class="engH">My scenario</h3><p class="engP">${euEsc(E.mine ? E.mine.errors.join('; ') : '')}</p><p class="hint">The engagement needs at least one blue ship and one red unit (a submarine) in the Scenario tab.</p>`; return; }
     const S = engValidateScenario(E.scn).scenario, id = E.sec.id, d = demos.find(q => q.id === id);
     const rows = S.platforms.map(p => `<tr class="s-${p.side}"><td>${euEsc(p.name)}</td><td>${euEsc(EU_CLS[p.cls] || p.cls)}</td><td>${euEsc(p.sensors.map(k => k === 'intercept' ? 'intercept' : (ENG_SENSORS[k] || {}).label || k).join(', ') || '-')}</td><td>${euEsc(Object.entries(p.weapons).map(([k, n]) => `${n} ${k.toUpperCase()}`).concat(Object.entries(p.buoys).map(([k, n]) => `${n} ${k === 'buoyA' ? 'active' : 'passive'} buoys`)).join(', ') || '-')}</td></tr>`).join('');
-    $('engBrief').innerHTML = `<h3 class="engH">${euEsc(S.name)}</h3>
-      <p class="engP">${euEsc(EU_BRIEFS[id] || S.description)}</p>
+    $('engBrief').innerHTML = `<h3 class="engH">${euEsc(id === 'mine' && (state._scnName || '').trim() ? state._scnName.trim() : S.name)}</h3>
+      ${id === 'mine' && state.briefing && state.briefing.text.trim() ? `<div class="engP engMyBrief">${state.briefing.text.trim().split(/\n{2,}/).map(par => `<p>${euEsc(par).replace(/\n/g, '<br>')}</p>`).join('')}</div><p class="hint">${euEsc(S.description)}</p>` : `<p class="engP">${euEsc(EU_BRIEFS[id] || S.description)}</p>${id === 'mine' ? '<p class="hint">Add your own briefing in the Scenario panel (Briefing notes); it is saved with the scenario.</p>' : ''}`}
       ${id === 'mine' && E.mine && E.mine.warnings.length ? `<details class="engWarn" open><summary>${E.mine.warnings.length} adaptation note${E.mine.warnings.length > 1 ? 's' : ''}</summary><ul>${E.mine.warnings.map(w => `<li>${euEsc(w)}</li>`).join('')}</ul></details>` : ''}
       <p class="engP"><b>Environment.</b> ${euEsc(euEnvText(S))} <b>Acoustics:</b> ${euEsc(EU_PHYSICS[E.sec.physics] || EU_PHYSICS.full)}.</p>
       ${d && d.seed === E.sec.seed && E.sec.physics !== 'fast' ? `<p class="engStory"><b>Demonstration seed ${d.seed}.</b> ${euEsc(d.story)}</p>` : `<p class="hint">Seed ${E.sec.seed}${E.sec.physics === 'fast' ? ' with fast acoustics' : ''}: a different random draw tells a different story${d && d.seed === E.sec.seed ? ' (the demonstration story was recorded with full physics)' : ''}. Time limit ${Math.round(S.durationS / 60)} min.</p>`}
@@ -1467,6 +1467,8 @@ ${brNoteHtml()}<div class="ebNote">Each branch replays the same run up to its fo
     resumeAt(t) { setPlaying(false); seek(t); },
     /** Run the user's own scenario (Scenario tab units) as a living engagement and play it. */
     playMine() { dropOrders(); E.sec.id = 'mine'; fillScn(); restartSim(); tab('brief'); if (E.scn) setPlaying(true); },
+    /** v87: the Scenario panel's name or briefing notes changed: redraw the Briefing tab when it shows My scenario */
+    briefChanged() { if (E.sec.id === 'mine' && document.getElementById('engBrief')) renderBrief(); },
     mineInfo: () => (E.mine ? { errors: E.mine.errors.slice(), warnings: E.mine.warnings.slice() } : null),
     // test hooks: pixel of a unit or contact on the map, menu and card state, section link without the menu
     pxOf(id) { const f = E.frames.length ? frameAt(E.t) : null; if (!f || !E.cam) return null; const p = f.platforms.find(q => q.id === id) || f.blue.find(q => q.id === id) || f.buoys.find(q => q.id === id); if (!p) return null; const P = p.datum && p.state === 'lost' ? p.datum : p, r = cv.getBoundingClientRect(), [x, y] = toPx(P.x, P.y); return { x: r.left + x, y: r.top + y }; },

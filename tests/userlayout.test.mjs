@@ -39,7 +39,9 @@ for (const variant of ['cf', 'nofill', 'zeros']) {
   results[variant] = prof;
   const area = { ...JSON.parse(JSON.stringify(DEFAULT_AREA)), lat0: -35.2, lon0: 151.25, sizeM: 30 * 1852 };
   const sea = nciImportSeabed(V, area);
-  ok(`${variant}: seabed import: positive depths ${Math.round(sea.stats.min)}..${Math.round(sea.stats.max)} m, land where the model has land`, sea.stats.min > 20 && sea.stats.min < 100 && sea.stats.max > 4000 && sea.stats.land > 20 && sea.stats.land < sea.stats.nodes / 2, J(sea.stats));
+  ok(`${variant}: seabed import: positive depths ${Math.round(sea.stats.min)}..${Math.round(sea.stats.max)} m, land where the model has land`, sea.stats.min > 20 && sea.stats.min < 100 && sea.stats.max > 4000 && sea.stats.land > 5 && sea.stats.land < sea.stats.nodes / 2, J(sea.stats));
+  const seaOld = nciImportSeabed(V, area, { outside: 'land' });
+  ok(`${variant}: v87 nodes outside the model's own area are not land: ${seaOld.stats.land - sea.stats.land} of them take the built-in seabed (land ${seaOld.stats.land} -> ${sea.stats.land})`, seaOld.stats.land - sea.stats.land > 50 && /outside the file's own area: their depth comes from the built-in seabed/.test(sea.notes.join(' ')), sea.notes.slice(-1)[0]);
   const og = nciImportOceanGrid(V, area, 1);
   ok(`${variant}: gridded ocean: temperatures all real (${og.stats.tMin.toFixed(1)}..${og.stats.tMax.toFixed(1)} °C)`, og.stats.tMin > 1 && og.stats.tMax < 30 && og.stats.levels > 30, J(og.stats));
   const imp = nciImportProfile(V, -34.81, 151.67, 1, { times: S.times });

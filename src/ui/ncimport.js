@@ -17,6 +17,7 @@ import { oclNetcdf, oclCovers, OCL_READY, OCL_MONTH_NAMES } from '../data/oceanc
 import { ndgCheck } from '../data/ncdiag.js';
 import { cvgBuild, cvgBuildAsync, cvgWith } from '../data/curvi.js';
 import { BRAND } from './branding.js';
+import { bpkCovers, bpkZAt } from '../data/bathypack.js';
 
 // Files up to this size are read into memory at once; larger ones are opened lazily (header only) and only the byte ranges a profile or a seabed
 // box needs are read (ncByteRanges + Blob.slice).
@@ -236,7 +237,24 @@ export function nciImportSeabed(file, area, opts = {}) {
       const sh = gtfTidShares(vals); if (sh.n) g.notes.unshift(gtfTidSentence(sh));
     } catch (e) { g.notes.push('The GEBCO TID grid could not be read.'); }
   }
-  const grid = tgFromLatLonGrid(g, area, nciGridDepthAt, fromLocal, { source: { file: (opts.fileName || file.name || 'NetCDF file').slice(0, 120), variable: g.varName, note: g.notes.join(' ').slice(0, 300) } });
+  /* v87: outside the file's own coverage (beyond a model's curvilinear domain, or beyond a regular file's edges) a node is NOT land: it takes the
+     built-in seabed (ETOPO 2022) there, or else the nearest depth the file has. Before, a model's domain edge read as land (5 m) and the Section
+     stopped dead where it crossed it. Land inside the file's coverage stays land. */
+  const VF = file.virtual && file.virtual.cellOf ? file.virtual : null, lt0 = lats[0], ldl = lats.length > 1 ? lats[1] - lats[0] : 1, ln0 = lons[0], lnd = lons.length > 1 ? lons[1] - lons[0] : 1;
+  const lonIn = L => { let v = L; while (v < ln0 - 180) v += 360; while (v > ln0 + 180) v -= 360; return v; };
+  const covered = (la, lo) => { const a = Math.round((la - lt0) / ldl), b = Math.round((lonIn(lo) - ln0) / lnd); if (a < 0 || b < 0 || a >= lats.length || b >= lons.length) return false; return VF ? !!VF.cellOf(a, b) : true; };
+  let filled = 0, filledFrom = '';
+  const nearestWet = (la, lo) => { const fi = Math.round((la - g.lat0) / (g.dLat || 1)), fj = Math.round((lonIn(lo) - g.lon0) / (g.dLon || 1)); for (let R = 1; R < 60; R++) { let best = NaN, bd = Infinity; for (let di = -R; di <= R; di++) for (let dj = -R; dj <= R; dj++) { if (Math.max(Math.abs(di), Math.abs(dj)) !== R) continue; const i = fi + di, j = fj + dj; if (i < 0 || j < 0 || i >= g.nLat || j >= g.nLon) continue; const v = g.depth[i * g.nLon + j]; if (Number.isFinite(v) && v > 0 && di * di + dj * dj < bd) { bd = di * di + dj * dj; best = v; } } if (Number.isFinite(best)) return best; } return NaN; };
+  const depthAt = (gg, la, lo, tLat = la, tLon = lo) => {
+    if (covered(tLat, tLon)) return nciGridDepthAt(gg, tLat, tLon);
+    if (opts.outside === 'land') return NaN;
+    filled++;
+    if (bpkCovers(tLat, tLon)) { const z = bpkZAt('m1', tLat, tLon); if (Number.isFinite(z)) { filledFrom = 'the built-in seabed (ETOPO 2022)'; return z < 0 ? -z : NaN; } }
+    const edge = nciGridDepthAt(gg, la, lo); if (!VF || Number.isFinite(edge)) { filledFrom = filledFrom || 'the nearest edge of the file'; return edge; }
+    filledFrom = filledFrom || 'the nearest depth in the file'; return nearestWet(tLat, tLon);
+  };
+  const grid = tgFromLatLonGrid(g, area, depthAt, fromLocal, { source: { file: (opts.fileName || file.name || 'NetCDF file').slice(0, 120), variable: g.varName, note: g.notes.join(' ').slice(0, 300) } });
+  if (filled) g.notes.push(`${filled} grid nodes are outside the file's own area: their depth comes from ${filledFrom}, not land.`);
   return { grid, stats: tgStats(grid), notes: g.notes };
 }
 /** Make an imported grid the area's seabed (terrain type 'grid'; the parametric settings stay underneath). */

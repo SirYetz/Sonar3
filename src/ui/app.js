@@ -54,6 +54,8 @@ function freshState() {
     engagement: typeof euDefaultSection === 'function' ? euDefaultSection() : null,
     freq: { ...FQ_DEFAULT },
     classification: clsbLoad(appLS()),
+    /* v87: the scenario's own briefing (Scenario panel), shown on the Engagement Briefing tab for My scenario; saved in the scenario file */
+    briefing: { text: '' },
     exportLabels: { ...SF_LABELS_DEFAULT },
     sonar: { preset: 'vds', depth: 100, f: 1000, B: 100, DI: 18, SL: 215, beamV: 30, tilt: 0 },
     target: { preset: 'nuclearSub', depth: 150, TS: 15, radiated: 125, marker: null },
@@ -1160,7 +1162,9 @@ function setupScenarioPanel(syncTabs, syncSide) {
     <div class="row"><label for="demoSel">Demonstrations</label><select id="demoSel">${DEMO_SCENARIOS.map(d => `<option value="${d.key}">${d.label}</option>`).join('')}</select></div>
     <div class="hint" id="demoBlurb"></div>
     <div class="btnrow"><button type="button" id="demoLoad" title="Replace the current settings with this demonstration and open the Planner">Load demonstration</button></div>
+    <div class="btnrow scnNewRow"><button type="button" id="scnNew" title="Start again from a clean scenario: the default water and seabed, one blue ship and one red submarine; the name, briefing, plans and orders are cleared. Display units, view settings and the classification are kept. Asks you to confirm.">New scenario</button><span class="hint" id="scnNewHint"></span></div>
     <div class="row"><label for="scnName">Name</label><input id="scnName" type="text" maxlength="60" placeholder="e.g. Winter duct, VDS at 100 m"></div>
+    <div class="row"><label for="scnBrief">Briefing notes</label><textarea id="scnBrief" rows="4" maxlength="4000" placeholder="Situation, mission, threat, rules of engagement… shown on the Engagement Briefing tab and saved with the scenario"></textarea></div>
     <div class="btnrow"><button type="button" id="scnCopy">Copy JSON</button><button type="button" id="scnDl">Download file</button><button type="button" id="scnSave">Save in this browser</button></div>
     <div id="scnSlots"></div>
     <div class="row"><label for="scnText">Paste scenario JSON</label><textarea id="scnText" rows="4" spellcheck="false"></textarea></div>
@@ -1187,6 +1191,16 @@ function setupScenarioPanel(syncTabs, syncSide) {
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== $('demoBtn')) closeMenu(); });
   }
   $('demoLoad').addEventListener('click', () => loadPlannerDemo($('demoSel').value));
+  /* v87: briefing notes (saved in state.briefing) and New scenario (two-step confirm, no browser dialog) */
+  $('scnBrief').addEventListener('input', () => { state.briefing = { text: $('scnBrief').value.slice(0, 4000) }; if (eng && eng.briefChanged) eng.briefChanged(); });
+  $('scnName').addEventListener('input', () => { state._scnName = $('scnName').value.trim(); if (eng && eng.briefChanged) eng.briefChanged(); });
+  let newArmed = 0;
+  $('scnNew').addEventListener('click', () => {
+    if (Date.now() - newArmed > 5000) { newArmed = Date.now(); $('scnNew').textContent = 'Confirm: start a new scenario'; $('scnNewHint').textContent = 'This replaces what is on screen. Save it first if you want to keep it.'; setTimeout(() => { if (Date.now() - newArmed >= 4900) { $('scnNew').textContent = 'New scenario'; $('scnNewHint').textContent = ''; } }, 5000); return; }
+    newArmed = 0; $('scnNew').textContent = 'New scenario'; $('scnNewHint').textContent = '';
+    const f = freshState(), keep = { view: state.view, units: state.units, classification: state.classification, exportLabels: state.exportLabels };
+    const doc = JSON.parse(serializeScenario({ ...f, ...keep }, '')); if (apply(JSON.stringify(doc))) { $('scnName').value = ''; $('scnBrief').value = ''; state._scnName = ''; msg('New scenario: the default water and seabed, one blue ship and one red submarine. Name it, add a briefing, place units.'); }
+  });
   // While the clock has moved the platforms, scenarios are saved with the START positions (the clock itself is not saved).
   const savedState = () => { const s0 = engSec && engSec.active() ? { ...state, ...engSec.savedUser() } : state; return s0._clockStart ? { ...s0, platforms: s0._clockStart } : s0; };
   const nameOf = () => ($('scnName').value.trim() || 'scenario');
@@ -1202,7 +1216,7 @@ function setupScenarioPanel(syncTabs, syncSide) {
     sanitizeState(); aliasSonar(); setUnits(state.units); syncBounds();
     if (state.ocean.mode === 'points' && (!state.ocean.nodes || state.ocean.nodes.length < 3)) resampleNodes();
     sweep = null; cache = {}; inflight = null; reqId++; fieldRunner.cancel();
-    if (r.name) $('scnName').value = r.name;
+    $('scnName').value = r.name || ''; state._scnName = r.name || ''; $('scnBrief').value = (state.briefing && state.briefing.text) || '';
     $('showRays').checked = !!state.view.showRays; $('showFeat').checked = state.view.showFeatures !== false; $('showLim').checked = state.view.showLimits !== false; syncTabs(); syncSide(); syncMode();
     plan.labToUI && plan.labToUI(); plan.syncControls && plan.syncControls(); plan.syncOcean && plan.syncOcean(); plan.loadPlanner && plan.loadPlanner(state.planner); plan.roleUI(); syncBanner(); eng.loadSection(state.engagement); controls.refresh(); if (viewMode !== 'engage') recompute();
     clsbSave(appLS(), state.classification); if (classBar) classBar.sync(); fqSyncBox(); fqRender(); sfxSyncLabels();

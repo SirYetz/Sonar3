@@ -49,7 +49,7 @@ export const GD_CHAPTERS = [
 <p>Loading a living engagement does not touch your units: the engagement scenarios are separate. Only the Engagement tab's own settings (which scenario, seed, playback options) change.</p>` },
     { id: 'files', title: 'Saving and loading scenarios', kw: 'save load file json copy paste browser slots download open', html: `
 <p>The <b>Scenario</b> group at the top of the left rail holds everything about scenario files. A scenario file is JSON and holds every setting: units with their sonars, orders and waypoints, the ocean, the seabed and terrain, map fronts and eddies, the planner set-up and the Engagement tab's settings.</p>
-<ul><li>To keep a scenario as a file: type a <b>Name</b>, then <b>Download file</b> (offline HTML file) or <b>Copy JSON</b> and paste it somewhere safe.</li>
+<ul><li><b>New scenario</b> (top of the Scenario panel, asks you to confirm) starts again from the default water and seabed with one blue ship and one red submarine; display units, view settings and the classification are kept.</li><li><b>Briefing notes</b> (under the Name): the situation, mission, threat or rules you want players to read. They are saved with the scenario and shown, under the scenario's name, on the Engagement view's Briefing tab when it plays My scenario.</li><li>To keep a scenario as a file: type a <b>Name</b>, then <b>Download file</b> (offline HTML file) or <b>Copy JSON</b> and paste it somewhere safe.</li>
 <li>To keep it in this browser: <b>Save in this browser</b>. Saved scenarios are listed underneath with Load and Delete. They live in this browser's storage only.</li>
 <li>To load: <b>Open file…</b>, or paste JSON into the box and press <b>Load pasted</b>. Older files are migrated and loaded with warnings where something could not be kept.</li></ul>
 <p>While the scenario clock has moved the units, a saved scenario keeps their <i>start</i> positions. While the Section shows a view from an engagement, saving saves your own scenario, not the temporary one.</p>` },
@@ -151,7 +151,7 @@ export const GD_CHAPTERS = [
 <ul><li>To move a unit: drag it, or select it and use the arrow keys (0.5 nm a press, 2.5 nm with <kbd>Shift</kbd>); <kbd>Space</kbd> or <kbd>Enter</kbd> on the map selects the next unit.</li>
 <li>To zoom: the mouse wheel over the map, or <b>−</b>, <b>+</b> and <b>Fit</b> in the toolbar.</li>
 <li>To open the Section: <b>Open section</b> (sensor toward target), or double-click the map to look along that bearing from the sensor unit.</li>
-<li><b>Map layers</b>: seabed shading and depth contours, range rings around the sensor unit (kyd), military symbols (APP-6A, shared with the Engagement view), and the number of bearings computed for the coverage overlay (36 is faster, 72 finer).</li></ul>` },
+<li><b>Map layers</b>: seabed shading and depth contours, range rings around the sensor unit (kyd) and the number of bearings computed for the coverage overlay (36 is faster, 72 finer).</li></ul>` },
     { id: 'units', title: 'Units', kw: 'add remove unit side kind class course speed depth altitude has sonar sensor target', html: `
 <p>The <b>Units</b> tab lists every unit. No unit is special: any unit can be the sensor or the target.</p>
 <ul><li><b>Sensor unit</b>: whose sonar the Section view, the left Sonar group and the coverage overlay use. A unit without a sonar is given a default one for its kind when chosen.</li>
@@ -346,7 +346,7 @@ export const GD_CHAPTERS = [
 
   { id: 'symbols', title: 'Military symbols', sections: [
     { id: 'overview', title: 'APP-6A frames', kw: 'app-6a nato symbology frame affiliation dimension', html: `
-<p>With <b>Military symbols</b> on (Scenario: Map layers; Engagement: Mil symbols; one shared setting) units are drawn as basic APP-6A frames. The <b>frame shape and colour</b> give the affiliation as seen from blue: friend (blue circle), hostile (red diamond), neutral (green square), unknown (yellow quatrefoil). The <b>dimension</b>: a full frame is a surface unit, the bottom half a subsurface unit (submarine, sonobuoy), the top half an air unit. A line from the centre shows the direction of movement, longer for faster units.</p>` },
+<p>With <b>Military symbols</b> on (the <b>Mil symbols</b> tick box on the Scenario, Planner and Engagement toolbars; one shared setting) units are drawn as basic APP-6A frames. The <b>frame shape and colour</b> give the affiliation as seen from blue: friend (blue circle), hostile (red diamond), neutral (green square), unknown (yellow quatrefoil). The <b>dimension</b>: a full frame is a surface unit, the bottom half a subsurface unit (submarine, sonobuoy), the top half an air unit. A line from the centre shows the direction of movement, longer for faster units.</p>` },
     { id: 'key', title: 'Symbol key', html: `
 <figure class="gdFig"><canvas data-gddiag="milkey" role="img" aria-label="Symbol key: rows friend, hostile, neutral, unknown; columns surface, subsurface, air"></canvas><figcaption>Affiliation by row, dimension by column, drawn by the same code as the maps.</figcaption></figure>
 <p>In the Engagement view with truth off, contacts take their affiliation from blue's classification: POSSUB LOW is unknown (yellow), POSSUB HIGH and PROBSUB hostile (red). False contacts look the same, because blue does not know.</p>` },

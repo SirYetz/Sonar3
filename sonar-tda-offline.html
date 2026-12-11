@@ -405,9 +405,9 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
         <details id="mapLayers" class="mapLayers"><summary title="Seabed shading, range rings, military symbols">Map layers</summary><div class="mlBody">
           <label><input type="checkbox" id="planBathy"> Seabed shading and depth contours</label>
           <label class="scnOnly"><input type="checkbox" id="planRings"> Range rings around the sensor unit (kyd)</label>
-          <label title="Draw units as APP-6A / NATO military symbols (frame shape and colour = affiliation and dimension); shared with the Engagement view"><input type="checkbox" id="planMilSym"> Military symbols (APP-6A)</label>
           <label class="scnOnly" title="Number of bearings computed for the coverage overlay">Overlay bearings <select id="planN"><option value="36">36 (faster)</option><option value="72">72</option></select></label>
         </div></details>
+        <label class="milTick" title="Draw units as APP-6A / NATO military symbols (frame shape and colour = affiliation and dimension); shared with the Engagement view"><input type="checkbox" id="planMilSym"> Mil symbols</label>
         <span class="zm"><button type="button" id="zmOut" title="Zoom out (or scroll the mouse wheel)">−</button><button type="button" id="zmIn" title="Zoom in (or scroll the mouse wheel over the map)">+</button><button type="button" id="zmFit" title="Show the whole map">Fit</button><button type="button" id="pvWorld" title="Place the scenario on a world map (Japan to Australia): drag the box, place units at real positions, cut the seabed from the built-in grid">World</button><button type="button" id="pv3d" title="See the scenario in 3D: seabed, units at depth or altitude, the Section as a curtain and coverage at the target depth">3D</button> <span class="hint" id="zmTxt">whole map</span></span>
         <button type="button" id="planOpenSec" class="scnOnly" title="Open the range-depth section from the sensor unit toward the target unit (or double-click the map for any bearing)">Open section</button>
       </div>
@@ -2831,7 +2831,7 @@ function tgFromLatLonGrid(g, area, depthAtLatLon, fromLocalFn, opts = {}) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const p = fromLocalFn(area.lat0, area.lon0, -half + i * dx, -half + j * dx);
     const la = Math.min(Math.max(latLo, latHi), Math.max(Math.min(latLo, latHi), p.lat)), lo = Math.min(Math.max(lonLo, lonHi), Math.max(Math.min(lonLo, lonHi), lonRel(p.lon)));
-    d[j * n + i] = depthAtLatLon(g, la, lo);
+    d[j * n + i] = depthAtLatLon(g, la, lo, p.lat, p.lon);   // v87: the true position too (for nodes outside the grid's own coverage)
   }
   return tgEncode(d, n, n, -half, -half, dx, dx, { anchor: { lat: area.lat0, lon: area.lon0 }, source: opts.source || null });
 }
@@ -8471,7 +8471,7 @@ function pscReasonText(el, dH, dE, cur) {
 function pscChangeWords(el) {
   if (el.kind === 'station') return `${el.name} to ${pscRelWords(el.to.relBrgDeg).replace(/^on the /, 'the ').replace(/^(ahead|astern)$/, 'a station $1')} at ${el.to.rangeNm} nm`;
   if (el.kind === 'sensor') return `${el.name} ${el.sensor === 'vds' ? 'VDS' : 'towed array'} ${el.to > el.from ? 'down' : 'up'} to ${el.to} m`;
-  if (el.kind === 'emcon') return `${el.name} ${el.to}`;
+  if (el.kind === 'emcon') return `${el.name} sonar ${el.to} (${el.from} in your setup${el.to === 'active' ? '; your Constraints allow active' : ''})`;
   return `${el.name} ${el.to.pattern === 'reserve' ? 'to deck reserve' : el.to.pattern}`;
 }
 function pscHeadline(elems, reasons, cur, rec, kept) {
@@ -13377,7 +13377,7 @@ function tgFromLatLonGrid(g, area, depthAtLatLon, fromLocalFn, opts = {}) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const p = fromLocalFn(area.lat0, area.lon0, -half + i * dx, -half + j * dx);
     const la = Math.min(Math.max(latLo, latHi), Math.max(Math.min(latLo, latHi), p.lat)), lo = Math.min(Math.max(lonLo, lonHi), Math.max(Math.min(lonLo, lonHi), lonRel(p.lon)));
-    d[j * n + i] = depthAtLatLon(g, la, lo);
+    d[j * n + i] = depthAtLatLon(g, la, lo, p.lat, p.lon);   // v87: the true position too (for nodes outside the grid's own coverage)
   }
   return tgEncode(d, n, n, -half, -half, dx, dx, { anchor: { lat: area.lat0, lon: area.lon0 }, source: opts.source || null });
 }
@@ -19549,7 +19549,7 @@ function createEngageUI(ctx) {
     if (E.job) E.job.cancel();
     E.gen++; const gen = E.gen;
     E.mine = null;
-    if (E.sec.id === 'mine') { const r = efsScenarioFromState(state, { name: 'My scenario' }); E.mine = r; if (r.errors.length) { E.scn = null; E.frames = []; E.events = []; E.final = null; E.simDone = false; E.t = 0; renderBrief(); $('engSim').textContent = 'My scenario cannot run: ' + r.errors.join('; ') + '. Add a blue ship and a red submarine in the Scenario tab.'; E.dirty = true; kick(); return; } E.scn = r.scenario; }
+    if (E.sec.id === 'mine') { const r = efsScenarioFromState(state, { name: (state._scnName || '').trim() || 'My scenario' }); E.mine = r; if (r.errors.length) { E.scn = null; E.frames = []; E.events = []; E.final = null; E.simDone = false; E.t = 0; renderBrief(); $('engSim').textContent = 'My scenario cannot run: ' + r.errors.join('; ') + '. Add a blue ship and a red submarine in the Scenario tab.'; E.dirty = true; kick(); return; } E.scn = r.scenario; }
     else { try { E.scn = euScenarioOf(E.sec); } catch (e) { E.sec.id = 'convoy'; E.scn = euScenarioOf(E.sec); } }
     /* v74: the active branch's tactics ride on the scenario object, so every run of it (play, base, batch) uses them; none = exactly the old run */
     { const tac = tacState(); E.scn = { ...E.scn, tactics: tac || null }; }
@@ -20001,8 +20001,8 @@ function createEngageUI(ctx) {
     if (!E.scn) { $('engBrief').innerHTML = `<h3 class="engH">My scenario</h3><p class="engP">${euEsc(E.mine ? E.mine.errors.join('; ') : '')}</p><p class="hint">The engagement needs at least one blue ship and one red unit (a submarine) in the Scenario tab.</p>`; return; }
     const S = engValidateScenario(E.scn).scenario, id = E.sec.id, d = demos.find(q => q.id === id);
     const rows = S.platforms.map(p => `<tr class="s-${p.side}"><td>${euEsc(p.name)}</td><td>${euEsc(EU_CLS[p.cls] || p.cls)}</td><td>${euEsc(p.sensors.map(k => k === 'intercept' ? 'intercept' : (ENG_SENSORS[k] || {}).label || k).join(', ') || '-')}</td><td>${euEsc(Object.entries(p.weapons).map(([k, n]) => `${n} ${k.toUpperCase()}`).concat(Object.entries(p.buoys).map(([k, n]) => `${n} ${k === 'buoyA' ? 'active' : 'passive'} buoys`)).join(', ') || '-')}</td></tr>`).join('');
-    $('engBrief').innerHTML = `<h3 class="engH">${euEsc(S.name)}</h3>
-      <p class="engP">${euEsc(EU_BRIEFS[id] || S.description)}</p>
+    $('engBrief').innerHTML = `<h3 class="engH">${euEsc(id === 'mine' && (state._scnName || '').trim() ? state._scnName.trim() : S.name)}</h3>
+      ${id === 'mine' && state.briefing && state.briefing.text.trim() ? `<div class="engP engMyBrief">${state.briefing.text.trim().split(/\n{2,}/).map(par => `<p>${euEsc(par).replace(/\n/g, '<br>')}</p>`).join('')}</div><p class="hint">${euEsc(S.description)}</p>` : `<p class="engP">${euEsc(EU_BRIEFS[id] || S.description)}</p>${id === 'mine' ? '<p class="hint">Add your own briefing in the Scenario panel (Briefing notes); it is saved with the scenario.</p>' : ''}`}
       ${id === 'mine' && E.mine && E.mine.warnings.length ? `<details class="engWarn" open><summary>${E.mine.warnings.length} adaptation note${E.mine.warnings.length > 1 ? 's' : ''}</summary><ul>${E.mine.warnings.map(w => `<li>${euEsc(w)}</li>`).join('')}</ul></details>` : ''}
       <p class="engP"><b>Environment.</b> ${euEsc(euEnvText(S))} <b>Acoustics:</b> ${euEsc(EU_PHYSICS[E.sec.physics] || EU_PHYSICS.full)}.</p>
       ${d && d.seed === E.sec.seed && E.sec.physics !== 'fast' ? `<p class="engStory"><b>Demonstration seed ${d.seed}.</b> ${euEsc(d.story)}</p>` : `<p class="hint">Seed ${E.sec.seed}${E.sec.physics === 'fast' ? ' with fast acoustics' : ''}: a different random draw tells a different story${d && d.seed === E.sec.seed ? ' (the demonstration story was recorded with full physics)' : ''}. Time limit ${Math.round(S.durationS / 60)} min.</p>`}
@@ -20489,6 +20489,8 @@ ${brNoteHtml()}<div class="ebNote">Each branch replays the same run up to its fo
     resumeAt(t) { setPlaying(false); seek(t); },
     /** Run the user's own scenario (Scenario tab units) as a living engagement and play it. */
     playMine() { dropOrders(); E.sec.id = 'mine'; fillScn(); restartSim(); tab('brief'); if (E.scn) setPlaying(true); },
+    /** v87: the Scenario panel's name or briefing notes changed: redraw the Briefing tab when it shows My scenario */
+    briefChanged() { if (E.sec.id === 'mine' && document.getElementById('engBrief')) renderBrief(); },
     mineInfo: () => (E.mine ? { errors: E.mine.errors.slice(), warnings: E.mine.warnings.slice() } : null),
     // test hooks: pixel of a unit or contact on the map, menu and card state, section link without the menu
     pxOf(id) { const f = E.frames.length ? frameAt(E.t) : null; if (!f || !E.cam) return null; const p = f.platforms.find(q => q.id === id) || f.blue.find(q => q.id === id) || f.buoys.find(q => q.id === id); if (!p) return null; const P = p.datum && p.state === 'lost' ? p.datum : p, r = cv.getBoundingClientRect(), [x, y] = toPx(P.x, P.y); return { x: r.left + x, y: r.top + y }; },
@@ -22232,7 +22234,7 @@ function tgFromLatLonGrid(g, area, depthAtLatLon, fromLocalFn, opts = {}) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const p = fromLocalFn(area.lat0, area.lon0, -half + i * dx, -half + j * dx);
     const la = Math.min(Math.max(latLo, latHi), Math.max(Math.min(latLo, latHi), p.lat)), lo = Math.min(Math.max(lonLo, lonHi), Math.max(Math.min(lonLo, lonHi), lonRel(p.lon)));
-    d[j * n + i] = depthAtLatLon(g, la, lo);
+    d[j * n + i] = depthAtLatLon(g, la, lo, p.lat, p.lon);   // v87: the true position too (for nodes outside the grid's own coverage)
   }
   return tgEncode(d, n, n, -half, -half, dx, dx, { anchor: { lat: area.lat0, lon: area.lon0 }, source: opts.source || null });
 }
@@ -28598,7 +28600,7 @@ function pscReasonText(el, dH, dE, cur) {
 function pscChangeWords(el) {
   if (el.kind === 'station') return `${el.name} to ${pscRelWords(el.to.relBrgDeg).replace(/^on the /, 'the ').replace(/^(ahead|astern)$/, 'a station $1')} at ${el.to.rangeNm} nm`;
   if (el.kind === 'sensor') return `${el.name} ${el.sensor === 'vds' ? 'VDS' : 'towed array'} ${el.to > el.from ? 'down' : 'up'} to ${el.to} m`;
-  if (el.kind === 'emcon') return `${el.name} ${el.to}`;
+  if (el.kind === 'emcon') return `${el.name} sonar ${el.to} (${el.from} in your setup${el.to === 'active' ? '; your Constraints allow active' : ''})`;
   return `${el.name} ${el.to.pattern === 'reserve' ? 'to deck reserve' : el.to.pattern}`;
 }
 function pscHeadline(elems, reasons, cur, rec, kept) {
@@ -36209,6 +36211,7 @@ function oclNetcdf(m, S, N, W, E) {
 
 
 
+
 // Files up to this size are read into memory at once; larger ones are opened lazily (header only) and only the byte ranges a profile or a seabed
 // box needs are read (ncByteRanges + Blob.slice).
 const NCI_MEM_LIMIT = 256 * 1048576;
@@ -36427,7 +36430,24 @@ function nciImportSeabed(file, area, opts = {}) {
       const sh = gtfTidShares(vals); if (sh.n) g.notes.unshift(gtfTidSentence(sh));
     } catch (e) { g.notes.push('The GEBCO TID grid could not be read.'); }
   }
-  const grid = tgFromLatLonGrid(g, area, nciGridDepthAt, fromLocal, { source: { file: (opts.fileName || file.name || 'NetCDF file').slice(0, 120), variable: g.varName, note: g.notes.join(' ').slice(0, 300) } });
+  /* v87: outside the file's own coverage (beyond a model's curvilinear domain, or beyond a regular file's edges) a node is NOT land: it takes the
+     built-in seabed (ETOPO 2022) there, or else the nearest depth the file has. Before, a model's domain edge read as land (5 m) and the Section
+     stopped dead where it crossed it. Land inside the file's coverage stays land. */
+  const VF = file.virtual && file.virtual.cellOf ? file.virtual : null, lt0 = lats[0], ldl = lats.length > 1 ? lats[1] - lats[0] : 1, ln0 = lons[0], lnd = lons.length > 1 ? lons[1] - lons[0] : 1;
+  const lonIn = L => { let v = L; while (v < ln0 - 180) v += 360; while (v > ln0 + 180) v -= 360; return v; };
+  const covered = (la, lo) => { const a = Math.round((la - lt0) / ldl), b = Math.round((lonIn(lo) - ln0) / lnd); if (a < 0 || b < 0 || a >= lats.length || b >= lons.length) return false; return VF ? !!VF.cellOf(a, b) : true; };
+  let filled = 0, filledFrom = '';
+  const nearestWet = (la, lo) => { const fi = Math.round((la - g.lat0) / (g.dLat || 1)), fj = Math.round((lonIn(lo) - g.lon0) / (g.dLon || 1)); for (let R = 1; R < 60; R++) { let best = NaN, bd = Infinity; for (let di = -R; di <= R; di++) for (let dj = -R; dj <= R; dj++) { if (Math.max(Math.abs(di), Math.abs(dj)) !== R) continue; const i = fi + di, j = fj + dj; if (i < 0 || j < 0 || i >= g.nLat || j >= g.nLon) continue; const v = g.depth[i * g.nLon + j]; if (Number.isFinite(v) && v > 0 && di * di + dj * dj < bd) { bd = di * di + dj * dj; best = v; } } if (Number.isFinite(best)) return best; } return NaN; };
+  const depthAt = (gg, la, lo, tLat = la, tLon = lo) => {
+    if (covered(tLat, tLon)) return nciGridDepthAt(gg, tLat, tLon);
+    if (opts.outside === 'land') return NaN;
+    filled++;
+    if (bpkCovers(tLat, tLon)) { const z = bpkZAt('m1', tLat, tLon); if (Number.isFinite(z)) { filledFrom = 'the built-in seabed (ETOPO 2022)'; return z < 0 ? -z : NaN; } }
+    const edge = nciGridDepthAt(gg, la, lo); if (!VF || Number.isFinite(edge)) { filledFrom = filledFrom || 'the nearest edge of the file'; return edge; }
+    filledFrom = filledFrom || 'the nearest depth in the file'; return nearestWet(tLat, tLon);
+  };
+  const grid = tgFromLatLonGrid(g, area, depthAt, fromLocal, { source: { file: (opts.fileName || file.name || 'NetCDF file').slice(0, 120), variable: g.varName, note: g.notes.join(' ').slice(0, 300) } });
+  if (filled) g.notes.push(`${filled} grid nodes are outside the file's own area: their depth comes from ${filledFrom}, not land.`);
   return { grid, stats: tgStats(grid), notes: g.notes };
 }
 /** Make an imported grid the area's seabed (terrain type 'grid'; the parametric settings stay underneath). */
@@ -38793,12 +38813,14 @@ function p2PlanDiff(plan, ref, names, max = 3, G = null) {
     const r = R.get(u.id), n = names(u.id), bits = [];
     if (G && u.patrol !== undefined && !u.helo && JSON.stringify(u.patrol) !== JSON.stringify(r ? r.patrol : null)) bits.push(u.patrol ? (AG ? p2AreaPatrolText(u.patrol, AG) : p2PatrolText(u.patrol, G)) : 'own course');
     if (u.station && (!r || !r.station || Math.abs(((u.station.relBrgDeg - r.station.relBrgDeg + 540) % 360) - 180) > 12 || Math.abs(u.station.rangeNm - r.station.rangeNm) > 0.5)) bits.push(p2StationText(u.station));
-    const s = u.sensors && u.sensors[0], rs = r && r.sensors && r.sensors[0];
-    if (s && (!rs || s.mode !== rs.mode || Math.abs((s.depthM || 0) - (rs.depthM || 0)) > 10)) bits.push(`${s.mode}${Number.isFinite(s.depthM) && s.depthM > 15 ? ' ' + Math.round(s.depthM) + ' m' : ''}`);
+    /* v87: every sensor, not only the first (a change to a unit's second sensor, e.g. its variable-depth sonar going active, was reported as
+       "Same as the reference" while the headline named it: a tester saw the figure rise 20 % with "no adjustment") */
+    const SS = u.sensors || [], RS = (r && r.sensors) || [], many = SS.length > 1;
+    SS.forEach((s, k) => { const rs = RS[k]; if (s && (!rs || s.mode !== rs.mode || Math.abs((s.depthM || 0) - (rs.depthM || 0)) > 10)) bits.push(`${many ? (P2_SENSOR[s.kind] || s.kind) + ' ' : ''}${rs && rs.mode !== s.mode ? `${rs.mode} → ${s.mode}` : s.mode}${Number.isFinite(s.depthM) && s.depthM > 15 ? ' ' + Math.round(s.depthM) + ' m' : ''}`); });
     if (u.helo && (!r || !r.helo || r.helo.pattern !== u.helo.pattern || (G && (r.helo.f0 !== u.helo.f0 || r.helo.f1 !== u.helo.f1 || r.helo.u0 !== u.helo.u0 || r.helo.v1 !== u.helo.v1)))) bits.push(p2HeloText(u.helo));
     if (bits.length) out.push(`${n} ${bits.join(', ')}`);
   }
-  if (!out.length) return 'Same as the reference';
+  if (!out.length) return ref ? 'No change from the reference' : 'Keep the units where they are';
   return out.slice(0, max).join('; ') + (out.length > max ? `; +${out.length - max} more` : '');
 }
 /** The present disposition as a contract-shaped plan (stations from positions, sensors from each unit's sonar), for comparison and tables. */
@@ -39296,7 +39318,7 @@ function createPlanner2UI(ctx) {
       : `<div class="p2Esc"><span>Escorts all survive</span><b>${p2Pct(a.escorts.pAllSurvive)}</b>${Number.isFinite(a.escorts.expectedLost) ? `<span class="p2Sub">${a.escorts.expectedLost.toFixed(1)} escorts lost on average</span>` : ''}</div>`;
     return `<article class="p2Card" aria-label="Command card: ${p2Esc(o.label)}">
       <div class="p2CardHd"><span class="p2Tag">${p2Esc(o.label)}</span>${(U.staleA && o.key === 'cur' && !R) || (U.staleR && R) ? '<span class="p2Stale">Inputs changed: run again</span>' : ''}</div>
-      <div class="p2Figs" id="p2Figs"><div class="p2Main"><div class="p2Lbl">${p2Esc(M.label)}</div><div class="p2Big">${Math.round(M.p * 100)}<small>%</small></div><div class="p2Ci">${p2Range(M.lo, M.hi)} likely range</div></div>
+      <div class="p2Figs" id="p2Figs"><div class="p2Main"><div class="p2Lbl">${p2Esc(M.label)}</div><div class="p2Big">${Math.round(M.p * 100)}<small>%</small></div><div class="p2Ci">${p2Range(M.lo, M.hi)} likely range${M.n ? ` · ${M.n} trials (seed ${U.prob.seed || 1})` : ''}</div></div>
         <div class="p2Side"><div class="p2Light p2Lt-${L}"><span class="p2Lt p2Lt-${L}"></span>${lightWord(L)}</div>${cmp}
         ${second}</div></div>
       <p class="p2Head" id="p2HeadL">${p2Esc(head)}</p>
@@ -39486,10 +39508,10 @@ function createPlanner2UI(ctx) {
     const O = options(), G = bar() ? geom() : isArea() ? ageom() : null, AR = isArea(), PR = isPros();
     return `<p class="hint">Pick the option to brief and apply. The map shows the one you pick.</p><div class="p2Cols" role="radiogroup" aria-label="Options">${O.map(o => { const L = lightOf(o.a), M = p2Measure(o.a);
       return `<button type="button" role="radio" class="p2Col" data-opt="${o.key}" aria-checked="${o.key === U.choice}"><span class="p2ColHd">${p2Esc(o.label)}</span>
-        <span class="p2ColBig">${p2Pct(M.p)}</span><span class="p2Ci">${p2Range(M.lo, M.hi)}</span>
+        <span class="p2ColBig">${p2Pct(M.p)}</span><span class="p2Ci">${p2Range(M.lo, M.hi)}${M.n ? ` · ${M.n} trials` : ''}</span>
         <span class="p2Light p2Lt-${L}"><span class="p2Lt p2Lt-${L}"></span>${lightWord(L)}</span>
         <span class="p2ColEsc">${isCust() ? (() => { const r = p2ObjRows(U.res, o.a, o.key, U.prob, names); return r[1] ? `${p2Esc(r[1].label)} ${p2ObjValue(r[1])}` : ''; })() : PR ? `Regained ${p2Pct(o.a.second && o.a.second.p)}` : AR ? `First detection ${p2Hours(o.a.second && o.a.second.hours)}` : G ? `Killed ${p2Pct(o.a.second && o.a.second.p)}` : `Escorts ${p2Pct(o.a.escorts.pAllSurvive)}`}</span>
-        <span class="p2ColDiff">${p2Esc(o.key === 'cur' ? 'As placed in the Scenario' : o.key === 'rec' ? p2PlanDiff(o.plan, curPlan(), names, 2, G) : p2PlanDiff(o.plan, U.res.recommended.plan, names, 2, G))}</span></button>`; }).join('')}</div>${opToggle()}`;
+        <span class="p2ColDiff">${p2Esc(o.key === 'cur' ? 'As placed in the Scenario' : o.key === 'rec' ? 'Change: ' + p2PlanDiff(o.plan, curPlan(), names, 3, G).replace('No change from the reference', 'none, same as your setup') : p2PlanDiff(o.plan, U.res.recommended.plan, names, 2, G))}</span></button>`; }).join('')}</div>${opToggle()}`;
   }
   function body6() {
     const o = chosen() || options()[1], can = !!o.plan, M = p2Measure(o.a);
@@ -40100,15 +40122,19 @@ function createPlanner2UI(ctx) {
     if (U.operator && U.layers.coverage && S.plan) for (const u of S.plan.units) { const p = u.station ? stXY(u.station) : unit(u.id); if (!p) continue; for (const s of u.sensors || []) if (Number.isFinite(s.rangeKyd)) { const [x, y] = toPx(L, p.x, p.y); g.globalAlpha = 0.5; g.strokeStyle = cssv('--sonar'); g.setLineDash([4, 3]); g.beginPath(); g.arc(x, y, s.rangeKyd * 914.4 * L.k, 0, 7); g.stroke(); g.setLineDash([]); } }
     // move arrows and station labels
     const labels = [];
+    /* v87: sensor changes are written on the map too (a recommendation that only switches a sonar to active showed no arrow and looked like "no change") */
+    let CUR = new Map(); try { CUR = new Map((curPlan().units || []).map(q => [q.id, q])); } catch { /* no current plan */ }
+    const sensWords = u => { const r = CUR.get(u.id), SS = u.sensors || [], RS = (r && r.sensors) || [], out = []; SS.forEach((s, k) => { const q = RS[k]; if (q && (q.mode !== s.mode || Math.abs((s.depthM || 0) - (q.depthM || 0)) > 10)) out.push(`${P2_SENSOR[s.kind] || s.kind} ${q.mode !== s.mode ? q.mode + ' → ' + s.mode.toUpperCase() : ''}${Math.abs((s.depthM || 0) - (q.depthM || 0)) > 10 ? ' ' + Math.round(s.depthM) + ' m' : ''}`); }); return out.join(', '); };
     if (S.plan) for (const u of S.plan.units) {
-      const p = unit(u.id); if (!p) continue; const [ux, uy] = toPx(L, p.x, p.y);
+      const p = unit(u.id); if (!p) continue; const [ux, uy] = toPx(L, p.x, p.y), sw = sensWords(u);
+      if (sw && !u.station && !u.helo) labels.push({ x: ux, y: uy, t: `${p.name}: ${sw}` });
       if (u.station) {
         const s = stXY(u.station), [sx, sy] = toPx(L, s.x, s.y), d = Math.hypot(sx - ux, sy - uy), col = cssv('--accent');
         g.globalAlpha = 1; g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2;
         if (d > 14) { const a = Math.atan2(sy - uy, sx - ux), ex = sx - 7 * Math.cos(a), ey = sy - 7 * Math.sin(a); g.beginPath(); g.moveTo(ux + 9 * Math.cos(a), uy + 9 * Math.sin(a)); g.lineTo(ex, ey); g.stroke();
           g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx - 11 * Math.cos(a - 0.4), sy - 11 * Math.sin(a - 0.4)); g.lineTo(sx - 11 * Math.cos(a + 0.4), sy - 11 * Math.sin(a + 0.4)); g.closePath(); g.fill(); }
         g.beginPath(); g.arc(sx, sy, 5, 0, 7); g.lineWidth = 2; g.stroke();
-        labels.push({ x: sx, y: sy, t: `${p.name}: ${p2StationText(u.station)}${u.station.ref && unit(u.station.ref) ? ` on ${unit(u.station.ref).name}` : ''}` });
+        labels.push({ x: sx, y: sy, t: `${p.name}: ${p2StationText(u.station)}${u.station.ref && unit(u.station.ref) ? ` on ${unit(u.station.ref).name}` : ''}${sw ? '; ' + sw : ''}` });
       } else if (u.helo) labels.push({ x: ux, y: uy + 34, t: `${p.name}: ${p2HeloText(u.helo)}` });
     }
     g.font = '600 12px ' + cssv('--body'); g.textAlign = 'left'; const placed = roseLbl.slice();
@@ -41367,7 +41393,7 @@ function createEngageUI(ctx) {
     if (E.job) E.job.cancel();
     E.gen++; const gen = E.gen;
     E.mine = null;
-    if (E.sec.id === 'mine') { const r = efsScenarioFromState(state, { name: 'My scenario' }); E.mine = r; if (r.errors.length) { E.scn = null; E.frames = []; E.events = []; E.final = null; E.simDone = false; E.t = 0; renderBrief(); $('engSim').textContent = 'My scenario cannot run: ' + r.errors.join('; ') + '. Add a blue ship and a red submarine in the Scenario tab.'; E.dirty = true; kick(); return; } E.scn = r.scenario; }
+    if (E.sec.id === 'mine') { const r = efsScenarioFromState(state, { name: (state._scnName || '').trim() || 'My scenario' }); E.mine = r; if (r.errors.length) { E.scn = null; E.frames = []; E.events = []; E.final = null; E.simDone = false; E.t = 0; renderBrief(); $('engSim').textContent = 'My scenario cannot run: ' + r.errors.join('; ') + '. Add a blue ship and a red submarine in the Scenario tab.'; E.dirty = true; kick(); return; } E.scn = r.scenario; }
     else { try { E.scn = euScenarioOf(E.sec); } catch (e) { E.sec.id = 'convoy'; E.scn = euScenarioOf(E.sec); } }
     /* v74: the active branch's tactics ride on the scenario object, so every run of it (play, base, batch) uses them; none = exactly the old run */
     { const tac = tacState(); E.scn = { ...E.scn, tactics: tac || null }; }
@@ -41819,8 +41845,8 @@ function createEngageUI(ctx) {
     if (!E.scn) { $('engBrief').innerHTML = `<h3 class="engH">My scenario</h3><p class="engP">${euEsc(E.mine ? E.mine.errors.join('; ') : '')}</p><p class="hint">The engagement needs at least one blue ship and one red unit (a submarine) in the Scenario tab.</p>`; return; }
     const S = engValidateScenario(E.scn).scenario, id = E.sec.id, d = demos.find(q => q.id === id);
     const rows = S.platforms.map(p => `<tr class="s-${p.side}"><td>${euEsc(p.name)}</td><td>${euEsc(EU_CLS[p.cls] || p.cls)}</td><td>${euEsc(p.sensors.map(k => k === 'intercept' ? 'intercept' : (ENG_SENSORS[k] || {}).label || k).join(', ') || '-')}</td><td>${euEsc(Object.entries(p.weapons).map(([k, n]) => `${n} ${k.toUpperCase()}`).concat(Object.entries(p.buoys).map(([k, n]) => `${n} ${k === 'buoyA' ? 'active' : 'passive'} buoys`)).join(', ') || '-')}</td></tr>`).join('');
-    $('engBrief').innerHTML = `<h3 class="engH">${euEsc(S.name)}</h3>
-      <p class="engP">${euEsc(EU_BRIEFS[id] || S.description)}</p>
+    $('engBrief').innerHTML = `<h3 class="engH">${euEsc(id === 'mine' && (state._scnName || '').trim() ? state._scnName.trim() : S.name)}</h3>
+      ${id === 'mine' && state.briefing && state.briefing.text.trim() ? `<div class="engP engMyBrief">${state.briefing.text.trim().split(/\n{2,}/).map(par => `<p>${euEsc(par).replace(/\n/g, '<br>')}</p>`).join('')}</div><p class="hint">${euEsc(S.description)}</p>` : `<p class="engP">${euEsc(EU_BRIEFS[id] || S.description)}</p>${id === 'mine' ? '<p class="hint">Add your own briefing in the Scenario panel (Briefing notes); it is saved with the scenario.</p>' : ''}`}
       ${id === 'mine' && E.mine && E.mine.warnings.length ? `<details class="engWarn" open><summary>${E.mine.warnings.length} adaptation note${E.mine.warnings.length > 1 ? 's' : ''}</summary><ul>${E.mine.warnings.map(w => `<li>${euEsc(w)}</li>`).join('')}</ul></details>` : ''}
       <p class="engP"><b>Environment.</b> ${euEsc(euEnvText(S))} <b>Acoustics:</b> ${euEsc(EU_PHYSICS[E.sec.physics] || EU_PHYSICS.full)}.</p>
       ${d && d.seed === E.sec.seed && E.sec.physics !== 'fast' ? `<p class="engStory"><b>Demonstration seed ${d.seed}.</b> ${euEsc(d.story)}</p>` : `<p class="hint">Seed ${E.sec.seed}${E.sec.physics === 'fast' ? ' with fast acoustics' : ''}: a different random draw tells a different story${d && d.seed === E.sec.seed ? ' (the demonstration story was recorded with full physics)' : ''}. Time limit ${Math.round(S.durationS / 60)} min.</p>`}
@@ -42307,6 +42333,8 @@ ${brNoteHtml()}<div class="ebNote">Each branch replays the same run up to its fo
     resumeAt(t) { setPlaying(false); seek(t); },
     /** Run the user's own scenario (Scenario tab units) as a living engagement and play it. */
     playMine() { dropOrders(); E.sec.id = 'mine'; fillScn(); restartSim(); tab('brief'); if (E.scn) setPlaying(true); },
+    /** v87: the Scenario panel's name or briefing notes changed: redraw the Briefing tab when it shows My scenario */
+    briefChanged() { if (E.sec.id === 'mine' && document.getElementById('engBrief')) renderBrief(); },
     mineInfo: () => (E.mine ? { errors: E.mine.errors.slice(), warnings: E.mine.warnings.slice() } : null),
     // test hooks: pixel of a unit or contact on the map, menu and card state, section link without the menu
     pxOf(id) { const f = E.frames.length ? frameAt(E.t) : null; if (!f || !E.cam) return null; const p = f.platforms.find(q => q.id === id) || f.blue.find(q => q.id === id) || f.buoys.find(q => q.id === id); if (!p) return null; const P = p.datum && p.state === 'lost' ? p.datum : p, r = cv.getBoundingClientRect(), [x, y] = toPx(P.x, P.y); return { x: r.left + x, y: r.top + y }; },
@@ -42372,7 +42400,7 @@ const SCENARIO_FORMAT = 'sonar-tda-scenario';
 const SCENARIO_VERSION = 11;
 /** Most engagement orders kept from a file. */
 const SC_MAX_ORDERS = 2000;
-const SECTIONS = ['sonar', 'target', 'noise', 'reverb', 'det', 'ocean', 'bathy', 'view', 'units', 'rangeDep', 'area', 'platforms', 'sensorId', 'targetId', 'lab', 'planner', 'engagement', 'planner2', 'engageOrders', 'engageOrdersOpts', 'engageBranches', 'engageTactics', 'freq', 'classification', 'exportLabels'];
+const SECTIONS = ['briefing', 'sonar', 'target', 'noise', 'reverb', 'det', 'ocean', 'bathy', 'view', 'units', 'rangeDep', 'area', 'platforms', 'sensorId', 'targetId', 'lab', 'planner', 'engagement', 'planner2', 'engageOrders', 'engageOrdersOpts', 'engageBranches', 'engageTactics', 'freq', 'classification', 'exportLabels'];
 const SKIP = new Set(['marker']);
 // Validated as a whole after the generic merge (v10), never merged key by key.
 const SC_SPECIAL = new Set(['area.geo', 'area.oceanSource', 'area.terrain.grid', 'area.oceanGrid', 'area.mapAreas']);
@@ -43374,7 +43402,7 @@ function createPlanView({ state, $, makeConfig, makePd, cssv, onStatus, onOpenSe
     if (P.ready) showTab(P.allTabs ? 'all' : P.tab || 'plat'); if (prev !== P.mode) { const sd = $('planSide'); if (sd) { sd.scrollTop = 0; requestAnimationFrame(() => { sd.scrollTop = 0; }); } } if (prev !== P.mode && P.active) { P.img = null; draw(); }
   }
   function syncCoverUI() {
-    const on = state.view.planLayer === 'cover'; $('planCover').hidden = !on; $('planRank').hidden = !on; $('cvTabHint').hidden = on; if (!on) return;
+    const on = state.view.planLayer === 'cover' && !plnOn(); $('planCover').hidden = !on; $('planRank').hidden = !on; $('cvTabHint').hidden = on; if (!on) return;
     const C = P.cov, R = C.res; let t;
     $('cvHowL').hidden = +$('cvSpan').value === 0;
     if (C.busy) t = `Computing ${C.nT > 1 ? 'time ' + Math.min(C.tDone + 1, C.nT) + ' of ' + C.nT + ', ' : ''}sensor ${Math.min(C.done + 1, C.total)} of ${C.total}…`;
@@ -43512,7 +43540,8 @@ function createPlanView({ state, $, makeConfig, makePd, cssv, onStatus, onOpenSe
     g.putImageData(im, 0, 0); c.step = st; return c;
   }
   function overlayImage() {
-    const F = P.field, L = state.view.planLayer; if (!F || L === 'none') return null;
+    /* v87: 'cover' (Force coverage) has its own image; in the Planner it is not drawn, and was crashing here (no colour scale), blanking the map */
+    const F = P.field, L = state.view.planLayer; if (!F || L === 'none' || L === 'cover') return null;
     const n = F.n, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), im = g.createImageData(n, n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const q = (n - 1 - j) * n + i, o = (j * n + i) * 4;                       // flip: row 0 of the field is the southern edge
@@ -44396,7 +44425,7 @@ const GD_CHAPTERS = [
 <p>Loading a living engagement does not touch your units: the engagement scenarios are separate. Only the Engagement tab's own settings (which scenario, seed, playback options) change.</p>` },
     { id: 'files', title: 'Saving and loading scenarios', kw: 'save load file json copy paste browser slots download open', html: `
 <p>The <b>Scenario</b> group at the top of the left rail holds everything about scenario files. A scenario file is JSON and holds every setting: units with their sonars, orders and waypoints, the ocean, the seabed and terrain, map fronts and eddies, the planner set-up and the Engagement tab's settings.</p>
-<ul><li>To keep a scenario as a file: type a <b>Name</b>, then <b>Download file</b> (offline HTML file) or <b>Copy JSON</b> and paste it somewhere safe.</li>
+<ul><li><b>New scenario</b> (top of the Scenario panel, asks you to confirm) starts again from the default water and seabed with one blue ship and one red submarine; display units, view settings and the classification are kept.</li><li><b>Briefing notes</b> (under the Name): the situation, mission, threat or rules you want players to read. They are saved with the scenario and shown, under the scenario's name, on the Engagement view's Briefing tab when it plays My scenario.</li><li>To keep a scenario as a file: type a <b>Name</b>, then <b>Download file</b> (offline HTML file) or <b>Copy JSON</b> and paste it somewhere safe.</li>
 <li>To keep it in this browser: <b>Save in this browser</b>. Saved scenarios are listed underneath with Load and Delete. They live in this browser's storage only.</li>
 <li>To load: <b>Open file…</b>, or paste JSON into the box and press <b>Load pasted</b>. Older files are migrated and loaded with warnings where something could not be kept.</li></ul>
 <p>While the scenario clock has moved the units, a saved scenario keeps their <i>start</i> positions. While the Section shows a view from an engagement, saving saves your own scenario, not the temporary one.</p>` },
@@ -44498,7 +44527,7 @@ const GD_CHAPTERS = [
 <ul><li>To move a unit: drag it, or select it and use the arrow keys (0.5 nm a press, 2.5 nm with <kbd>Shift</kbd>); <kbd>Space</kbd> or <kbd>Enter</kbd> on the map selects the next unit.</li>
 <li>To zoom: the mouse wheel over the map, or <b>−</b>, <b>+</b> and <b>Fit</b> in the toolbar.</li>
 <li>To open the Section: <b>Open section</b> (sensor toward target), or double-click the map to look along that bearing from the sensor unit.</li>
-<li><b>Map layers</b>: seabed shading and depth contours, range rings around the sensor unit (kyd), military symbols (APP-6A, shared with the Engagement view), and the number of bearings computed for the coverage overlay (36 is faster, 72 finer).</li></ul>` },
+<li><b>Map layers</b>: seabed shading and depth contours, range rings around the sensor unit (kyd) and the number of bearings computed for the coverage overlay (36 is faster, 72 finer).</li></ul>` },
     { id: 'units', title: 'Units', kw: 'add remove unit side kind class course speed depth altitude has sonar sensor target', html: `
 <p>The <b>Units</b> tab lists every unit. No unit is special: any unit can be the sensor or the target.</p>
 <ul><li><b>Sensor unit</b>: whose sonar the Section view, the left Sonar group and the coverage overlay use. A unit without a sonar is given a default one for its kind when chosen.</li>
@@ -44693,7 +44722,7 @@ const GD_CHAPTERS = [
 
   { id: 'symbols', title: 'Military symbols', sections: [
     { id: 'overview', title: 'APP-6A frames', kw: 'app-6a nato symbology frame affiliation dimension', html: `
-<p>With <b>Military symbols</b> on (Scenario: Map layers; Engagement: Mil symbols; one shared setting) units are drawn as basic APP-6A frames. The <b>frame shape and colour</b> give the affiliation as seen from blue: friend (blue circle), hostile (red diamond), neutral (green square), unknown (yellow quatrefoil). The <b>dimension</b>: a full frame is a surface unit, the bottom half a subsurface unit (submarine, sonobuoy), the top half an air unit. A line from the centre shows the direction of movement, longer for faster units.</p>` },
+<p>With <b>Military symbols</b> on (the <b>Mil symbols</b> tick box on the Scenario, Planner and Engagement toolbars; one shared setting) units are drawn as basic APP-6A frames. The <b>frame shape and colour</b> give the affiliation as seen from blue: friend (blue circle), hostile (red diamond), neutral (green square), unknown (yellow quatrefoil). The <b>dimension</b>: a full frame is a surface unit, the bottom half a subsurface unit (submarine, sonobuoy), the top half an air unit. A line from the centre shows the direction of movement, longer for faster units.</p>` },
     { id: 'key', title: 'Symbol key', html: `
 <figure class="gdFig"><canvas data-gddiag="milkey" role="img" aria-label="Symbol key: rows friend, hostile, neutral, unknown; columns surface, subsurface, air"></canvas><figcaption>Affiliation by row, dimension by column, drawn by the same code as the maps.</figcaption></figure>
 <p>In the Engagement view with truth off, contacts take their affiliation from blue's classification: POSSUB LOW is unknown (yellow), POSSUB HIGH and PROBSUB hostile (red). False contacts look the same, because blue does not know.</p>` },
@@ -47309,7 +47338,7 @@ const BRAND = {
   tagline: 'Sonar tactical decision aid',
   credit: 'Created by Laurence Covell',
   logo: null,
-  version: 'v86',
+  version: 'v87',
   disclaimer: 'All platform, sonar and weapon numbers are generic placeholders for study and experiment, not operational predictions.',
 };
 // Filled in by build.mjs (the day the page was built); '' when run unbundled.
@@ -47422,6 +47451,8 @@ function freshState() {
     engagement: typeof euDefaultSection === 'function' ? euDefaultSection() : null,
     freq: { ...FQ_DEFAULT },
     classification: clsbLoad(appLS()),
+    /* v87: the scenario's own briefing (Scenario panel), shown on the Engagement Briefing tab for My scenario; saved in the scenario file */
+    briefing: { text: '' },
     exportLabels: { ...SF_LABELS_DEFAULT },
     sonar: { preset: 'vds', depth: 100, f: 1000, B: 100, DI: 18, SL: 215, beamV: 30, tilt: 0 },
     target: { preset: 'nuclearSub', depth: 150, TS: 15, radiated: 125, marker: null },
@@ -48528,7 +48559,9 @@ function setupScenarioPanel(syncTabs, syncSide) {
     <div class="row"><label for="demoSel">Demonstrations</label><select id="demoSel">${DEMO_SCENARIOS.map(d => `<option value="${d.key}">${d.label}</option>`).join('')}</select></div>
     <div class="hint" id="demoBlurb"></div>
     <div class="btnrow"><button type="button" id="demoLoad" title="Replace the current settings with this demonstration and open the Planner">Load demonstration</button></div>
+    <div class="btnrow scnNewRow"><button type="button" id="scnNew" title="Start again from a clean scenario: the default water and seabed, one blue ship and one red submarine; the name, briefing, plans and orders are cleared. Display units, view settings and the classification are kept. Asks you to confirm.">New scenario</button><span class="hint" id="scnNewHint"></span></div>
     <div class="row"><label for="scnName">Name</label><input id="scnName" type="text" maxlength="60" placeholder="e.g. Winter duct, VDS at 100 m"></div>
+    <div class="row"><label for="scnBrief">Briefing notes</label><textarea id="scnBrief" rows="4" maxlength="4000" placeholder="Situation, mission, threat, rules of engagement… shown on the Engagement Briefing tab and saved with the scenario"></textarea></div>
     <div class="btnrow"><button type="button" id="scnCopy">Copy JSON</button><button type="button" id="scnDl">Download file</button><button type="button" id="scnSave">Save in this browser</button></div>
     <div id="scnSlots"></div>
     <div class="row"><label for="scnText">Paste scenario JSON</label><textarea id="scnText" rows="4" spellcheck="false"></textarea></div>
@@ -48555,6 +48588,16 @@ function setupScenarioPanel(syncTabs, syncSide) {
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== $('demoBtn')) closeMenu(); });
   }
   $('demoLoad').addEventListener('click', () => loadPlannerDemo($('demoSel').value));
+  /* v87: briefing notes (saved in state.briefing) and New scenario (two-step confirm, no browser dialog) */
+  $('scnBrief').addEventListener('input', () => { state.briefing = { text: $('scnBrief').value.slice(0, 4000) }; if (eng && eng.briefChanged) eng.briefChanged(); });
+  $('scnName').addEventListener('input', () => { state._scnName = $('scnName').value.trim(); if (eng && eng.briefChanged) eng.briefChanged(); });
+  let newArmed = 0;
+  $('scnNew').addEventListener('click', () => {
+    if (Date.now() - newArmed > 5000) { newArmed = Date.now(); $('scnNew').textContent = 'Confirm: start a new scenario'; $('scnNewHint').textContent = 'This replaces what is on screen. Save it first if you want to keep it.'; setTimeout(() => { if (Date.now() - newArmed >= 4900) { $('scnNew').textContent = 'New scenario'; $('scnNewHint').textContent = ''; } }, 5000); return; }
+    newArmed = 0; $('scnNew').textContent = 'New scenario'; $('scnNewHint').textContent = '';
+    const f = freshState(), keep = { view: state.view, units: state.units, classification: state.classification, exportLabels: state.exportLabels };
+    const doc = JSON.parse(serializeScenario({ ...f, ...keep }, '')); if (apply(JSON.stringify(doc))) { $('scnName').value = ''; $('scnBrief').value = ''; state._scnName = ''; msg('New scenario: the default water and seabed, one blue ship and one red submarine. Name it, add a briefing, place units.'); }
+  });
   // While the clock has moved the platforms, scenarios are saved with the START positions (the clock itself is not saved).
   const savedState = () => { const s0 = engSec && engSec.active() ? { ...state, ...engSec.savedUser() } : state; return s0._clockStart ? { ...s0, platforms: s0._clockStart } : s0; };
   const nameOf = () => ($('scnName').value.trim() || 'scenario');
@@ -48570,7 +48613,7 @@ function setupScenarioPanel(syncTabs, syncSide) {
     sanitizeState(); aliasSonar(); setUnits(state.units); syncBounds();
     if (state.ocean.mode === 'points' && (!state.ocean.nodes || state.ocean.nodes.length < 3)) resampleNodes();
     sweep = null; cache = {}; inflight = null; reqId++; fieldRunner.cancel();
-    if (r.name) $('scnName').value = r.name;
+    $('scnName').value = r.name || ''; state._scnName = r.name || ''; $('scnBrief').value = (state.briefing && state.briefing.text) || '';
     $('showRays').checked = !!state.view.showRays; $('showFeat').checked = state.view.showFeatures !== false; $('showLim').checked = state.view.showLimits !== false; syncTabs(); syncSide(); syncMode();
     plan.labToUI && plan.labToUI(); plan.syncControls && plan.syncControls(); plan.syncOcean && plan.syncOcean(); plan.loadPlanner && plan.loadPlanner(state.planner); plan.roleUI(); syncBanner(); eng.loadSection(state.engagement); controls.refresh(); if (viewMode !== 'engage') recompute();
     clsbSave(appLS(), state.classification); if (classBar) classBar.sync(); fqSyncBox(); fqRender(); sfxSyncLabels();

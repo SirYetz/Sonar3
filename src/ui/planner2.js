@@ -72,12 +72,14 @@ export function p2PlanDiff(plan, ref, names, max = 3, G = null) {
     const r = R.get(u.id), n = names(u.id), bits = [];
     if (G && u.patrol !== undefined && !u.helo && JSON.stringify(u.patrol) !== JSON.stringify(r ? r.patrol : null)) bits.push(u.patrol ? (AG ? p2AreaPatrolText(u.patrol, AG) : p2PatrolText(u.patrol, G)) : 'own course');
     if (u.station && (!r || !r.station || Math.abs(((u.station.relBrgDeg - r.station.relBrgDeg + 540) % 360) - 180) > 12 || Math.abs(u.station.rangeNm - r.station.rangeNm) > 0.5)) bits.push(p2StationText(u.station));
-    const s = u.sensors && u.sensors[0], rs = r && r.sensors && r.sensors[0];
-    if (s && (!rs || s.mode !== rs.mode || Math.abs((s.depthM || 0) - (rs.depthM || 0)) > 10)) bits.push(`${s.mode}${Number.isFinite(s.depthM) && s.depthM > 15 ? ' ' + Math.round(s.depthM) + ' m' : ''}`);
+    /* v87: every sensor, not only the first (a change to a unit's second sensor, e.g. its variable-depth sonar going active, was reported as
+       "Same as the reference" while the headline named it: a tester saw the figure rise 20 % with "no adjustment") */
+    const SS = u.sensors || [], RS = (r && r.sensors) || [], many = SS.length > 1;
+    SS.forEach((s, k) => { const rs = RS[k]; if (s && (!rs || s.mode !== rs.mode || Math.abs((s.depthM || 0) - (rs.depthM || 0)) > 10)) bits.push(`${many ? (P2_SENSOR[s.kind] || s.kind) + ' ' : ''}${rs && rs.mode !== s.mode ? `${rs.mode} → ${s.mode}` : s.mode}${Number.isFinite(s.depthM) && s.depthM > 15 ? ' ' + Math.round(s.depthM) + ' m' : ''}`); });
     if (u.helo && (!r || !r.helo || r.helo.pattern !== u.helo.pattern || (G && (r.helo.f0 !== u.helo.f0 || r.helo.f1 !== u.helo.f1 || r.helo.u0 !== u.helo.u0 || r.helo.v1 !== u.helo.v1)))) bits.push(p2HeloText(u.helo));
     if (bits.length) out.push(`${n} ${bits.join(', ')}`);
   }
-  if (!out.length) return 'Same as the reference';
+  if (!out.length) return ref ? 'No change from the reference' : 'Keep the units where they are';
   return out.slice(0, max).join('; ') + (out.length > max ? `; +${out.length - max} more` : '');
 }
 /** The present disposition as a contract-shaped plan (stations from positions, sensors from each unit's sonar), for comparison and tables. */
@@ -575,7 +577,7 @@ export function createPlanner2UI(ctx) {
       : `<div class="p2Esc"><span>Escorts all survive</span><b>${p2Pct(a.escorts.pAllSurvive)}</b>${Number.isFinite(a.escorts.expectedLost) ? `<span class="p2Sub">${a.escorts.expectedLost.toFixed(1)} escorts lost on average</span>` : ''}</div>`;
     return `<article class="p2Card" aria-label="Command card: ${p2Esc(o.label)}">
       <div class="p2CardHd"><span class="p2Tag">${p2Esc(o.label)}</span>${(U.staleA && o.key === 'cur' && !R) || (U.staleR && R) ? '<span class="p2Stale">Inputs changed: run again</span>' : ''}</div>
-      <div class="p2Figs" id="p2Figs"><div class="p2Main"><div class="p2Lbl">${p2Esc(M.label)}</div><div class="p2Big">${Math.round(M.p * 100)}<small>%</small></div><div class="p2Ci">${p2Range(M.lo, M.hi)} likely range</div></div>
+      <div class="p2Figs" id="p2Figs"><div class="p2Main"><div class="p2Lbl">${p2Esc(M.label)}</div><div class="p2Big">${Math.round(M.p * 100)}<small>%</small></div><div class="p2Ci">${p2Range(M.lo, M.hi)} likely range${M.n ? ` · ${M.n} trials (seed ${U.prob.seed || 1})` : ''}</div></div>
         <div class="p2Side"><div class="p2Light p2Lt-${L}"><span class="p2Lt p2Lt-${L}"></span>${lightWord(L)}</div>${cmp}
         ${second}</div></div>
       <p class="p2Head" id="p2HeadL">${p2Esc(head)}</p>
@@ -765,10 +767,10 @@ export function createPlanner2UI(ctx) {
     const O = options(), G = bar() ? geom() : isArea() ? ageom() : null, AR = isArea(), PR = isPros();
     return `<p class="hint">Pick the option to brief and apply. The map shows the one you pick.</p><div class="p2Cols" role="radiogroup" aria-label="Options">${O.map(o => { const L = lightOf(o.a), M = p2Measure(o.a);
       return `<button type="button" role="radio" class="p2Col" data-opt="${o.key}" aria-checked="${o.key === U.choice}"><span class="p2ColHd">${p2Esc(o.label)}</span>
-        <span class="p2ColBig">${p2Pct(M.p)}</span><span class="p2Ci">${p2Range(M.lo, M.hi)}</span>
+        <span class="p2ColBig">${p2Pct(M.p)}</span><span class="p2Ci">${p2Range(M.lo, M.hi)}${M.n ? ` · ${M.n} trials` : ''}</span>
         <span class="p2Light p2Lt-${L}"><span class="p2Lt p2Lt-${L}"></span>${lightWord(L)}</span>
         <span class="p2ColEsc">${isCust() ? (() => { const r = p2ObjRows(U.res, o.a, o.key, U.prob, names); return r[1] ? `${p2Esc(r[1].label)} ${p2ObjValue(r[1])}` : ''; })() : PR ? `Regained ${p2Pct(o.a.second && o.a.second.p)}` : AR ? `First detection ${p2Hours(o.a.second && o.a.second.hours)}` : G ? `Killed ${p2Pct(o.a.second && o.a.second.p)}` : `Escorts ${p2Pct(o.a.escorts.pAllSurvive)}`}</span>
-        <span class="p2ColDiff">${p2Esc(o.key === 'cur' ? 'As placed in the Scenario' : o.key === 'rec' ? p2PlanDiff(o.plan, curPlan(), names, 2, G) : p2PlanDiff(o.plan, U.res.recommended.plan, names, 2, G))}</span></button>`; }).join('')}</div>${opToggle()}`;
+        <span class="p2ColDiff">${p2Esc(o.key === 'cur' ? 'As placed in the Scenario' : o.key === 'rec' ? 'Change: ' + p2PlanDiff(o.plan, curPlan(), names, 3, G).replace('No change from the reference', 'none, same as your setup') : p2PlanDiff(o.plan, U.res.recommended.plan, names, 2, G))}</span></button>`; }).join('')}</div>${opToggle()}`;
   }
   function body6() {
     const o = chosen() || options()[1], can = !!o.plan, M = p2Measure(o.a);
@@ -1379,15 +1381,19 @@ export function createPlanner2UI(ctx) {
     if (U.operator && U.layers.coverage && S.plan) for (const u of S.plan.units) { const p = u.station ? stXY(u.station) : unit(u.id); if (!p) continue; for (const s of u.sensors || []) if (Number.isFinite(s.rangeKyd)) { const [x, y] = toPx(L, p.x, p.y); g.globalAlpha = 0.5; g.strokeStyle = cssv('--sonar'); g.setLineDash([4, 3]); g.beginPath(); g.arc(x, y, s.rangeKyd * 914.4 * L.k, 0, 7); g.stroke(); g.setLineDash([]); } }
     // move arrows and station labels
     const labels = [];
+    /* v87: sensor changes are written on the map too (a recommendation that only switches a sonar to active showed no arrow and looked like "no change") */
+    let CUR = new Map(); try { CUR = new Map((curPlan().units || []).map(q => [q.id, q])); } catch { /* no current plan */ }
+    const sensWords = u => { const r = CUR.get(u.id), SS = u.sensors || [], RS = (r && r.sensors) || [], out = []; SS.forEach((s, k) => { const q = RS[k]; if (q && (q.mode !== s.mode || Math.abs((s.depthM || 0) - (q.depthM || 0)) > 10)) out.push(`${P2_SENSOR[s.kind] || s.kind} ${q.mode !== s.mode ? q.mode + ' → ' + s.mode.toUpperCase() : ''}${Math.abs((s.depthM || 0) - (q.depthM || 0)) > 10 ? ' ' + Math.round(s.depthM) + ' m' : ''}`); }); return out.join(', '); };
     if (S.plan) for (const u of S.plan.units) {
-      const p = unit(u.id); if (!p) continue; const [ux, uy] = toPx(L, p.x, p.y);
+      const p = unit(u.id); if (!p) continue; const [ux, uy] = toPx(L, p.x, p.y), sw = sensWords(u);
+      if (sw && !u.station && !u.helo) labels.push({ x: ux, y: uy, t: `${p.name}: ${sw}` });
       if (u.station) {
         const s = stXY(u.station), [sx, sy] = toPx(L, s.x, s.y), d = Math.hypot(sx - ux, sy - uy), col = cssv('--accent');
         g.globalAlpha = 1; g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2;
         if (d > 14) { const a = Math.atan2(sy - uy, sx - ux), ex = sx - 7 * Math.cos(a), ey = sy - 7 * Math.sin(a); g.beginPath(); g.moveTo(ux + 9 * Math.cos(a), uy + 9 * Math.sin(a)); g.lineTo(ex, ey); g.stroke();
           g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx - 11 * Math.cos(a - 0.4), sy - 11 * Math.sin(a - 0.4)); g.lineTo(sx - 11 * Math.cos(a + 0.4), sy - 11 * Math.sin(a + 0.4)); g.closePath(); g.fill(); }
         g.beginPath(); g.arc(sx, sy, 5, 0, 7); g.lineWidth = 2; g.stroke();
-        labels.push({ x: sx, y: sy, t: `${p.name}: ${p2StationText(u.station)}${u.station.ref && unit(u.station.ref) ? ` on ${unit(u.station.ref).name}` : ''}` });
+        labels.push({ x: sx, y: sy, t: `${p.name}: ${p2StationText(u.station)}${u.station.ref && unit(u.station.ref) ? ` on ${unit(u.station.ref).name}` : ''}${sw ? '; ' + sw : ''}` });
       } else if (u.helo) labels.push({ x: ux, y: uy + 34, t: `${p.name}: ${p2HeloText(u.helo)}` });
     }
     g.font = '600 12px ' + cssv('--body'); g.textAlign = 'left'; const placed = roseLbl.slice();

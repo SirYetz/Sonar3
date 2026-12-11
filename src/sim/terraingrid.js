@@ -118,7 +118,7 @@ export function tgFromLatLonGrid(g, area, depthAtLatLon, fromLocalFn, opts = {})
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const p = fromLocalFn(area.lat0, area.lon0, -half + i * dx, -half + j * dx);
     const la = Math.min(Math.max(latLo, latHi), Math.max(Math.min(latLo, latHi), p.lat)), lo = Math.min(Math.max(lonLo, lonHi), Math.max(Math.min(lonLo, lonHi), lonRel(p.lon)));
-    d[j * n + i] = depthAtLatLon(g, la, lo);
+    d[j * n + i] = depthAtLatLon(g, la, lo, p.lat, p.lon);   // v87: the true position too (for nodes outside the grid's own coverage)
   }
   return tgEncode(d, n, n, -half, -half, dx, dx, { anchor: { lat: area.lat0, lon: area.lon0 }, source: opts.source || null });
 }

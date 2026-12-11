@@ -33,7 +33,7 @@ export const SCENARIO_FORMAT = 'sonar-tda-scenario';
 export const SCENARIO_VERSION = 11;
 /** Most engagement orders kept from a file. */
 export const SC_MAX_ORDERS = 2000;
-export const SECTIONS = ['sonar', 'target', 'noise', 'reverb', 'det', 'ocean', 'bathy', 'view', 'units', 'rangeDep', 'area', 'platforms', 'sensorId', 'targetId', 'lab', 'planner', 'engagement', 'planner2', 'engageOrders', 'engageOrdersOpts', 'engageBranches', 'engageTactics', 'freq', 'classification', 'exportLabels'];
+export const SECTIONS = ['briefing', 'sonar', 'target', 'noise', 'reverb', 'det', 'ocean', 'bathy', 'view', 'units', 'rangeDep', 'area', 'platforms', 'sensorId', 'targetId', 'lab', 'planner', 'engagement', 'planner2', 'engageOrders', 'engageOrdersOpts', 'engageBranches', 'engageTactics', 'freq', 'classification', 'exportLabels'];
 const SKIP = new Set(['marker']);
 // Validated as a whole after the generic merge (v10), never merged key by key.
 const SC_SPECIAL = new Set(['area.geo', 'area.oceanSource', 'area.terrain.grid', 'area.oceanGrid', 'area.mapAreas']);

@@ -407,9 +407,9 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
         <details id="mapLayers" class="mapLayers"><summary title="Seabed shading, range rings, military symbols">Map layers</summary><div class="mlBody">
           <label><input type="checkbox" id="planBathy"> Seabed shading and depth contours</label>
           <label class="scnOnly"><input type="checkbox" id="planRings"> Range rings around the sensor unit (kyd)</label>
-          <label title="Draw units as APP-6A / NATO military symbols (frame shape and colour = affiliation and dimension); shared with the Engagement view"><input type="checkbox" id="planMilSym"> Military symbols (APP-6A)</label>
           <label class="scnOnly" title="Number of bearings computed for the coverage overlay">Overlay bearings <select id="planN"><option value="36">36 (faster)</option><option value="72">72</option></select></label>
         </div></details>
+        <label class="milTick" title="Draw units as APP-6A / NATO military symbols (frame shape and colour = affiliation and dimension); shared with the Engagement view"><input type="checkbox" id="planMilSym"> Mil symbols</label>
         <span class="zm"><button type="button" id="zmOut" title="Zoom out (or scroll the mouse wheel)">−</button><button type="button" id="zmIn" title="Zoom in (or scroll the mouse wheel over the map)">+</button><button type="button" id="zmFit" title="Show the whole map">Fit</button><button type="button" id="pvWorld" title="Place the scenario on a world map (Japan to Australia): drag the box, place units at real positions, cut the seabed from the built-in grid">World</button><button type="button" id="pv3d" title="See the scenario in 3D: seabed, units at depth or altitude, the Section as a curtain and coverage at the target depth">3D</button> <span class="hint" id="zmTxt">whole map</span></span>
         <button type="button" id="planOpenSec" class="scnOnly" title="Open the range-depth section from the sensor unit toward the target unit (or double-click the map for any bearing)">Open section</button>
       </div>

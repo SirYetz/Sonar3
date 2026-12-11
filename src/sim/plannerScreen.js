@@ -592,7 +592,7 @@ function pscReasonText(el, dH, dE, cur) {
 function pscChangeWords(el) {
   if (el.kind === 'station') return `${el.name} to ${pscRelWords(el.to.relBrgDeg).replace(/^on the /, 'the ').replace(/^(ahead|astern)$/, 'a station $1')} at ${el.to.rangeNm} nm`;
   if (el.kind === 'sensor') return `${el.name} ${el.sensor === 'vds' ? 'VDS' : 'towed array'} ${el.to > el.from ? 'down' : 'up'} to ${el.to} m`;
-  if (el.kind === 'emcon') return `${el.name} ${el.to}`;
+  if (el.kind === 'emcon') return `${el.name} sonar ${el.to} (${el.from} in your setup${el.to === 'active' ? '; your Constraints allow active' : ''})`;
   return `${el.name} ${el.to.pattern === 'reserve' ? 'to deck reserve' : el.to.pattern}`;
 }
 function pscHeadline(elems, reasons, cur, rec, kept) {

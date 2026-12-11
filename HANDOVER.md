@@ -37,7 +37,16 @@ This file plus LOG.md (full history, newest at the bottom) is everything a new s
 - Work in large chunks, publish often, update LOG.md each step, avoid repeating effort.
 
 ## 5. OPEN — pick up exactly here
-0000i. **v86 (latest):** field-test round 1:
+0000j. **v87 (latest):** colleague notes round 2:
+  - the Force coverage → Planner blank map;
+  - Planner diff of all sensors, plus map labels and trial counts (Assess vs Optimise);
+  - Mil symbols tick box;
+  - briefing notes;
+  - New scenario;
+  - seabed outside a model file from the built-in ETOPO.
+
+  Proposed but not built: merchants, multiple sensors, helicopters and weapons, and launch rules.
+0000i. **v86:** field-test round 1:
   - the 2-way SE/PD vertical line (bottom-reverberation cliff at the end of a bounce zone: Fresnel-spread triangular footprints plus a field floor);
   - the 3D shallow-water bug (per-bearing depth grids now on one common grid; square-root lid slider);
   - full-quality cut faces;
@@ -65,3 +74,14 @@ This file plus LOG.md (full history, newest at the bottom) is everything a new s
 6. Minor: self-check takes 22–36 ms on a cold load; classification bar sits above dialogs only on Chromium ≥ 114.
 
 GitHub: the project is at https://github.com/SirYetz/Sonar3 (PUBLIC). Layout: src/ tests/ tools/ docs/ blueprint/ + the .md files + build.mjs/package.json, with the two offline builds at the top (sonar-tda-offline.html, sonar-tda-section.html); dist/ and node_modules/ are ignored. First push 2026-12-10 (v80). USER RULE (2026-12-10): push to GitHub at the end of EVERY publish (copy src tests tools docs blueprint, the .md files, build.mjs, package.json and the two offline builds into the clone, commit, push).
+
+## PLANNED (after the field-test fixes): verifiability, "not a black box" (user + his mentor, 2026-12-11)
+His mentor checked the model against a simple skip-distance spreadsheet (linear-gradient surface duct: θ = acos(c0/c1), R = c1/g,
+skip = 2 R sin θ). The ray tracer matched to within 0.002 % over 11 cases (10-400 m layers, gradients 0.010-0.017 /s). The concern is valid,
+though: the app must earn trust by being checkable, not taken on faith. Ideas to plan with the user:
+- an in-app "Check the model" page: textbook cases (skip distance, spherical/cylindrical spreading, Lloyd's mirror, Snell, Mackenzie,
+  absorption) run live, each showing formula vs model side by side, with the user able to change the inputs;
+- for any Section: "show the working" at a clicked point (which paths arrive, their losses, TL, SE terms, the reverberation components);
+- documented assumptions and limits per result, with references;
+- the Diagnostic data export plus replay (v86) so a result can be independently re-run;
+- the existing docs/VALIDATION_REPORT.md surfaced in the app.

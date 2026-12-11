@@ -3055,7 +3055,7 @@ function tgFromLatLonGrid(g, area, depthAtLatLon, fromLocalFn, opts = {}) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const p = fromLocalFn(area.lat0, area.lon0, -half + i * dx, -half + j * dx);
     const la = Math.min(Math.max(latLo, latHi), Math.max(Math.min(latLo, latHi), p.lat)), lo = Math.min(Math.max(lonLo, lonHi), Math.max(Math.min(lonLo, lonHi), lonRel(p.lon)));
-    d[j * n + i] = depthAtLatLon(g, la, lo);
+    d[j * n + i] = depthAtLatLon(g, la, lo, p.lat, p.lon);   // v87: the true position too (for nodes outside the grid's own coverage)
   }
   return tgEncode(d, n, n, -half, -half, dx, dx, { anchor: { lat: area.lat0, lon: area.lon0 }, source: opts.source || null });
 }
@@ -8110,6 +8110,7 @@ function oclNetcdf(m, S, N, W, E) {
 
 
 
+
 // Files up to this size are read into memory at once; larger ones are opened lazily (header only) and only the byte ranges a profile or a seabed
 // box needs are read (ncByteRanges + Blob.slice).
 const NCI_MEM_LIMIT = 256 * 1048576;
@@ -8328,7 +8329,24 @@ function nciImportSeabed(file, area, opts = {}) {
       const sh = gtfTidShares(vals); if (sh.n) g.notes.unshift(gtfTidSentence(sh));
     } catch (e) { g.notes.push('The GEBCO TID grid could not be read.'); }
   }
-  const grid = tgFromLatLonGrid(g, area, nciGridDepthAt, fromLocal, { source: { file: (opts.fileName || file.name || 'NetCDF file').slice(0, 120), variable: g.varName, note: g.notes.join(' ').slice(0, 300) } });
+  /* v87: outside the file's own coverage (beyond a model's curvilinear domain, or beyond a regular file's edges) a node is NOT land: it takes the
+     built-in seabed (ETOPO 2022) there, or else the nearest depth the file has. Before, a model's domain edge read as land (5 m) and the Section
+     stopped dead where it crossed it. Land inside the file's coverage stays land. */
+  const VF = file.virtual && file.virtual.cellOf ? file.virtual : null, lt0 = lats[0], ldl = lats.length > 1 ? lats[1] - lats[0] : 1, ln0 = lons[0], lnd = lons.length > 1 ? lons[1] - lons[0] : 1;
+  const lonIn = L => { let v = L; while (v < ln0 - 180) v += 360; while (v > ln0 + 180) v -= 360; return v; };
+  const covered = (la, lo) => { const a = Math.round((la - lt0) / ldl), b = Math.round((lonIn(lo) - ln0) / lnd); if (a < 0 || b < 0 || a >= lats.length || b >= lons.length) return false; return VF ? !!VF.cellOf(a, b) : true; };
+  let filled = 0, filledFrom = '';
+  const nearestWet = (la, lo) => { const fi = Math.round((la - g.lat0) / (g.dLat || 1)), fj = Math.round((lonIn(lo) - g.lon0) / (g.dLon || 1)); for (let R = 1; R < 60; R++) { let best = NaN, bd = Infinity; for (let di = -R; di <= R; di++) for (let dj = -R; dj <= R; dj++) { if (Math.max(Math.abs(di), Math.abs(dj)) !== R) continue; const i = fi + di, j = fj + dj; if (i < 0 || j < 0 || i >= g.nLat || j >= g.nLon) continue; const v = g.depth[i * g.nLon + j]; if (Number.isFinite(v) && v > 0 && di * di + dj * dj < bd) { bd = di * di + dj * dj; best = v; } } if (Number.isFinite(best)) return best; } return NaN; };
+  const depthAt = (gg, la, lo, tLat = la, tLon = lo) => {
+    if (covered(tLat, tLon)) return nciGridDepthAt(gg, tLat, tLon);
+    if (opts.outside === 'land') return NaN;
+    filled++;
+    if (bpkCovers(tLat, tLon)) { const z = bpkZAt('m1', tLat, tLon); if (Number.isFinite(z)) { filledFrom = 'the built-in seabed (ETOPO 2022)'; return z < 0 ? -z : NaN; } }
+    const edge = nciGridDepthAt(gg, la, lo); if (!VF || Number.isFinite(edge)) { filledFrom = filledFrom || 'the nearest edge of the file'; return edge; }
+    filledFrom = filledFrom || 'the nearest depth in the file'; return nearestWet(tLat, tLon);
+  };
+  const grid = tgFromLatLonGrid(g, area, depthAt, fromLocal, { source: { file: (opts.fileName || file.name || 'NetCDF file').slice(0, 120), variable: g.varName, note: g.notes.join(' ').slice(0, 300) } });
+  if (filled) g.notes.push(`${filled} grid nodes are outside the file's own area: their depth comes from ${filledFrom}, not land.`);
   return { grid, stats: tgStats(grid), notes: g.notes };
 }
 /** Make an imported grid the area's seabed (terrain type 'grid'; the parametric settings stay underneath). */
@@ -10466,7 +10484,7 @@ const SCENARIO_FORMAT = 'sonar-tda-scenario';
 const SCENARIO_VERSION = 11;
 /** Most engagement orders kept from a file. */
 const SC_MAX_ORDERS = 2000;
-const SECTIONS = ['sonar', 'target', 'noise', 'reverb', 'det', 'ocean', 'bathy', 'view', 'units', 'rangeDep', 'area', 'platforms', 'sensorId', 'targetId', 'lab', 'planner', 'engagement', 'planner2', 'engageOrders', 'engageOrdersOpts', 'engageBranches', 'engageTactics', 'freq', 'classification', 'exportLabels'];
+const SECTIONS = ['briefing', 'sonar', 'target', 'noise', 'reverb', 'det', 'ocean', 'bathy', 'view', 'units', 'rangeDep', 'area', 'platforms', 'sensorId', 'targetId', 'lab', 'planner', 'engagement', 'planner2', 'engageOrders', 'engageOrdersOpts', 'engageBranches', 'engageTactics', 'freq', 'classification', 'exportLabels'];
 const SKIP = new Set(['marker']);
 // Validated as a whole after the generic merge (v10), never merged key by key.
 const SC_SPECIAL = new Set(['area.geo', 'area.oceanSource', 'area.terrain.grid', 'area.oceanGrid', 'area.mapAreas']);
@@ -11418,7 +11436,7 @@ const GD_CHAPTERS = [
 <p>Loading a living engagement does not touch your units: the engagement scenarios are separate. Only the Engagement tab's own settings (which scenario, seed, playback options) change.</p>` },
     { id: 'files', title: 'Saving and loading scenarios', kw: 'save load file json copy paste browser slots download open', html: `
 <p>The <b>Scenario</b> group at the top of the left rail holds everything about scenario files. A scenario file is JSON and holds every setting: units with their sonars, orders and waypoints, the ocean, the seabed and terrain, map fronts and eddies, the planner set-up and the Engagement tab's settings.</p>
-<ul><li>To keep a scenario as a file: type a <b>Name</b>, then <b>Download file</b> (offline HTML file) or <b>Copy JSON</b> and paste it somewhere safe.</li>
+<ul><li><b>New scenario</b> (top of the Scenario panel, asks you to confirm) starts again from the default water and seabed with one blue ship and one red submarine; display units, view settings and the classification are kept.</li><li><b>Briefing notes</b> (under the Name): the situation, mission, threat or rules you want players to read. They are saved with the scenario and shown, under the scenario's name, on the Engagement view's Briefing tab when it plays My scenario.</li><li>To keep a scenario as a file: type a <b>Name</b>, then <b>Download file</b> (offline HTML file) or <b>Copy JSON</b> and paste it somewhere safe.</li>
 <li>To keep it in this browser: <b>Save in this browser</b>. Saved scenarios are listed underneath with Load and Delete. They live in this browser's storage only.</li>
 <li>To load: <b>Open file…</b>, or paste JSON into the box and press <b>Load pasted</b>. Older files are migrated and loaded with warnings where something could not be kept.</li></ul>
 <p>While the scenario clock has moved the units, a saved scenario keeps their <i>start</i> positions. While the Section shows a view from an engagement, saving saves your own scenario, not the temporary one.</p>` },
@@ -11520,7 +11538,7 @@ const GD_CHAPTERS = [
 <ul><li>To move a unit: drag it, or select it and use the arrow keys (0.5 nm a press, 2.5 nm with <kbd>Shift</kbd>); <kbd>Space</kbd> or <kbd>Enter</kbd> on the map selects the next unit.</li>
 <li>To zoom: the mouse wheel over the map, or <b>−</b>, <b>+</b> and <b>Fit</b> in the toolbar.</li>
 <li>To open the Section: <b>Open section</b> (sensor toward target), or double-click the map to look along that bearing from the sensor unit.</li>
-<li><b>Map layers</b>: seabed shading and depth contours, range rings around the sensor unit (kyd), military symbols (APP-6A, shared with the Engagement view), and the number of bearings computed for the coverage overlay (36 is faster, 72 finer).</li></ul>` },
+<li><b>Map layers</b>: seabed shading and depth contours, range rings around the sensor unit (kyd) and the number of bearings computed for the coverage overlay (36 is faster, 72 finer).</li></ul>` },
     { id: 'units', title: 'Units', kw: 'add remove unit side kind class course speed depth altitude has sonar sensor target', html: `
 <p>The <b>Units</b> tab lists every unit. No unit is special: any unit can be the sensor or the target.</p>
 <ul><li><b>Sensor unit</b>: whose sonar the Section view, the left Sonar group and the coverage overlay use. A unit without a sonar is given a default one for its kind when chosen.</li>
@@ -11715,7 +11733,7 @@ const GD_CHAPTERS = [
 
   { id: 'symbols', title: 'Military symbols', sections: [
     { id: 'overview', title: 'APP-6A frames', kw: 'app-6a nato symbology frame affiliation dimension', html: `
-<p>With <b>Military symbols</b> on (Scenario: Map layers; Engagement: Mil symbols; one shared setting) units are drawn as basic APP-6A frames. The <b>frame shape and colour</b> give the affiliation as seen from blue: friend (blue circle), hostile (red diamond), neutral (green square), unknown (yellow quatrefoil). The <b>dimension</b>: a full frame is a surface unit, the bottom half a subsurface unit (submarine, sonobuoy), the top half an air unit. A line from the centre shows the direction of movement, longer for faster units.</p>` },
+<p>With <b>Military symbols</b> on (the <b>Mil symbols</b> tick box on the Scenario, Planner and Engagement toolbars; one shared setting) units are drawn as basic APP-6A frames. The <b>frame shape and colour</b> give the affiliation as seen from blue: friend (blue circle), hostile (red diamond), neutral (green square), unknown (yellow quatrefoil). The <b>dimension</b>: a full frame is a surface unit, the bottom half a subsurface unit (submarine, sonobuoy), the top half an air unit. A line from the centre shows the direction of movement, longer for faster units.</p>` },
     { id: 'key', title: 'Symbol key', html: `
 <figure class="gdFig"><canvas data-gddiag="milkey" role="img" aria-label="Symbol key: rows friend, hostile, neutral, unknown; columns surface, subsurface, air"></canvas><figcaption>Affiliation by row, dimension by column, drawn by the same code as the maps.</figcaption></figure>
 <p>In the Engagement view with truth off, contacts take their affiliation from blue's classification: POSSUB LOW is unknown (yellow), POSSUB HIGH and PROBSUB hostile (red). False contacts look the same, because blue does not know.</p>` },
@@ -14331,7 +14349,7 @@ const BRAND = {
   tagline: 'Sonar tactical decision aid',
   credit: 'Created by Laurence Covell',
   logo: null,
-  version: 'v86',
+  version: 'v87',
   disclaimer: 'All platform, sonar and weapon numbers are generic placeholders for study and experiment, not operational predictions.',
 };
 // Filled in by build.mjs (the day the page was built); '' when run unbundled.
@@ -14586,6 +14604,8 @@ function freshState() {
     engagement: typeof euDefaultSection === 'function' ? euDefaultSection() : null,
     freq: { ...FQ_DEFAULT },
     classification: clsbLoad(appLS()),
+    /* v87: the scenario's own briefing (Scenario panel), shown on the Engagement Briefing tab for My scenario; saved in the scenario file */
+    briefing: { text: '' },
     exportLabels: { ...SF_LABELS_DEFAULT },
     sonar: { preset: 'vds', depth: 100, f: 1000, B: 100, DI: 18, SL: 215, beamV: 30, tilt: 0 },
     target: { preset: 'nuclearSub', depth: 150, TS: 15, radiated: 125, marker: null },
@@ -15692,7 +15712,9 @@ function setupScenarioPanel(syncTabs, syncSide) {
     <div class="row"><label for="demoSel">Demonstrations</label><select id="demoSel">${DEMO_SCENARIOS.map(d => `<option value="${d.key}">${d.label}</option>`).join('')}</select></div>
     <div class="hint" id="demoBlurb"></div>
     <div class="btnrow"><button type="button" id="demoLoad" title="Replace the current settings with this demonstration and open the Planner">Load demonstration</button></div>
+    <div class="btnrow scnNewRow"><button type="button" id="scnNew" title="Start again from a clean scenario: the default water and seabed, one blue ship and one red submarine; the name, briefing, plans and orders are cleared. Display units, view settings and the classification are kept. Asks you to confirm.">New scenario</button><span class="hint" id="scnNewHint"></span></div>
     <div class="row"><label for="scnName">Name</label><input id="scnName" type="text" maxlength="60" placeholder="e.g. Winter duct, VDS at 100 m"></div>
+    <div class="row"><label for="scnBrief">Briefing notes</label><textarea id="scnBrief" rows="4" maxlength="4000" placeholder="Situation, mission, threat, rules of engagement… shown on the Engagement Briefing tab and saved with the scenario"></textarea></div>
     <div class="btnrow"><button type="button" id="scnCopy">Copy JSON</button><button type="button" id="scnDl">Download file</button><button type="button" id="scnSave">Save in this browser</button></div>
     <div id="scnSlots"></div>
     <div class="row"><label for="scnText">Paste scenario JSON</label><textarea id="scnText" rows="4" spellcheck="false"></textarea></div>
@@ -15719,6 +15741,16 @@ function setupScenarioPanel(syncTabs, syncSide) {
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== $('demoBtn')) closeMenu(); });
   }
   $('demoLoad').addEventListener('click', () => loadPlannerDemo($('demoSel').value));
+  /* v87: briefing notes (saved in state.briefing) and New scenario (two-step confirm, no browser dialog) */
+  $('scnBrief').addEventListener('input', () => { state.briefing = { text: $('scnBrief').value.slice(0, 4000) }; if (eng && eng.briefChanged) eng.briefChanged(); });
+  $('scnName').addEventListener('input', () => { state._scnName = $('scnName').value.trim(); if (eng && eng.briefChanged) eng.briefChanged(); });
+  let newArmed = 0;
+  $('scnNew').addEventListener('click', () => {
+    if (Date.now() - newArmed > 5000) { newArmed = Date.now(); $('scnNew').textContent = 'Confirm: start a new scenario'; $('scnNewHint').textContent = 'This replaces what is on screen. Save it first if you want to keep it.'; setTimeout(() => { if (Date.now() - newArmed >= 4900) { $('scnNew').textContent = 'New scenario'; $('scnNewHint').textContent = ''; } }, 5000); return; }
+    newArmed = 0; $('scnNew').textContent = 'New scenario'; $('scnNewHint').textContent = '';
+    const f = freshState(), keep = { view: state.view, units: state.units, classification: state.classification, exportLabels: state.exportLabels };
+    const doc = JSON.parse(serializeScenario({ ...f, ...keep }, '')); if (apply(JSON.stringify(doc))) { $('scnName').value = ''; $('scnBrief').value = ''; state._scnName = ''; msg('New scenario: the default water and seabed, one blue ship and one red submarine. Name it, add a briefing, place units.'); }
+  });
   // While the clock has moved the platforms, scenarios are saved with the START positions (the clock itself is not saved).
   const savedState = () => { const s0 = engSec && engSec.active() ? { ...state, ...engSec.savedUser() } : state; return s0._clockStart ? { ...s0, platforms: s0._clockStart } : s0; };
   const nameOf = () => ($('scnName').value.trim() || 'scenario');
@@ -15734,7 +15766,7 @@ function setupScenarioPanel(syncTabs, syncSide) {
     sanitizeState(); aliasSonar(); setUnits(state.units); syncBounds();
     if (state.ocean.mode === 'points' && (!state.ocean.nodes || state.ocean.nodes.length < 3)) resampleNodes();
     sweep = null; cache = {}; inflight = null; reqId++; fieldRunner.cancel();
-    if (r.name) $('scnName').value = r.name;
+    $('scnName').value = r.name || ''; state._scnName = r.name || ''; $('scnBrief').value = (state.briefing && state.briefing.text) || '';
     $('showRays').checked = !!state.view.showRays; $('showFeat').checked = state.view.showFeatures !== false; $('showLim').checked = state.view.showLimits !== false; syncTabs(); syncSide(); syncMode();
     plan.labToUI && plan.labToUI(); plan.syncControls && plan.syncControls(); plan.syncOcean && plan.syncOcean(); plan.loadPlanner && plan.loadPlanner(state.planner); plan.roleUI(); syncBanner(); eng.loadSection(state.engagement); controls.refresh(); if (viewMode !== 'engage') recompute();
     clsbSave(appLS(), state.classification); if (classBar) classBar.sync(); fqSyncBox(); fqRender(); sfxSyncLabels();

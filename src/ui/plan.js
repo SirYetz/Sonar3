@@ -100,7 +100,7 @@ export function createPlanView({ state, $, makeConfig, makePd, cssv, onStatus, o
     if (P.ready) showTab(P.allTabs ? 'all' : P.tab || 'plat'); if (prev !== P.mode) { const sd = $('planSide'); if (sd) { sd.scrollTop = 0; requestAnimationFrame(() => { sd.scrollTop = 0; }); } } if (prev !== P.mode && P.active) { P.img = null; draw(); }
   }
   function syncCoverUI() {
-    const on = state.view.planLayer === 'cover'; $('planCover').hidden = !on; $('planRank').hidden = !on; $('cvTabHint').hidden = on; if (!on) return;
+    const on = state.view.planLayer === 'cover' && !plnOn(); $('planCover').hidden = !on; $('planRank').hidden = !on; $('cvTabHint').hidden = on; if (!on) return;
     const C = P.cov, R = C.res; let t;
     $('cvHowL').hidden = +$('cvSpan').value === 0;
     if (C.busy) t = `Computing ${C.nT > 1 ? 'time ' + Math.min(C.tDone + 1, C.nT) + ' of ' + C.nT + ', ' : ''}sensor ${Math.min(C.done + 1, C.total)} of ${C.total}…`;
@@ -238,7 +238,8 @@ export function createPlanView({ state, $, makeConfig, makePd, cssv, onStatus, o
     g.putImageData(im, 0, 0); c.step = st; return c;
   }
   function overlayImage() {
-    const F = P.field, L = state.view.planLayer; if (!F || L === 'none') return null;
+    /* v87: 'cover' (Force coverage) has its own image; in the Planner it is not drawn, and was crashing here (no colour scale), blanking the map */
+    const F = P.field, L = state.view.planLayer; if (!F || L === 'none' || L === 'cover') return null;
     const n = F.n, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), im = g.createImageData(n, n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const q = (n - 1 - j) * n + i, o = (j * n + i) * 4;                       // flip: row 0 of the field is the southern edge

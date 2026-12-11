@@ -1101,6 +1101,36 @@ User: "place names, eez, also military areas and other important lines, like lat
 - Tests: tests/mapfeatures.test.mjs (27); tools/worldmap2_check.mjs (24). Branding v79. Section-only page 26 MB (from 1 MB) by the user's choice.
 - Full suite (119 entries incl. worldmap2_check and mapfeatures tests): all pass (worldmap shading test rewritten for the removed baked contour lines; ocean_check timed out once under load and passes alone). Published v79: full app 1796818591-559b, standalone 1796818595-1e2d. Package sonar-tda-package-2026-12-09d.zip.
 
+## v87 — a colleague's notes (older version), round 2 (2026-12-11)
+- **Bug: Scenario with Force coverage, then the Planner: no units or terrain.**
+  - The Planner reuses the Scenario map. overlayImage drew 'cover' as an ordinary layer, which has no colour scale, so it crashed before the
+    terrain and units were drawn. syncCoverUI also showed the coverage panel in the Planner.
+  - Fixed: plan.js overlayImage returns null for 'cover'; the coverage panel is hidden in the Planner.
+- **Assess vs Optimise "different statistics", and "PAR goes active" looked odd.**
+  - Both use the same 30 confirmation seeds, so the current figure matches for the same effort.
+  - The recommendation's only change was a sonar mode. p2PlanDiff compared each unit's FIRST sensor only, so a change on a second sensor showed
+    as "Same as the reference" while the headline named it.
+  - Fixed:
+    - all sensors are compared, written "passive → active";
+    - the Recommended card reads "Change: …";
+    - sensor changes are written on the map labels even when a unit does not move;
+    - the headline says "(passive in your setup; your Constraints allow active)";
+    - trial counts and the seed are shown beside the figures (Quick 10 vs Balanced 30 trials explains different numbers).
+- **Mil symbols tick box** on the Scenario / Planner toolbar (it was hidden in Map layers). Engagement already had one.
+- **Briefing notes** (Scenario panel, under the Name): saved as the new `briefing` section of the scenario file and shown, with the scenario name,
+  on the Engagement Briefing tab for My scenario.
+- **New scenario** (top of the Scenario panel, two-step confirm): freshState with view, units, classification and export labels kept.
+- **Seabed outside a model file's own area** (found in v86): nciImportSeabed now takes the built-in ETOPO seabed there. Outside the built-in region
+  it uses the file's nearest edge (regular grids, as before) or its nearest water (curvilinear). Before, the replica's Section stopped at the
+  model edge (5 m land); now it continues at 4,438–4,635 m. tgFromLatLonGrid passes the true position to the depth function.
+- Tests:
+  - plannerui (the diff wording) and userlayout (+1: nodes outside the model are not land).
+  - NEW tools/feedback87_check.mjs (all 4 items).
+  - Targeted checks pass: layout, milsym, coverage, coverage_box, planner2, plan_browser, qol, guide, demo, terrain_shared, load.
+- Branding v87. Also passing: engage and engage_menu (the Briefing heading now shows the scenario name), ncimport, worldmap2, userfile. Published v87: full app 1796977489-d22f, Section-only 1796977491-9ef5. Pushed to GitHub.
+- Proposed to the user (not built yet): merchant traffic in Engagement; several sensors per unit; helicopters and weapon loads in the editor;
+  rules for launching helicopters and weapons (Planner mission rules vs deeper Engagement orders); doctrine wording.
+
 ## v86 — first round of the user's field-test fixes (2026-12-11)
 The user's real files work. Feedback from him and a second tester:
 1. **Vertical line in the Section (2-way SE / PD, live and in exports) just after 15 kyd.**
@@ -1247,3 +1277,14 @@ User: "Start on 1 then 2" (1 = built-in ocean by month, 2 = manual update).
 - With real water: x42 Tasman layer about 5 m (Jan) vs about 30 m (Jul); passive 2.0 vs 3.8 kyd, active 1.7 vs 3.7 kyd. x42 answer text rewritten (winter water mixed to about 100 m). x21 hull sonar no first zone vs dipping 150 m 2.9 kyd.
 - Manual Part 4 "Real places and the newer views": 4.1 World map (x41: EAXA depth 4860 m at centre; shelf break 16.6 nm, 1000 m at 23 nm off the coast along 35 30 S, computed from the built-in seabed), 4.2 Real seabed and real water (x42 January vs July in the Tasman Sea from WOA cells), 4.3 Every bearing (x43), 4.4 The 3D view. Glossary +9 (sorted in code), limits and checklist updated; Part 1.8 mentions the built-in data.
 - Guide: World map section gets the Water paragraph. Branding v80.
+
+## PLANNED (after the field-test fixes): verifiability, "not a black box" (user + his mentor, 2026-12-11)
+His mentor checked the model against a simple skip-distance spreadsheet (linear-gradient surface duct: θ = acos(c0/c1), R = c1/g,
+skip = 2 R sin θ). The ray tracer matched to within 0.002 % over 11 cases (10-400 m layers, gradients 0.010-0.017 /s). The concern is valid,
+though: the app must earn trust by being checkable, not taken on faith. Ideas to plan with the user:
+- an in-app "Check the model" page: textbook cases (skip distance, spherical/cylindrical spreading, Lloyd's mirror, Snell, Mackenzie,
+  absorption) run live, each showing formula vs model side by side, with the user able to change the inputs;
+- for any Section: "show the working" at a clicked point (which paths arrive, their losses, TL, SE terms, the reverberation components);
+- documented assumptions and limits per result, with references;
+- the Diagnostic data export plus replay (v86) so a result can be independently re-run;
+- the existing docs/VALIDATION_REPORT.md surfaced in the app.
