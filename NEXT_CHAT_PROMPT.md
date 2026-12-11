@@ -25,3 +25,5 @@ GitHub: the project is at https://github.com/SirYetz/Sonar3 (PUBLIC). Layout: sr
 PLANNED after the field-test bug fixes: a verifiability / not-a-black-box workstream (see HANDOVER.md, 'PLANNED ... verifiability').
 
 PARKED (user, 2026-12-11): the colleague's bigger additions (merchant traffic, several sensors per unit, helicopters and weapon loads, launch/fire rules, doctrine consistency). See HANDOVER.md, "PARKED". Current round is fixes and adjustments only.
+
+NEXT SESSION (after v88, 2026-12-11): 1) run the full suite once (bash tools/runall.sh /tmp/raNN all; new check tools/feedback88_check.mjs), fix, publish, push. 2) verifiability / not-a-black-box workstream (see HANDOVER PLANNED). 3) parked colleague features stay parked unless the user asks. Home test file generator: tools/make_hometest_nc.py.
