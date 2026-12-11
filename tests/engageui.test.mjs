@@ -21,7 +21,7 @@ const NEED = {
   convoy: ['sau', 'helo', 'buoys', 'possible', 'classified', 'lost', 'regained', 'redFired', 'blueFired', 'evaded', 'decoys', 'outcome'],
   barrier: ['sau', 'helo', 'buoys', 'classified', 'lost', 'regained', 'redFired', 'blueFired', 'evaded', 'outcome'],
   datum: ['sau', 'helo', 'buoys', 'classified', 'lost', 'redFired', 'blueFired', 'outcome'],
-  twoSubs: ['sau', 'helo', 'buoys', 'classified', 'lost', 'regained', 'redFired', 'blueFired', 'outcome'],
+  twoSubs: ['sau', 'helo', 'buoys', 'classified', 'lost', 'regained', 'redFired', 'blueFired'],   // v89: a draw (HVU unharmed, one submarine at large)
 };
 const runs = {};
 ok('a demonstration seed is recorded for every built-in engagement', ENG_SCENARIO_IDS.every(id => ENGAGE_DEMOS.some(d => d.id === id && Number.isInteger(d.seed) && d.line && d.story)), J(ENGAGE_DEMOS.map(d => [d.id, d.seed])));
@@ -30,7 +30,7 @@ for (const d of ENGAGE_DEMOS) {
   const sf = euStoryFacts(R.events, R.world.outcome), miss = NEED[d.id].filter(k => !sf[k]);
   ok(`demo ${d.id} seed ${d.seed} tells the whole story`, miss.length === 0, `missing: ${miss.join(', ') || 'none'}; ${R.world.outcome.winner} ${R.world.outcome.cause} at ${euClock(R.world.t)}`);
 }
-ok('demo outcomes as described (full physics, v69 seeds): convoy blue, barrier blue, datum red, two submarines blue', runs.convoy.world.outcome.winner === 'blue' && runs.barrier.world.outcome.winner === 'blue' && runs.datum.world.outcome.winner === 'red' && runs.twoSubs.world.outcome.winner === 'blue');
+ok('demo outcomes as described (full physics, v89 seeds): convoy blue, barrier blue, datum red, two submarines a draw with the HVU unharmed and Submarine A killed', runs.convoy.world.outcome.winner === 'blue' && runs.barrier.world.outcome.winner === 'blue' && runs.datum.world.outcome.winner === 'red' && runs.twoSubs.world.outcome.winner === 'draw' && /HVU transited unharmed/.test(runs.twoSubs.world.outcome.cause) && runs.twoSubs.events.some(e => /Submarine A KILLED/.test(e.text || '')));
 ok('every built-in has a briefing paragraph', ENG_SCENARIO_IDS.every(id => (EU_BRIEFS[id] || '').length > 150));
 
 // ---- jump = re-simulate deterministically from T+0 ----
@@ -76,10 +76,10 @@ ok('every built-in has a briefing paragraph', ENG_SCENARIO_IDS.every(id => (EU_B
 // ---- summary and 'What decided it' ----
 const bad = s => /NaN|undefined|null|Infinity|\[object/.test(s);
 { const S = euSummary(runs.convoy.events, euFinal(runs.convoy));
-  ok('summary (blue win): headline, cause, time and statistics', S.head === 'BLUE WINS' && S.cause === 'submarine killed' && /^T\+01:58:\d\d$/.test(S.time) && S.rows.length >= 10 && S.rows.every(([a, v]) => a && v && !bad(v)), J(S.rows));
-  ok('decided (blue win) names the killer, the torpedo datum, the regains and the force kept afloat (v73b: seed 17, Helo 2 kills at the firing-point datum)', /^Submarine was killed at T\+01:58 \(Submarine killed by lightweight torpedo t2 from Helo 2\)/.test(S.decided) && /the torpedo datum told the escorts where to look/.test(S.decided) && /lost 4 times and regained 4 times/.test(S.decided) && /1 of them dropped by helicopter/.test(S.decided) && /got 1 torpedo away; \d+ evasion orders and 4 decoys kept the force afloat/.test(S.decided) && !bad(S.decided), S.decided);
+  ok('summary (blue win): headline, cause, time and statistics', S.head === 'BLUE WINS' && S.cause === 'submarine killed' && /^T\+02:08:\d\d$/.test(S.time) && S.rows.length >= 10 && S.rows.every(([a, v]) => a && v && !bad(v)), J(S.rows));
+  ok('decided (blue win) names the killer, the torpedo datum, the regains and the force kept afloat (v89: seed 17, Helo 2 kills at the second torpedo datum)', /^Submarine was killed at T\+02:08 \(Submarine killed by lightweight torpedo t3 from Helo 2\)/.test(S.decided) && /the torpedo datum told the escorts where to look/.test(S.decided) && /lost 4 times and regained 5 times/.test(S.decided) && /1 of them dropped by helicopter/.test(S.decided) && /got 2 torpedoes away; \d+ evasion orders and 5 decoys kept the force afloat/.test(S.decided) && !bad(S.decided), S.decided);
   const D = euSummary(runs.datum.events, euFinal(runs.datum));
-  ok('decided (red win) names the sinking, the salvo and blue\'s picture of that submarine at the time', D.head === 'RED WINS' && /^Escort 1 was sunk by a heavyweight torpedo/.test(D.decided) && /first fired at T\+00:34 \(counter-fire at a prosecuting escort\); it fired 2 torpedoes in all/.test(D.decided) && /At that first salvo blue already held that submarine as POSSUB HIGH/.test(D.decided) && /decoys did not defeat the attack/.test(D.decided) && !/HVU/.test(D.decided) && !bad(D.decided), D.decided);
+  ok('decided (red win) names the sinking, the salvo and blue\'s picture of that submarine at the time', D.head === 'RED WINS' && /^Escort 1 was sunk by a heavyweight torpedo/.test(D.decided) && /first fired at T\+00:52 \(counter-fire at a prosecuting escort\); it fired 1 torpedo in all/.test(D.decided) && /At that first salvo blue already held that submarine as POSSUB HIGH/.test(D.decided) && /decoys did not defeat the attack/.test(D.decided) && !/HVU/.test(D.decided) && !bad(D.decided), D.decided);
   const draw = fullP('convoy', 10, 'fast'), W = euSummary(draw.events, euFinal(draw));
   ok('decided (draw) says time ran out and whether the submarine fired', W.head === 'DRAW' && /Time ran out/.test(W.decided) && /never reached a firing position|fired \d+ torpedo/.test(W.decided) && !bad(W.decided), W.decided);
   ok('summary needs an outcome', euSummary([], { outcome: null }) === null);

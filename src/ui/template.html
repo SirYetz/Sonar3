@@ -29,7 +29,7 @@ body { background: var(--bg); color: var(--fg); font: 14px/1.4 var(--body); padd
 header { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 18px; padding-bottom:10px; }
 /* v76: the Manual button made the header wrap on a 1366 px laptop: tighter gaps and a capped status line (full text in its tooltip) below 1500 px */
 /* v82: the Ocean data tab: the status line narrower again and gaps 8 px below 1400 px */
-@media (max-width: 1400px) { header { column-gap:8px !important; } #status { max-width:84px !important; } }
+@media (max-width: 1400px) { header { column-gap:8px !important; } #status { max-width:84px !important; } header .hlg { display:none; } }
 @media (max-width: 1500px) { header { column-gap:10px; } header > button, header .bar button { padding-left:7px; padding-right:7px; } #status { max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; vertical-align:baseline; } }
 h1 { font: 700 26px/1 var(--display); letter-spacing:.04em; text-transform:uppercase; margin:0; }
 h1 span { color: var(--accent); }
@@ -78,7 +78,7 @@ canvas { display:block; width:100%; background:var(--panel); border:1px solid va
 #ssp { cursor: default; }
 .plotrow.big { grid-template-columns:minmax(0,1fr); grid-template-areas:'tabs' 'rtabs' 'main' 'cbrow' 'ssp'; } .plotrow.big #ssp { height: clamp(460px, 72vh, 760px); }
 @media (min-width: 1250px) { .plotrow.big { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:'tabs rtabs' 'main main' 'cbrow cbrow' 'ssp ssp'; } }
-.cbrow { display:grid; grid-template-columns: minmax(180px, 360px) 1fr; gap:14px; align-items:start; }
+.cbrow { display:grid; grid-template-columns: minmax(180px, 360px) 1fr auto; gap:14px; align-items:start; } #wkBtn { white-space:nowrap; padding:3px 10px; font-size:12.5px; }
 @media (max-width: 700px) { .cbrow { grid-template-columns: 1fr; } }
 #cbar { height:34px; border:0; background:transparent; }
 #hover { font:12px var(--mono); color:var(--fg2); min-height:34px; }
@@ -367,9 +367,9 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
   <span id="status" role="status">Starting…</span>
   <div class="bar" id="viewSwitch" role="group" aria-label="Workspace view"><button type="button" data-v="section" aria-pressed="true" title="Range-depth section: what the sensor unit's sonar hears toward the target unit">Section</button><button type="button" data-v="scenario" aria-pressed="false" title="Build the situation on the map: units, sensors and buoys, ocean, coverage, weapons and the scenario clock">Scenario</button><button type="button" data-v="ocean" aria-pressed="false" title="Ocean data: look into an ocean file (or the built-in ocean): fields by depth and time, the water column at any point, ship and submarine for a section">Ocean data</button><button type="button" data-v="planner" aria-pressed="false" title="Fleet force planner: let the offline solver propose plans for your forces">Planner</button><button type="button" data-v="engage" aria-pressed="false" title="Living engagements: watch a scripted, simulated submarine engagement play out">Engagement</button></div>
   <span class="spacer"></span>
-  <button type="button" id="mnBtn" title="Training manual: from first principles to fluent use, with exercises, model answers and a PDF download">Manual</button><button type="button" id="gdBtn" title="User guide: every feature explained, guided tours, keyboard shortcuts">Guide</button>
-  <button type="button" id="demoBtn" title="Living engagements to watch, and ready-made planner set-ups">Demonstrations</button>
-  <button type="button" id="reset">Reset to defaults</button>
+  <button type="button" id="mnBtn" title="Training manual: from first principles to fluent use, with exercises, model answers and a PDF download">Manual</button><button type="button" id="gdBtn" title="User guide: every feature explained, guided tours, keyboard shortcuts">Guide</button><button type="button" id="ckBtn" title="Check the model: textbook cases run live against the app's own code, the full reference validation and the model card. Not a black box.">Check the model</button>
+  <button type="button" id="demoBtn" title="Demonstrations: living engagements to watch, and ready-made planner set-ups" aria-label="Demonstrations">Demo<span class="hlg">nstration</span>s</button>
+  <button type="button" id="reset" title="Reset to defaults" aria-label="Reset to defaults">Reset<span class="hlg"> to defaults</span></button>
   <span id="themeHost"></span><button type="button" id="aboutBtn" title="About this tool: name, version and credit">About</button>
 </header>
 <div id="viewHint" class="viewHint" aria-live="polite"></div>
@@ -395,7 +395,7 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
       <div id="cmpInfo" role="group" aria-label="Compare A and B"></div>
       <canvas id="mainA" aria-label="Range-depth plot A (pinned)"></canvas>
       <canvas id="main" aria-label="Range-depth plot"></canvas>
-      <div class="cbrow"><canvas id="cbar" aria-hidden="true"></canvas><div id="hover"></div></div>
+      <div class="cbrow"><canvas id="cbar" aria-hidden="true"></canvas><div id="hover"></div><button type="button" id="wkBtn" title="Every number behind the result at the target marker, with its formula: TL vs spherical spreading, noise terms, sonar equations, detection curve">Show the working</button></div>
       <div id="diffWrap"><canvas id="diff" aria-label="Difference B minus A"></canvas><canvas id="cbarD" aria-hidden="true"></canvas></div>
       <canvas id="ssp" aria-label="Side panel chart"></canvas>
     </div>

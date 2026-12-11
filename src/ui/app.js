@@ -37,6 +37,8 @@ import { CLSB_DEFAULT, clsbClean, clsbLoad, clsbSave, clsbStampFile, createClass
 import { createSplash } from './splash.js';
 import { modelSelfCheck } from '../physics/selfcheck.js';
 import { saveSetStamp } from './save.js';
+import { createWorking, wkCompute } from './working.js';
+import { createCheckModel } from './checkmodel.js';
 import { SF_LABELS_DEFAULT, sfLabelsClean, sfDtg, sfDtgClean, sfSspAuto, sfFooterParts, sfInputWarnings, sfValidityTags, sfAssumptions, SF_LAYER_DZ, SF_FOM_DB, sfTargetDz, sfPerturbOcean, sfSpread, sfSpreadText, sfCombos, sfSnapshot, sfDiffInputs, sfDiffField, SF_PRINT_DASH, sfBarPrintText } from './secfield.js';
 import { drawSetPalette, drawPalette, layerColor } from './draw.js';
 const QUALITY = { draft: { nRays: 600, nr: 300, nz: 150 }, standard: { nRays: 1500, nr: 500, nz: 220 }, fine: { nRays: 3200, nr: 800, nz: 320 } };
@@ -897,6 +899,13 @@ async function secExport(kind) {
 
 // ---------- v64: export labels, assumptions line, input checks ----------
 let sfxClamp = null, sfxLastVw = [];
+// v89: "Show the working" at the target marker, and the "Check the model" page (not a black box)
+function workingNow() {
+  const p = state.target.marker; if (!result || !cache.field || !p) return null;
+  return wkCompute({ field: cache.field, env: cache.env, R: result, st: state, p, fHz: cache.fHz ?? state.sonar.f, fmtR: r => `${km(r)} ${UL()}`, warnings: sfxLastVw });
+}
+const working = createWorking({ $, getWorking: workingNow, openCheck: () => checkModel.open() });
+const checkModel = createCheckModel({ $, openWorking: () => working.open(), version: BRAND.version });
 const sfxSspNow = () => sfSspAuto({ ocean: state.ocean, importLabel: typeof nciOceanLabel === 'function' ? nciOceanLabel(state) : '', presets: OCEAN_PRESETS });
 const sfxLabelsText = () => sfFooterParts(state.exportLabels, { sspAuto: sfxSspNow() }).join(' · ');
 const sfxBottomText = () => (BOTTOM_TYPES[state.bathy.bottomType] || { label: state.bathy.bottomType }).label;
@@ -1339,8 +1348,10 @@ function init() {
   main.addEventListener('mouseleave', () => { $('hover').textContent = hoverText(null); });
   main.addEventListener('click', e => {
     const p = plotCoords(e); if (!p || !result || p.z > cache.env.bottomDepth(p.r)) return;
-    state.target.marker = p; state.target.depth = Math.round(p.z); result = analyse(); controls.refresh(); render();
+    state.target.marker = p; state.target.depth = Math.round(p.z); result = analyse(); controls.refresh(); render(); working.refresh();
   });
+  { const w = $('wkBtn'); if (w) w.addEventListener('click', () => (working.isOpen() ? working.close() : working.open())); }
+  { const c = $('ckBtn'); if (c) { c.setAttribute('aria-haspopup', 'dialog'); c.addEventListener('click', () => checkModel.open()); } }
   let rz; new ResizeObserver(() => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => result && render()); }).observe(document.querySelector('.plotrow'));
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => result && render());
   $('hover').textContent = hoverText(null);
@@ -1350,7 +1361,7 @@ function init() {
   syncBanner(); if ($('viewHint')) $('viewHint').textContent = VIEW_HINTS.section;
   recompute();
 }
-window.__sonarTDA = { state, plan, eng, engSec, ovw, fieldRunner, fieldLog, appFull: APP_FULL, get classBar() { return classBar; }, get splash() { return splash; }, get selfCheck() { return selfCheck; }, secComposite, secExport, recompute,
+window.__sonarTDA = { state, plan, eng, engSec, ovw, working: { open: () => working.open(), close: () => working.close(), isOpen: () => working.isOpen(), data: () => workingNow() }, checkModel, fieldRunner, fieldLog, appFull: APP_FULL, get classBar() { return classBar; }, get splash() { return splash; }, get selfCheck() { return selfCheck; }, secComposite, secExport, recompute,
   fq: { list: () => fqList(), done: () => fqDone(), busy: () => !!fqJob, rows: () => fqRows().map(q => ({ f: q.f, far1: q.row ? q.row.maxRange1 : null, far2: q.row ? q.row.maxRange2 : null, tl: q.tl })), band: () => !!cache.band, shownHz: () => cache.fHz, cacheSize: () => fqCache.size, layout: () => fqPlotLayout }, serialize: () => serializeScenario(engSec && engSec.active() ? { ...state, ...engSec.savedUser() } : state, ''), setView, setRole, secBathy, secBearing, secRangeDep, get spans() { return cache.spans || []; },
   sfx: { checks: () => sfxChecksNow(), assume: () => sfxAssumeText(), labels: () => sfxLabelsText(), footer: () => sfxLastFooter.slice(), withPrint: fn => sfxWithPrint(fn), composite: () => secComposite(), spread: () => ({ state: sfxSp.state, calc: sfxSpreadCalc(), key: sfxSp.key === cache.sig }),
     pinA: () => sfxPinA(), clearA: () => sfxClearA(), cmp: () => (cmpA ? { diffs: sfxCmpDiffs(), text: sfxCmpText() } : null), setDiff: on => { cmpDiff = !!on; render(); }, before: () => sfxBeforePrint(), after: () => sfxAfterPrint() }, get field() { return cache.field; }, get layout() { return sspLayout; } }; // test hook

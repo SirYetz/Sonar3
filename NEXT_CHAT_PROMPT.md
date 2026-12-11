@@ -22,8 +22,8 @@ Notes for Laurence
 
 GitHub: the project is at https://github.com/SirYetz/Sonar3 (PUBLIC). Layout: src/ tests/ tools/ docs/ blueprint/ + the .md files + build.mjs/package.json, with the two offline builds at the top (sonar-tda-offline.html, sonar-tda-section.html); dist/ and node_modules/ are ignored. First push 2026-12-10 (v80). USER RULE (2026-12-10): push to GitHub at the end of EVERY publish (copy src tests tools docs blueprint, the .md files, build.mjs, package.json and the two offline builds into the clone, commit, push).
 
-PLANNED after the field-test bug fixes: a verifiability / not-a-black-box workstream (see HANDOVER.md, 'PLANNED ... verifiability').
+v89 delivered the verifiability workstream (Check the model, Show the working); see LOG v89.
 
 PARKED (user, 2026-12-11): the colleague's bigger additions (merchant traffic, several sensors per unit, helicopters and weapon loads, launch/fire rules, doctrine consistency). See HANDOVER.md, "PARKED". Current round is fixes and adjustments only.
 
-NEXT SESSION (after v88, 2026-12-11): 1) run the full suite once (bash tools/runall.sh /tmp/raNN all; new check tools/feedback88_check.mjs), fix, publish, push. 2) verifiability / not-a-black-box workstream (see HANDOVER PLANNED). 3) parked colleague features stay parked unless the user asks. Home test file generator: tools/make_hometest_nc.py.
+NEXT SESSION (after v89, 2026-12-12): the field-test round is closed (full suite run, all resolved, see LOG v89). Verifiability delivered (Check the model, Show the working). Next: new field-test feedback first; parked colleague features (HANDOVER PARKED) only when the user asks. Home test file generator: tools/make_hometest_nc.py.

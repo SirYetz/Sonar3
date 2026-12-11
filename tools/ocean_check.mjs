@@ -31,6 +31,7 @@ const eid = F[0].id;
 const h0 = await handle(eid, 'move'), to = await px(12 * NM, 18 * NM); await drag(h0, to);
 F = await feats();
 chk('dragging the eddy centre moves it (about 12 nm E, 18 nm N)', Math.abs(F[0].x - 12 * NM) < 600 && Math.abs(F[0].y - 18 * NM) < 600, `${(F[0].x / NM).toFixed(2)} ${(F[0].y / NM).toFixed(2)} nm`);
+await p.evaluate(() => document.getElementById('plan').scrollIntoView({ block: 'center' })); await p.waitForTimeout(200);   // v89: the longer Ocean panel scrolls the page; keep the handle on screen
 const r0 = F[0].radius, hr = await handle(eid, 'radius'); await drag(hr, [hr[0] + 25, hr[1] - 25]);
 F = await feats(); chk('dragging the radius handle enlarges the eddy', F[0].radius > r0 * 1.05, `${r0} -> ${F[0].radius}`);
 st = await settle(/Plan: draft/);

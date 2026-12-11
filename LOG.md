@@ -1311,3 +1311,30 @@ The user asked to keep this round to fixes and adjustments. These come back afte
 - Home test file: tools/make_hometest_nc.py writes a 212 MB synthetic file in the user's model layout (drifting warm-core eddy, EAC-like front, daily mixed-layer cycle, tide; 25 steps every 3 h). Sent zipped (68 MB) 2026-12-11.
 - v88b fix (user report): after clicking a profile point the map stopped following the time bar. The column read and the map read shared one 'latest request' counter (O.busy), so the column read cancelled the map read. Column now has its own (O.colBusy). feedback88_check +1 test (both builds). Published full 1796983187-c365, Section 1796983189-742e.
 - v88c (user ask): Ocean data map zoom and pan: mouse wheel about the pointer, + / - / Fit buttons with a zoom readout, drag to pan when zoomed; zoom out stops at 1x = the whole file, and the view is kept inside the file. A drag does not count as a map click. feedback88_check +1 test. Published full 1796983526-98cc, Section 1796983528-ef6e.
+
+## v89 (2026-12-12): "not a black box" (verifiability), the user's and his mentor's ask
+- NEW src/physics/checks.js: six live textbook cases run against the app's own code, inputs editable, every step of the working returned:
+  Mackenzie sound speed term by term (+ published check value 1550.744, + Medwin 1975 independent formula); Francois-Garrison absorption term by
+  term (+ Ainslie-McColm 1998 within 5 %, Thorp for context); the mentor's spreadsheet (surface-duct skip distance 2R sin(acos(c0/c1)) vs the
+  ray tracer, 0.1 %); Snell's-law turning depth and return distance (0.2 %); free-field 20 log r + alpha r vs computeTL (0.5 dB); sonar equations.
+- NEW src/ui/checkmodel.js: "Check the model" (header button, both builds): Live checks / Reference validation (docs/VALIDATION_REPORT.md with its
+  7 figures) / Model card (MODEL_CARD.md) / Check it yourself. tools/gen_validationdoc.mjs embeds the two documents (build.mjs runs it; underscores
+  escaped in the generated strings so the bundle's identifier scan does not read prose as code). Editing an input re-runs only that case and
+  redraws only its results (an earlier full redraw lost what was typed when clicking into the next box).
+- NEW src/ui/working.js: "Show the working" (button under the Section plot): at the target marker, every number with its formula: geometry,
+  TL vs spherical spreading + absorption (and the difference the water/boundaries make), beam TL, Wenz noise terms -> band -> after DI, passive
+  SNR/SE/PD, active echo / noise excess / reverberation by surface-seabed-volume / combined SE / PD; the scene's validity notes; assumptions.
+  Updates when the marker moves; Copy as text.
+- Guide article section.checkmodel. Tests: tests/checks.test.mjs (37), tools/verify_check.mjs (both builds, 30).
+- v89 full suite (end of the field-test round), 2026-12-12: 133 test files; 127 clean first time. Resolved:
+  - engageui (7): the v86 reverberation fix (boundary footprint + floor, which removed the false vertical line in 2-way SE/PD) also changes
+    active-sonar seabed echoes in the Engagement, so the demonstration seeds no longer told their stories (confirmed: with the v86 change switched
+    off in a scratch copy the test passes 41/41). Rescanned: convoy 17 kept (reworded: Helo 2 kills at the second torpedo datum, T+02:08); barrier
+    6 -> 10; datum 11 -> 16; twoSubs 36 -> 8, now a draw (seeds 1-30 give no blue win any more: with realistic seabed reverberation the old long-range
+    active advantage is gone; Submarine A killed, B escapes, HVU unharmed). Stories in ui/demos.js rewritten from the new event logs; test pins updated.
+  - guide_check / layout_check: the new "Check the model" button wrapped the header at 1366 px (v88 had 0 px spare). At <= 1400 px the header now
+    reads "Demos" and "Reset" (full names on wider screens, in tooltips and aria-labels).
+  - ocean_check: the longer Ocean panel scrolls the page so the eddy radius handle sat above the window; the test now scrolls the map into view.
+  - engage_check (frame gap 167 ms), section_standalone_check (self-check 53-107 ms): load-dependent; both pass run alone (seed scans were running).
+  All six pass on rerun; checks.test, verify_check, feedback88_check pass on the final build.
+- Published v89: full app 1797007097-1752, Section-only 1797007099-f82c.
