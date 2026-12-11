@@ -23,3 +23,5 @@ Notes for Laurence
 GitHub: the project is at https://github.com/SirYetz/Sonar3 (PUBLIC). Layout: src/ tests/ tools/ docs/ blueprint/ + the .md files + build.mjs/package.json, with the two offline builds at the top (sonar-tda-offline.html, sonar-tda-section.html); dist/ and node_modules/ are ignored. First push 2026-12-10 (v80). USER RULE (2026-12-10): push to GitHub at the end of EVERY publish (copy src tests tools docs blueprint, the .md files, build.mjs, package.json and the two offline builds into the clone, commit, push).
 
 PLANNED after the field-test bug fixes: a verifiability / not-a-black-box workstream (see HANDOVER.md, 'PLANNED ... verifiability').
+
+PARKED (user, 2026-12-11): the colleague's bigger additions (merchant traffic, several sensors per unit, helicopters and weapon loads, launch/fire rules, doctrine consistency). See HANDOVER.md, "PARKED". Current round is fixes and adjustments only.

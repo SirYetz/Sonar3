@@ -1288,3 +1288,11 @@ though: the app must earn trust by being checkable, not taken on faith. Ideas to
 - documented assumptions and limits per result, with references;
 - the Diagnostic data export plus replay (v86) so a result can be independently re-run;
 - the existing docs/VALIDATION_REPORT.md surfaced in the app.
+
+## PARKED (user, 2026-12-11): colleague's bigger additions, later work
+The user asked to keep this round to fixes and adjustments. These come back after the round (and after or alongside the verifiability work):
+- merchant vessels in the Engagement (masking noise, shelter, clutter for both sides);
+- several sensors per unit (e.g. hull sonar plus towed array, each with its own settings);
+- helicopters and torpedo/weapon counts in the unit editor;
+- launch and fire rules: Planner Mission trigger rules vs deeper live Engagement orders (user deferred the choice);
+- "doctrine sometimes smart, sometimes not": needs concrete cases from the colleague before changing anything.
