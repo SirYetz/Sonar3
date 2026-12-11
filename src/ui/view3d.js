@@ -79,7 +79,7 @@ export function createView3D(ctx) {
 <label title="Depths are stretched so the water column can be seen (an area is often 50-100 times wider than the sea is deep). It starts so the deepest water is about a quarter of the width">Depth ×<input type="range" id="v3Ex" min="1" max="50" step="1" value="${V3_EX_DEFAULT}" style="width:110px"><span id="v3ExTxt">${V3_EX_DEFAULT}</span></label>
 <label><input type="checkbox" id="v3Cur" checked> Section</label><label><input type="checkbox" id="v3Sheet" checked> <span id="v3SheetL">Coverage</span></label><label><input type="checkbox" id="v3Lab" checked> Labels</label>
 <button type="button" id="v3Vol" hidden title="The sound all round the sensor as a solid block with a wedge cut out: the lid is the Section layer at one depth all round, the cut faces are Sections on two bearings. The Section is worked out on 8, then 16, then 32 bearings">Cutaway block</button>
-<span id="v3VolC" hidden><label title="The lid: the current Section layer at this depth all round the sensor">Lid at <input type="range" id="v3SliceZ" min="0" max="1000" step="5" value="100" style="width:110px"> <span id="v3SliceT">100 m</span></label>
+<span id="v3VolC" hidden><label title="The lid: the current Section layer at this depth all round the sensor">Lid at <input type="range" id="v3SliceZ" min="0" max="1000" step="1" value="150" style="width:110px"> <span id="v3SliceT">100 m</span></label>
 <label title="Bearing of the first cut face (the wedge runs clockwise from it). The cut faces are always on bearings that were worked out">Cut at <input type="range" id="v3CutB" min="0" max="359" step="1" value="180" style="width:100px"> <span id="v3CutT">180°</span></label>
 <label title="How much of the block is cut away">Wedge <select id="v3CutW"><option value="45">45°</option><option value="90" selected>90°</option><option value="135">135°</option><option value="180">180°</option></select></label>
 <label title="Keep the wedge turned towards you as you move round the block"><input type="checkbox" id="v3CutF" checked> Face me</label>
@@ -94,7 +94,8 @@ export function createView3D(ctx) {
     $('v3Sheet').addEventListener('change', e => { V.showSheet = e.target.checked; kick(); });
     $('v3Lab').addEventListener('change', e => { V.showLabels = e.target.checked; kick(); });
     $('v3Vol').addEventListener('click', () => { const s = V.spec || (V.get && V.get()); if (!s) return; if (s.volume && !(s.volumeBusy || s.volume.busy) && s.volume.refined) V.cut.on = !V.cut.on; else if (s.volumeAction) { V.cut.on = true; s.volumeAction(); } kick(); });
-    $('v3SliceZ').addEventListener('input', e => { V.cut.d = +e.target.value; $('v3SliceT').textContent = `${V.cut.d} m`; kick(); });
+    /* v86: square-root scale, so the top 100 m gets a usable share of the slider */
+    $('v3SliceZ').addEventListener('input', e => { const zm = V.cutZmax || 1000, x = +e.target.value / 1000, d = x * x * zm; V.cut.d = d < 50 ? Math.round(d) : d < 500 ? Math.round(d / 5) * 5 : Math.round(d / 25) * 25; $('v3SliceT').textContent = `${V.cut.d} m`; kick(); });
     $('v3CutB').addEventListener('input', e => { V.cut.b0 = +e.target.value; V.cut.follow = false; $('v3CutF').checked = false; kick(); });
     $('v3CutW').addEventListener('change', e => { V.cut.w = +e.target.value; kick(); });
     $('v3CutF').addEventListener('change', e => { V.cut.follow = e.target.checked; kick(); });
@@ -256,16 +257,24 @@ export function createView3D(ctx) {
     const I = V.cutImg; if (I.vol !== vol.key) { V.cutImg = { vol: vol.key, faces: {} }; return cutImages(vol, c); }
     if (I.lidKey !== c.key) { I.lid = toCanvas(s3VolSlice(vol, 'lay', c.d, 512, vol.colour, { b0: c.b0, w: c.w }), 512, 512); I.lidKey = c.key;
       const span = 360 - c.w, nb = Math.max(8, Math.round(240 * span / 360)); I.nb = nb; I.wall = span > 0 ? toCanvas(s3WallImage(vol, 'lay', c.b0 + c.w, span, nb, c.d, vol.colour), nb, vol.nz) : null; }
-    for (const k of [c.k0, c.k1]) { const fk = k + '|' + c.d; if (!I.faces[fk]) I.faces[fk] = toCanvas(s3CutFace(vol, 'lay', k, c.d, vol.colour), vol.nr, vol.nz); }
+    I.full = {};
+    for (const k of [c.k0, c.k1]) {
+      const full = vol.faceFull ? vol.faceFull(vol.brgs[k]) : null; I.full[k] = full;
+      const fk = (full ? 'F' + full.quality + full.nr + 'x' + full.nz : 'D') + '|' + k + '|' + c.d;
+      if (!I.faces[fk]) I.faces[fk] = full ? toCanvas(s3CutFace({ nr: full.nr, nz: full.nz, dr: full.dr, dz: full.dz, fields: { lay: [full.lay] }, bottom: [full.bottom] }, 'lay', 0, c.d, vol.colour), full.nr, full.nz)
+        : toCanvas(s3CutFace(vol, 'lay', k, c.d, vol.colour), vol.nr, vol.nz);
+      I.faceKey = I.faceKey || {}; I.faceKey[k] = fk;
+    }
+    if (vol.faceWant) vol.faceWant([vol.brgs[c.k0], vol.brgs[c.k1]]);
     return I;
   }
   function cutGl(gl, P, vp, s) {
     V.cutDrawn = null; if (!cutShown(s)) return;
     const vol = s.volume, c = cutNow(vol), I = cutImages(vol, c), o = vol.o;
     texQuad(gl, P.tex, vp, 'cutLid', c.key + '|' + V.ex, () => s3Sheet({ x0: o.x - c.R, y0: o.y - c.R, x1: o.x + c.R, y1: o.y + c.R }, c.d, V.ex), I.lid, 1, true);
-    [c.k0, c.k1].forEach((k, n) => texQuad(gl, P.tex, vp, 'cutFace' + n, [vol.key, k, c.d, V.ex].join('|'), () => s3Curtain(o, vol.brgs[k], c.R, c.zmax, V.ex, 128), I.faces[k + '|' + c.d], 1, true));
+    [c.k0, c.k1].forEach((k, n) => { const f = I.full[k], fk = I.faceKey[k]; texQuad(gl, P.tex, vp, 'cutFace' + n, [vol.key, fk, V.ex].join('|'), () => s3Curtain(o, vol.brgs[k], f ? f.nr * f.dr : c.R, f ? f.nz * f.dz : c.zmax, V.ex, 128), I.faces[fk], 1, true); });
     if (I.wall) texQuad(gl, P.tex, vp, 'cutWall', c.key + '|' + V.ex, () => s3Wall(o, c.R, c.b0 + c.w, 360 - c.w, c.zmax, V.ex, I.nb), I.wall, 1, true);
-    V.cutDrawn = { lid: true, faces: 2, wall: !!I.wall, k0: c.k0, k1: c.k1, b0: c.b0, b1: vol.brgs[c.k1], w: c.w, d: c.d };
+    V.cutDrawn = { lid: true, faces: 2, wall: !!I.wall, k0: c.k0, k1: c.k1, b0: c.b0, b1: vol.brgs[c.k1], w: c.w, d: c.d, full: [!!I.full[c.k0], !!I.full[c.k1]], faceRows: [c.k0, c.k1].map(k => (I.full[k] ? I.full[k].nz : vol.nz)) };
   }
   function cutUi(s) {
     const vol = s.volume, busy = !!(s.volumeBusy || (vol && vol.busy)), btn = $('v3Vol');
@@ -273,8 +282,8 @@ export function createView3D(ctx) {
     btn.textContent = busy ? 'Working…' : !vol ? 'Cutaway block' : !vol.refined ? 'Finish the cutaway' : V.cut.on ? 'Hide cutaway' : 'Show cutaway';
     const show = cutShown(s); $('v3VolC').hidden = !show; if (!show) return;
     const c = cutNow(vol), zmax = Math.round(c.zmax);
-    if (+$('v3SliceZ').max !== zmax) $('v3SliceZ').max = String(zmax);
-    if (+$('v3SliceZ').value !== c.d) $('v3SliceZ').value = String(c.d); $('v3SliceT').textContent = `${c.d} m`;
+    V.cutZmax = zmax; const pos = Math.round(1000 * Math.sqrt(Math.min(1, c.d / zmax)));
+    if (document.activeElement !== $('v3SliceZ') && +$('v3SliceZ').value !== pos) $('v3SliceZ').value = String(pos); $('v3SliceT').textContent = `${c.d} m`;
     if (+$('v3CutB').value !== c.b0) $('v3CutB').value = String(Math.round(c.b0)); $('v3CutT').textContent = `${String(Math.round(c.b0) % 360).padStart(3, '0')}°`;
     /* frame the block the first time it is shown for this scenario: centred on the sensor, the whole block in view */
     if (V.cut.framed !== vol.sig) { V.cut.framed = vol.sig; V.cam = { ...V.cam, at: s3World(vol.o.x, vol.o.y, c.zmax * 0.35, V.ex), dist: c.R / 1000 * 3.4 }; }
@@ -349,7 +358,7 @@ export function createView3D(ctx) {
     // north arrow (projected) and the scale words
     const b = s.bounds, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, a = s3Project(vp, s3World(cx, cy, 0, V.ex), W, H), n = s3Project(vp, s3World(cx, cy + (b.y1 - b.y0) * 0.05, 0, V.ex), W, H);
     if (a.visible && n.visible) { const ang = Math.atan2(n.x - a.x, a.y - n.y); g.save(); g.translate(W - 34, 38); g.rotate(ang); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -16); g.lineTo(7, 8); g.lineTo(0, 3); g.lineTo(-7, 8); g.closePath(); g.fill(); g.restore(); g.fillStyle = '#fff'; g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillText('N', W - 34, 64); g.textAlign = 'left'; }
-    const bits = [V.mode === 'webgl' ? null : 'Simple drawing (WebGL is off on this machine)', `Depth stretched ×${V.ex}`, s.curtain && V.showCurtain && !cutShown(s) ? s.curtain.label : null, s.fanLabel && V.showCurtain && !cutShown(s) ? s.fanLabel : null, s.sheet && V.showSheet ? s.sheet.label : null, cutShown(s) && V.cutDrawn ? `${s.volume.label}; lid ${V.cutDrawn.d} m, cut ${String(Math.round(V.cutDrawn.b0) % 360).padStart(3, '0')}° to ${String(Math.round(V.cutDrawn.b1) % 360).padStart(3, '0')}°` : null, (s.volume && s.volume.status) || s.volumeStatus || null, s.clock || null, 'drag to turn · right-drag or Shift-drag to move · wheel to zoom'];
+    const bits = [V.mode === 'webgl' ? null : 'Simple drawing (WebGL is off on this machine)', `Depth stretched ×${V.ex}`, s.curtain && V.showCurtain && !cutShown(s) ? s.curtain.label : null, s.fanLabel && V.showCurtain && !cutShown(s) ? s.fanLabel : null, s.sheet && V.showSheet ? s.sheet.label : null, cutShown(s) && V.cutDrawn ? `${s.volume.label}; lid ${V.cutDrawn.d} m, cut ${String(Math.round(V.cutDrawn.b0) % 360).padStart(3, '0')}° to ${String(Math.round(V.cutDrawn.b1) % 360).padStart(3, '0')}°; ${!V.cutDrawn.full ? 'faces draft (simple drawing)' : V.cutDrawn.full.every(Boolean) ? `faces at ${s.volume.quality} quality, lid and wall draft` : s.volume.quality === 'draft' ? 'draft quality' : `faces draft until the ${s.volume.quality} Sections are worked out`}` : null, (s.volume && s.volume.status) || s.volumeStatus || null, s.clock || null, 'drag to turn · right-drag or Shift-drag to move · wheel to zoom'];
     $('v3Note').textContent = bits.filter(Boolean).join(' · ');
   }
   function savePng() {
@@ -374,6 +383,6 @@ export function createView3D(ctx) {
     open, close, isOpen: () => V.open, setEx, preset, refresh: kick, mode: () => V.mode,
     camera: () => (V.cam ? { ...V.cam, at: V.cam.at.slice() } : null), setCamera: c => { V.cam = { ...c, at: c.at.slice() }; kick(); },
     info: () => ({ volume: V.spec && V.spec.volume ? { bearings: V.spec.volume.brgs.length, busy: !!V.spec.volume.busy, refined: !!V.spec.volume.refined, label: V.spec.volume.label } : null,
-      cut: { on: V.cut.on, follow: V.cut.follow, rays: V.cut.rays, w: V.cut.w, b0: V.cut.b0, d: V.cut.d, drawn: V.cutDrawn ? { ...V.cutDrawn } : null }, volBtn: $('v3Vol') ? !$('v3Vol').hidden : false, volBtnText: $('v3Vol') ? $('v3Vol').textContent : '', open: V.open, mode: V.mode, ex: V.ex, frames: V.frames, markers: V.markers.map(m => ({ text: m.text, x: Math.round(m.px), y: Math.round(m.py) })), note: ($('v3Note') || {}).textContent || '', err: V.lastErr, title: ($('v3Title') || {}).textContent || '', curtain: !!(V.spec && V.spec.curtain), curtains: V.spec && V.spec.curtains ? V.spec.curtains.length : 0, sheet: !!(V.spec && V.spec.sheet) }),
+      cut: { on: V.cut.on, follow: V.cut.follow, rays: V.cut.rays, zmax: V.cutZmax || 0, w: V.cut.w, b0: V.cut.b0, d: V.cut.d, drawn: V.cutDrawn ? { ...V.cutDrawn } : null }, volBtn: $('v3Vol') ? !$('v3Vol').hidden : false, volBtnText: $('v3Vol') ? $('v3Vol').textContent : '', open: V.open, mode: V.mode, ex: V.ex, frames: V.frames, markers: V.markers.map(m => ({ text: m.text, x: Math.round(m.px), y: Math.round(m.py) })), note: ($('v3Note') || {}).textContent || '', err: V.lastErr, title: ($('v3Title') || {}).textContent || '', curtain: !!(V.spec && V.spec.curtain), curtains: V.spec && V.spec.curtains ? V.spec.curtains.length : 0, sheet: !!(V.spec && V.spec.sheet) }),
   };
 }

@@ -83,3 +83,17 @@ the simple-drawing cells. tools/cutaway3d_check.mjs runs in both builds and chec
 * re-colouring on a layer change, and hide/show;
 * the simple drawing with WebGL off;
 * the block dropped after a scenario change.
+
+## v86: shallow bearings, full-quality cut faces
+* **Bug (user field test):** "the 3D view doesn't like to work in depths less than about 100 m". Each bearing's Section is worked out to its
+  own deepest water, so the depth grids differ: 0.72 m on bearings into a 109 m coast, 31.5 m out to sea. `v3VolumeFrom` used the first
+  bearing's grid for all of them, which stretched shallow bearings about 40 times; they were then cut off at their seabed, leaving a sliver.
+  `v3CommonGrid` now copies every bearing onto one grid, as fine as the finest bearing, at most 600 rows, down to the deepest.
+* **Lid at:** a square-root slider (position 0–1000 → depth = zmax · x²), so the top 100 m is usable.
+* **Full-quality cut faces** (user request):
+  * `v3FaceWant` / `v3FaceRun` / `v3FaceFull` work the two face bearings out again at the Section's quality, on their own worker (`v3FaceRunner`),
+    450 ms after the wedge settles.
+  * Results are cached per bearing under the fan signature plus the quality.
+  * Each face is drawn on its own grid (`s3CutFace` with a one-bearing volume).
+  * The lid and wall stay draft. The note says which quality is shown, and `info().cut.drawn.full` / `faceRows` report it.
+* tools/cutaway3d_check.mjs adds the full-quality faces and the square-root lid.

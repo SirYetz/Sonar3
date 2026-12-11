@@ -382,7 +382,7 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
         <label><input type="checkbox" id="showRays" checked> Ray paths</label><label title="Mark where this section crosses a front or an eddy (map features, the Range dependence group, or a strong sound speed gradient in an imported gridded ocean)"><input type="checkbox" id="showFeat" checked> Show fronts &amp; eddies</label><label title="Hatch where the model is least trustworthy: shadow zones (no ray reaches; the level is the assumed leakage and is not reciprocal). See the Model validity card and Check both directions."><input type="checkbox" id="showLim" checked> Model limits</label>
         <button type="button" id="sec3d" title="See this Section in 3D: the seabed, the units at depth and the Section standing as a curtain along its bearing">3D</button>
         <button type="button" id="secFanBtn" title="Work out this Section on every bearing round the sensor: detection range by bearing, a small section for each, and the fan in 3D">Every bearing…</button>
-        <details id="secExport" class="mapLayers"><summary title="Save or print the Section with the classification bar">Export</summary><div class="mlBody"><button type="button" id="secPng">Picture (PNG)</button><button type="button" id="secBrief">Brief (HTML)</button><button type="button" id="secPrint">Print…</button><label title="Black, dark blue, dark green and grey with line styles on a light background: readable under red light. Print always uses these colours."><input type="checkbox" id="sfPrintSafe" checked> Print-safe colours (PNG)</label>
+        <details id="secExport" class="mapLayers"><summary title="Save or print the Section with the classification bar">Export</summary><div class="mlBody"><button type="button" id="secPng">Picture (PNG)</button><button type="button" id="secBrief">Brief (HTML)</button><button type="button" id="secPrint">Print…</button><button type="button" id="secDiag" title="A data file with everything needed to reproduce this Section exactly: the scenario (with any imported water and seabed), the numbers behind every plot, the settings and the app version. Send it with a picture when something looks wrong.">Diagnostic data (JSON)</button><label title="Black, dark blue, dark green and grey with line styles on a light background: readable under red light. Print always uses these colours."><input type="checkbox" id="sfPrintSafe" checked> Print-safe colours (PNG)</label>
           <div class="sfXd" id="sfXd"><h4>Export details</h4><label>DTG <span class="sfDtgRow"><input type="text" id="sfDtg" maxlength="24" placeholder="now (time of export)" spellcheck="false" aria-label="Date-time group (UTC)"><button type="button" id="sfDtgNow" title="Set to the current time (UTC)">Now</button></span></label>
           <label>Position <input type="text" id="sfPlace" maxlength="80" placeholder="position or area name"></label>
           <label>SSP <input type="text" id="sfSsp" maxlength="80" placeholder="automatic" title="Sound-speed profile source; empty = automatic"></label>
@@ -1188,7 +1188,7 @@ function* computeTLGen(env, opts) {
   const bnd = { surfI: new Float32Array(nr), surfIS: new Float32Array(nr), botI: new Float32Array(nr), botIS: new Float32Array(nr) };
   const bottomType = env.bathyParams.bottomType, bScatOff = env.bathyParams.bottomScatterOffset || 0;
 
-  const c0Src = env.cAt(zs), kW = 2 * Math.PI * fHz / c0Src;
+  const c0Src = env.cAt(zs), kW = 2 * Math.PI * fHz / c0Src; const lamB = c0Src / fHz;   // wavelength at the source (m), for the boundary footprint
   const fold = opts.foldBeams !== false, bottomF = { ...(BOTTOM_TYPES[bottomType] || BOTTOM_TYPES.fineSand), extraLossDB: env.bathyParams.bottomExtraLoss || 0 };
   const yieldEvery = Math.max(1, opts.yieldEvery || 64);
   for (let k = 0; k < nRays; k++) {
@@ -1213,17 +1213,22 @@ function* computeTLGen(env, opts) {
     const onBoundary = (type, r, graz, L, q) => {
       if (r <= 0 || r >= rmax || bw <= 0) return;
       const sinG = Math.max(Math.sin(graz), 0.02);
-      const W = Math.max(Math.abs(q) * da, dr * sinG);       // beam width normal to ray
+      // v86: never narrower than the first Fresnel zone, sqrt(lambda r): a beam cannot be sharper than diffraction allows, and the hat-beam width
+      // alone (tens of metres at 1500 rays) made the end of a bounce family's illumination a cliff one range cell wide. The intensity falls as the
+      // width grows (it is divided by W), so the energy landing on the boundary is unchanged; it is only spread over a realistic footprint.
+      const W = Math.max(Math.abs(q) * da, dr * sinG, opts.fresnelSpread === false ? 0 : Math.sqrt(lamB * Math.max(r, 1)));   // beam width normal to ray
       const Iinc = lm * (cosA0 * da / (Math.max(r, 1) * W)) * Math.pow(10, -L / 10);
       const F = W / sinG;                                       // footprint along the boundary
       const ss = Math.pow(10, (type === 1 ? surfaceScatteringDB(graz, fHz, windMS) : bottomScatteringDB(graz, bottomType) + bScatOff) / 10);
-      const a = r - F / 2, b = r + F / 2;
+      // v86: the footprint is a triangle of half-width F centred on the hit (same area as the old flat F-wide block), so the illumination of
+      // the last rays of a bounce family fades out instead of ending at a block edge.
+      const tri = opts.fresnelSpread !== false, a = tri ? r - F : r - F / 2, b = tri ? r + F : r + F / 2;
       const j0 = Math.max(0, Math.floor(a / dr)), j1 = Math.min(nr - 1, Math.floor(b / dr));
       const I = type === 1 ? bnd.surfI : bnd.botI, IS = type === 1 ? bnd.surfIS : bnd.botIS;
       for (let j = j0; j <= j1; j++) {
-        const ov = Math.min(b, (j + 1) * dr) - Math.max(a, j * dr);
+        const lo = Math.max(a, j * dr), hi = Math.min(b, (j + 1) * dr), ov = hi - lo;
         if (ov <= 0) continue;
-        const v = Iinc * ov / dr * bw;
+        const v = Iinc * ov / dr * bw * (tri ? Math.max(0, 1 - Math.abs((lo + hi) / 2 - r) / F) : 1);
         I[j] += v; IS[j] += v * ss;
       }
     };
@@ -1274,6 +1279,25 @@ function* computeTLGen(env, opts) {
       }
       return true;
     });
+  }
+  // v86 boundary illumination for reverberation, kept consistent with the field. Counting only rays whose centre line reaches the seabed
+  // (or surface) leaves the boundary dark from the range where the last in-beam ray of a bounce family lands, while the field next to it
+  // stays moderate (beam tails, the diffraction floor). In deep water off a slope the end of the first bottom-bounce zone then cut bottom
+  // reverberation by about 31 dB in one range cell, which showed as a vertical line through the whole 2-way signal excess / PD picture at that
+  // range (user field test, 2026-12-11). Now the incident intensity is never below half the beam-weighted field intensity in the cells
+  // next to the boundary (half: up- and down-going energy there), with the scattering strength of the nearest bins that rays did reach
+  // (or the boundary's value at 5 degrees grazing if none). Where rays land, the ray-hit value stays (it is normally the larger).
+  if (opts.boundaryFloor !== false) {
+    const g5 = 5 * Math.PI / 180, ssSurf0 = Math.pow(10, surfaceScatteringDB(g5, fHz, windMS) / 10), ssBot0 = Math.pow(10, (bottomScatteringDB(g5, bottomType) + bScatOff) / 10);
+    const meanSs = (I, IS, s0) => { const m = new Float64Array(nr).fill(NaN); for (let j = 0; j < nr; j++) if (I[j] > 0) m[j] = IS[j] / I[j];
+      let last = NaN; const fwd = Array.from(m, v => (Number.isFinite(v) ? (last = v) : last)); last = NaN; const bwd = new Array(nr); for (let j = nr - 1; j >= 0; j--) bwd[j] = Number.isFinite(m[j]) ? (last = m[j]) : last;
+      return fwd.map((v, j) => (Number.isFinite(m[j]) ? m[j] : Number.isFinite(v) && Number.isFinite(bwd[j]) ? Math.sqrt(v * bwd[j]) : Number.isFinite(v) ? v : Number.isFinite(bwd[j]) ? bwd[j] : s0)); };
+    const sB = meanSs(bnd.botI, bnd.botIS, ssBot0), sS = meanSs(bnd.surfI, bnd.surfIS, ssSurf0);
+    for (let j = 0; j < nr; j++) {
+      const zb = env.bottomDepth((j + 0.5) * dr), ib = Math.min(nz - 1, Math.floor(zb / dzc - 0.5));
+      if (ib >= 0) { const near = ib > 0 ? 0.5 * (Ib[ib * nr + j] + Ib[(ib - 1) * nr + j]) : Ib[ib * nr + j], f = 0.5 * near; if (f > bnd.botI[j]) { bnd.botI[j] = f; bnd.botIS[j] = f * sB[j]; } }
+      const fs = 0.5 * (nz > 1 ? 0.5 * (Ib[j] + Ib[nr + j]) : Ib[j]); if (fs > bnd.surfI[j]) { bnd.surfI[j] = fs; bnd.surfIS[j] = fs * sS[j]; }
+    }
   }
   // Convert to TL with a diffraction/scattering floor (ray theory alone gives infinite TL in shadow zones).
   const TL = new Float32Array(nr * nz), TLb = new Float32Array(nr * nz);
@@ -2123,7 +2147,7 @@ function* computeTLGen(env, opts) {
   const bnd = { surfI: new Float32Array(nr), surfIS: new Float32Array(nr), botI: new Float32Array(nr), botIS: new Float32Array(nr) };
   const bottomType = env.bathyParams.bottomType, bScatOff = env.bathyParams.bottomScatterOffset || 0;
 
-  const c0Src = env.cAt(zs), kW = 2 * Math.PI * fHz / c0Src;
+  const c0Src = env.cAt(zs), kW = 2 * Math.PI * fHz / c0Src; const lamB = c0Src / fHz;   // wavelength at the source (m), for the boundary footprint
   const fold = opts.foldBeams !== false, bottomF = { ...(BOTTOM_TYPES[bottomType] || BOTTOM_TYPES.fineSand), extraLossDB: env.bathyParams.bottomExtraLoss || 0 };
   const yieldEvery = Math.max(1, opts.yieldEvery || 64);
   for (let k = 0; k < nRays; k++) {
@@ -2148,17 +2172,22 @@ function* computeTLGen(env, opts) {
     const onBoundary = (type, r, graz, L, q) => {
       if (r <= 0 || r >= rmax || bw <= 0) return;
       const sinG = Math.max(Math.sin(graz), 0.02);
-      const W = Math.max(Math.abs(q) * da, dr * sinG);       // beam width normal to ray
+      // v86: never narrower than the first Fresnel zone, sqrt(lambda r): a beam cannot be sharper than diffraction allows, and the hat-beam width
+      // alone (tens of metres at 1500 rays) made the end of a bounce family's illumination a cliff one range cell wide. The intensity falls as the
+      // width grows (it is divided by W), so the energy landing on the boundary is unchanged; it is only spread over a realistic footprint.
+      const W = Math.max(Math.abs(q) * da, dr * sinG, opts.fresnelSpread === false ? 0 : Math.sqrt(lamB * Math.max(r, 1)));   // beam width normal to ray
       const Iinc = lm * (cosA0 * da / (Math.max(r, 1) * W)) * Math.pow(10, -L / 10);
       const F = W / sinG;                                       // footprint along the boundary
       const ss = Math.pow(10, (type === 1 ? surfaceScatteringDB(graz, fHz, windMS) : bottomScatteringDB(graz, bottomType) + bScatOff) / 10);
-      const a = r - F / 2, b = r + F / 2;
+      // v86: the footprint is a triangle of half-width F centred on the hit (same area as the old flat F-wide block), so the illumination of
+      // the last rays of a bounce family fades out instead of ending at a block edge.
+      const tri = opts.fresnelSpread !== false, a = tri ? r - F : r - F / 2, b = tri ? r + F : r + F / 2;
       const j0 = Math.max(0, Math.floor(a / dr)), j1 = Math.min(nr - 1, Math.floor(b / dr));
       const I = type === 1 ? bnd.surfI : bnd.botI, IS = type === 1 ? bnd.surfIS : bnd.botIS;
       for (let j = j0; j <= j1; j++) {
-        const ov = Math.min(b, (j + 1) * dr) - Math.max(a, j * dr);
+        const lo = Math.max(a, j * dr), hi = Math.min(b, (j + 1) * dr), ov = hi - lo;
         if (ov <= 0) continue;
-        const v = Iinc * ov / dr * bw;
+        const v = Iinc * ov / dr * bw * (tri ? Math.max(0, 1 - Math.abs((lo + hi) / 2 - r) / F) : 1);
         I[j] += v; IS[j] += v * ss;
       }
     };
@@ -2209,6 +2238,25 @@ function* computeTLGen(env, opts) {
       }
       return true;
     });
+  }
+  // v86 boundary illumination for reverberation, kept consistent with the field. Counting only rays whose centre line reaches the seabed
+  // (or surface) leaves the boundary dark from the range where the last in-beam ray of a bounce family lands, while the field next to it
+  // stays moderate (beam tails, the diffraction floor). In deep water off a slope the end of the first bottom-bounce zone then cut bottom
+  // reverberation by about 31 dB in one range cell, which showed as a vertical line through the whole 2-way signal excess / PD picture at that
+  // range (user field test, 2026-12-11). Now the incident intensity is never below half the beam-weighted field intensity in the cells
+  // next to the boundary (half: up- and down-going energy there), with the scattering strength of the nearest bins that rays did reach
+  // (or the boundary's value at 5 degrees grazing if none). Where rays land, the ray-hit value stays (it is normally the larger).
+  if (opts.boundaryFloor !== false) {
+    const g5 = 5 * Math.PI / 180, ssSurf0 = Math.pow(10, surfaceScatteringDB(g5, fHz, windMS) / 10), ssBot0 = Math.pow(10, (bottomScatteringDB(g5, bottomType) + bScatOff) / 10);
+    const meanSs = (I, IS, s0) => { const m = new Float64Array(nr).fill(NaN); for (let j = 0; j < nr; j++) if (I[j] > 0) m[j] = IS[j] / I[j];
+      let last = NaN; const fwd = Array.from(m, v => (Number.isFinite(v) ? (last = v) : last)); last = NaN; const bwd = new Array(nr); for (let j = nr - 1; j >= 0; j--) bwd[j] = Number.isFinite(m[j]) ? (last = m[j]) : last;
+      return fwd.map((v, j) => (Number.isFinite(m[j]) ? m[j] : Number.isFinite(v) && Number.isFinite(bwd[j]) ? Math.sqrt(v * bwd[j]) : Number.isFinite(v) ? v : Number.isFinite(bwd[j]) ? bwd[j] : s0)); };
+    const sB = meanSs(bnd.botI, bnd.botIS, ssBot0), sS = meanSs(bnd.surfI, bnd.surfIS, ssSurf0);
+    for (let j = 0; j < nr; j++) {
+      const zb = env.bottomDepth((j + 0.5) * dr), ib = Math.min(nz - 1, Math.floor(zb / dzc - 0.5));
+      if (ib >= 0) { const near = ib > 0 ? 0.5 * (Ib[ib * nr + j] + Ib[(ib - 1) * nr + j]) : Ib[ib * nr + j], f = 0.5 * near; if (f > bnd.botI[j]) { bnd.botI[j] = f; bnd.botIS[j] = f * sB[j]; } }
+      const fs = 0.5 * (nz > 1 ? 0.5 * (Ib[j] + Ib[nr + j]) : Ib[j]); if (fs > bnd.surfI[j]) { bnd.surfI[j] = fs; bnd.surfIS[j] = fs * sS[j]; }
+    }
   }
   // Convert to TL with a diffraction/scattering floor (ray theory alone gives infinite TL in shadow zones).
   const TL = new Float32Array(nr * nz), TLb = new Float32Array(nr * nz);
@@ -11398,7 +11446,7 @@ const GD_CHAPTERS = [
 <p>Each frequency is a full computation, cached, and worked through in the background: the bar above the plot shows progress, with <b>Cancel</b> and <b>Resume</b>. Step through the set with ◀ ▶ or the slider; the plot, cards and side panel follow. <b>Band average</b> shows the incoherent (power) average of transmission loss over the set, with noise and absorption at the band centre (geometric mean).</p>
 <p>The <b>Range vs frequency</b> plot (above the PD chart) gives the furthest detection, the first-zone range or the TL at the marker against frequency, 1-way and 2-way, with the best frequency ringed; the 1-way and 2-way cards say the best frequency and its range. <b>Use best as sonar frequency</b> copies the best 1-way frequency to the sensor's sonar. The frequency set is saved in the scenario.</p>` },
     { id: 'exports', title: 'Export, print and the brief', kw: 'export picture png brief html print save image', html: `
-<p><b>Export</b> (beside Ray paths) saves a <i>Picture (PNG)</i> of the plots, a <i>Brief (HTML)</i> with the picture and the readout cards, or prints the Section. Every export carries the classification bar at the top and the bottom (see <a href="#" data-gdlink="display.classbar">Classification bar</a>) and the time it was made.</p>` },
+<p><b>Export</b> (beside Ray paths) saves a <i>Picture (PNG)</i> of the plots, a <i>Brief (HTML)</i> with the picture and the readout cards, or prints the Section. Every export carries the classification bar at the top and the bottom (see <a href="#" data-gdlink="display.classbar">Classification bar</a>) and the time it was made. <i>Diagnostic data (JSON)</i> saves everything needed to reproduce the Section exactly: the scenario (with any imported water and seabed), the seabed and water along the bearing, the transmission-loss fields, every result at the target depth (including reverberation by surface, bottom and volume), the checks shown and the app version. When something looks wrong, send it with a picture.</p>` },
     { id: 'exportdetails', title: 'Export details (DTG, position, SSP, note)', kw: 'dtg date time group position area sound speed profile source note footer export labels', html: `
 <p>The <b>Export details</b> part of the Export menu sets a footer printed on every Section export (Picture, Brief, Print) together with the classification bar: the <b>DTG</b> (UTC, DDHHMMZ MON YY; empty means the time of export, <i>Now</i> fills in the current time), a <b>Position</b> or area name, the <b>SSP</b> source (filled in automatically from the preset name, the imported file or "edited profile"; type to override) and a one-line <b>Note</b>. They are saved in the scenario file and also appear at the foot of Planner briefs.</p>` },
     { id: 'printsafe', title: 'Print in light, red-light safe colours', kw: 'print red light night light theme colour blind black blue green', html: `
@@ -11496,7 +11544,7 @@ const GD_CHAPTERS = [
     { id: 'view3d', title: 'The 3D view', kw: '3d three dimensional view seabed curtain orbit depth stretch exaggeration webgl picture engagement cutaway block wedge lid cut face rays all round continuous', html: `
 <p>The <b>3D</b> button on the Scenario map toolbar, on the Section toolbar (next to Every bearing; also in the Section-only page) and in the Engagement bar opens the same picture in three dimensions: the seabed shaded by depth (deeper is darker; land is sand), the sea surface with a grid every 5, 10 or 20 nm, and the edges of the water drawn as a box so the seabed reads as under the surface. Units sit at their real depth or altitude with a line up to (or down to) the surface; hover one for its name, depth in m or altitude in ft, and role.</p>
 <p>In the <b>Scenario</b> the Section is shown as a vertical <b>curtain</b> from the sensor along the Section bearing, coloured with the Section's current picture (transmission loss, PD or signal excess) and, when the Section shows rays, a few of its rays. When Force coverage has been worked out, the <b>possible</b> and <b>probable</b> cells are laid as a sheet at the target depth (the not-detectable cells are left clear so the seabed shows through). The tick boxes in the panel switch the curtain, the sheet and the labels.</p>
-<p><b>Cutaway block</b> (Scenario and Section 3D views) shows the sound all round the sensor at once. It works out the Section on 8 bearings round the sensor (a first picture in seconds), then 16 and 32 (several bearings at a time on a multi-core computer), and draws them as a solid block with a wedge cut out, like a slice taken out of a cake. The <b>lid</b> is the Section's current picture (transmission loss, PD or signal excess, as chosen on the Section) at one depth all round; between worked-out bearings it is blended. The two <b>cut faces</b> are ordinary Sections on worked-out bearings (their bearings are written at the top corners), from the lid down to the seabed. The <b>outer wall</b> is the picture at the last range. With <b>Rays</b> ticked (the default), the sound's paths are drawn on the two cut faces in the Section's ray colours (direct, surface bounce, bottom bounce, both): every other one of the Section's rays, only below the lid, and fainter the more energy the ray has lost at the surface and seabed, so the paths that carry the sound stand out. <b>Lid at</b> moves the lid up and down (it starts at the target depth). <b>Face me</b> keeps the wedge turned towards you as you move round; <b>Cut at</b> sets it on a bearing of your own (and unticks Face me), and <b>Wedge</b> sets how much is cut away (45° to 180°). The camera frames the block once. The button then hides and shows it; change the scenario and the block goes, so press it again. Without WebGL the block is drawn in coarser coloured cells.</p>
+<p><b>Cutaway block</b> (Scenario and Section 3D views) shows the sound all round the sensor at once. It works out the Section on 8 bearings round the sensor (a first picture in seconds), then 16 and 32 (several bearings at a time on a multi-core computer), and draws them as a solid block with a wedge cut out, like a slice taken out of a cake. The <b>lid</b> is the Section's current picture (transmission loss, PD or signal excess, as chosen on the Section) at one depth all round; between worked-out bearings it is blended. The two <b>cut faces</b> are ordinary Sections on worked-out bearings (their bearings are written at the top corners), from the lid down to the seabed. The <b>outer wall</b> is the picture at the last range. With <b>Rays</b> ticked (the default), the sound's paths are drawn on the two cut faces in the Section's ray colours (direct, surface bounce, bottom bounce, both): every other one of the Section's rays, only below the lid, and fainter the more energy the ray has lost at the surface and seabed, so the paths that carry the sound stand out. <b>Lid at</b> moves the lid up and down (it starts at the target depth; the slider gives the top few hundred metres most of its travel). The two cut faces are first drawn from the quick (draft) calculation, then, half a second after the wedge stops moving, worked out again at the Section's own quality (Standard or Fine) and redrawn; the note under the picture says which. The lid and wall stay draft: they are blended between 32 bearings. <b>Face me</b> keeps the wedge turned towards you as you move round; <b>Cut at</b> sets it on a bearing of your own (and unticks Face me), and <b>Wedge</b> sets how much is cut away (45° to 180°). The camera frames the block once. The button then hides and shows it; change the scenario and the block goes, so press it again. Without WebGL the block is drawn in coarser coloured cells.</p>
 <p>In the <b>Engagement</b> the 3D view follows the clock while it plays: units with their last 20 minutes of track, blue's contacts at their estimated depth, torpedoes, buoys and dipping sonars. The submarine is only drawn when <b>Show truth</b> is ticked, as on the map.</p>
 <p><b>Moving round</b>: drag to turn the view, right-drag or Shift-drag to move it, the mouse wheel (or a pinch) to zoom. <b>Oblique</b>, <b>Overhead</b> (north up) and <b>From the sensor</b> (looking along the Section bearing) put the camera back to a known place. <b>Depth ×</b> stretches the vertical: an area is often 50-100 times wider than the sea is deep, so at true scale the water would be a thin sheet. It starts so the deepest water is about a quarter of the width (about ×19 for 3000 m over 120 nm); the note at the bottom always says the stretch in use, so slopes and angles in the picture are steeper than in the sea. <b>Save picture</b> keeps what you see as a PNG.</p>
 <p>The 3D view draws with the computer's graphics (WebGL) and needs nothing from the internet. Where a locked-down machine has WebGL switched off it falls back to a simple line drawing and says so. It adds no new physics: everything comes from the same seabed, Section and coverage the 2D views use.</p>` },
@@ -13836,7 +13884,7 @@ function createView3D(ctx) {
 <label title="Depths are stretched so the water column can be seen (an area is often 50-100 times wider than the sea is deep). It starts so the deepest water is about a quarter of the width">Depth ×<input type="range" id="v3Ex" min="1" max="50" step="1" value="${V3_EX_DEFAULT}" style="width:110px"><span id="v3ExTxt">${V3_EX_DEFAULT}</span></label>
 <label><input type="checkbox" id="v3Cur" checked> Section</label><label><input type="checkbox" id="v3Sheet" checked> <span id="v3SheetL">Coverage</span></label><label><input type="checkbox" id="v3Lab" checked> Labels</label>
 <button type="button" id="v3Vol" hidden title="The sound all round the sensor as a solid block with a wedge cut out: the lid is the Section layer at one depth all round, the cut faces are Sections on two bearings. The Section is worked out on 8, then 16, then 32 bearings">Cutaway block</button>
-<span id="v3VolC" hidden><label title="The lid: the current Section layer at this depth all round the sensor">Lid at <input type="range" id="v3SliceZ" min="0" max="1000" step="5" value="100" style="width:110px"> <span id="v3SliceT">100 m</span></label>
+<span id="v3VolC" hidden><label title="The lid: the current Section layer at this depth all round the sensor">Lid at <input type="range" id="v3SliceZ" min="0" max="1000" step="1" value="150" style="width:110px"> <span id="v3SliceT">100 m</span></label>
 <label title="Bearing of the first cut face (the wedge runs clockwise from it). The cut faces are always on bearings that were worked out">Cut at <input type="range" id="v3CutB" min="0" max="359" step="1" value="180" style="width:100px"> <span id="v3CutT">180°</span></label>
 <label title="How much of the block is cut away">Wedge <select id="v3CutW"><option value="45">45°</option><option value="90" selected>90°</option><option value="135">135°</option><option value="180">180°</option></select></label>
 <label title="Keep the wedge turned towards you as you move round the block"><input type="checkbox" id="v3CutF" checked> Face me</label>
@@ -13851,7 +13899,8 @@ function createView3D(ctx) {
     $('v3Sheet').addEventListener('change', e => { V.showSheet = e.target.checked; kick(); });
     $('v3Lab').addEventListener('change', e => { V.showLabels = e.target.checked; kick(); });
     $('v3Vol').addEventListener('click', () => { const s = V.spec || (V.get && V.get()); if (!s) return; if (s.volume && !(s.volumeBusy || s.volume.busy) && s.volume.refined) V.cut.on = !V.cut.on; else if (s.volumeAction) { V.cut.on = true; s.volumeAction(); } kick(); });
-    $('v3SliceZ').addEventListener('input', e => { V.cut.d = +e.target.value; $('v3SliceT').textContent = `${V.cut.d} m`; kick(); });
+    /* v86: square-root scale, so the top 100 m gets a usable share of the slider */
+    $('v3SliceZ').addEventListener('input', e => { const zm = V.cutZmax || 1000, x = +e.target.value / 1000, d = x * x * zm; V.cut.d = d < 50 ? Math.round(d) : d < 500 ? Math.round(d / 5) * 5 : Math.round(d / 25) * 25; $('v3SliceT').textContent = `${V.cut.d} m`; kick(); });
     $('v3CutB').addEventListener('input', e => { V.cut.b0 = +e.target.value; V.cut.follow = false; $('v3CutF').checked = false; kick(); });
     $('v3CutW').addEventListener('change', e => { V.cut.w = +e.target.value; kick(); });
     $('v3CutF').addEventListener('change', e => { V.cut.follow = e.target.checked; kick(); });
@@ -14013,16 +14062,24 @@ function createView3D(ctx) {
     const I = V.cutImg; if (I.vol !== vol.key) { V.cutImg = { vol: vol.key, faces: {} }; return cutImages(vol, c); }
     if (I.lidKey !== c.key) { I.lid = toCanvas(s3VolSlice(vol, 'lay', c.d, 512, vol.colour, { b0: c.b0, w: c.w }), 512, 512); I.lidKey = c.key;
       const span = 360 - c.w, nb = Math.max(8, Math.round(240 * span / 360)); I.nb = nb; I.wall = span > 0 ? toCanvas(s3WallImage(vol, 'lay', c.b0 + c.w, span, nb, c.d, vol.colour), nb, vol.nz) : null; }
-    for (const k of [c.k0, c.k1]) { const fk = k + '|' + c.d; if (!I.faces[fk]) I.faces[fk] = toCanvas(s3CutFace(vol, 'lay', k, c.d, vol.colour), vol.nr, vol.nz); }
+    I.full = {};
+    for (const k of [c.k0, c.k1]) {
+      const full = vol.faceFull ? vol.faceFull(vol.brgs[k]) : null; I.full[k] = full;
+      const fk = (full ? 'F' + full.quality + full.nr + 'x' + full.nz : 'D') + '|' + k + '|' + c.d;
+      if (!I.faces[fk]) I.faces[fk] = full ? toCanvas(s3CutFace({ nr: full.nr, nz: full.nz, dr: full.dr, dz: full.dz, fields: { lay: [full.lay] }, bottom: [full.bottom] }, 'lay', 0, c.d, vol.colour), full.nr, full.nz)
+        : toCanvas(s3CutFace(vol, 'lay', k, c.d, vol.colour), vol.nr, vol.nz);
+      I.faceKey = I.faceKey || {}; I.faceKey[k] = fk;
+    }
+    if (vol.faceWant) vol.faceWant([vol.brgs[c.k0], vol.brgs[c.k1]]);
     return I;
   }
   function cutGl(gl, P, vp, s) {
     V.cutDrawn = null; if (!cutShown(s)) return;
     const vol = s.volume, c = cutNow(vol), I = cutImages(vol, c), o = vol.o;
     texQuad(gl, P.tex, vp, 'cutLid', c.key + '|' + V.ex, () => s3Sheet({ x0: o.x - c.R, y0: o.y - c.R, x1: o.x + c.R, y1: o.y + c.R }, c.d, V.ex), I.lid, 1, true);
-    [c.k0, c.k1].forEach((k, n) => texQuad(gl, P.tex, vp, 'cutFace' + n, [vol.key, k, c.d, V.ex].join('|'), () => s3Curtain(o, vol.brgs[k], c.R, c.zmax, V.ex, 128), I.faces[k + '|' + c.d], 1, true));
+    [c.k0, c.k1].forEach((k, n) => { const f = I.full[k], fk = I.faceKey[k]; texQuad(gl, P.tex, vp, 'cutFace' + n, [vol.key, fk, V.ex].join('|'), () => s3Curtain(o, vol.brgs[k], f ? f.nr * f.dr : c.R, f ? f.nz * f.dz : c.zmax, V.ex, 128), I.faces[fk], 1, true); });
     if (I.wall) texQuad(gl, P.tex, vp, 'cutWall', c.key + '|' + V.ex, () => s3Wall(o, c.R, c.b0 + c.w, 360 - c.w, c.zmax, V.ex, I.nb), I.wall, 1, true);
-    V.cutDrawn = { lid: true, faces: 2, wall: !!I.wall, k0: c.k0, k1: c.k1, b0: c.b0, b1: vol.brgs[c.k1], w: c.w, d: c.d };
+    V.cutDrawn = { lid: true, faces: 2, wall: !!I.wall, k0: c.k0, k1: c.k1, b0: c.b0, b1: vol.brgs[c.k1], w: c.w, d: c.d, full: [!!I.full[c.k0], !!I.full[c.k1]], faceRows: [c.k0, c.k1].map(k => (I.full[k] ? I.full[k].nz : vol.nz)) };
   }
   function cutUi(s) {
     const vol = s.volume, busy = !!(s.volumeBusy || (vol && vol.busy)), btn = $('v3Vol');
@@ -14030,8 +14087,8 @@ function createView3D(ctx) {
     btn.textContent = busy ? 'Working…' : !vol ? 'Cutaway block' : !vol.refined ? 'Finish the cutaway' : V.cut.on ? 'Hide cutaway' : 'Show cutaway';
     const show = cutShown(s); $('v3VolC').hidden = !show; if (!show) return;
     const c = cutNow(vol), zmax = Math.round(c.zmax);
-    if (+$('v3SliceZ').max !== zmax) $('v3SliceZ').max = String(zmax);
-    if (+$('v3SliceZ').value !== c.d) $('v3SliceZ').value = String(c.d); $('v3SliceT').textContent = `${c.d} m`;
+    V.cutZmax = zmax; const pos = Math.round(1000 * Math.sqrt(Math.min(1, c.d / zmax)));
+    if (document.activeElement !== $('v3SliceZ') && +$('v3SliceZ').value !== pos) $('v3SliceZ').value = String(pos); $('v3SliceT').textContent = `${c.d} m`;
     if (+$('v3CutB').value !== c.b0) $('v3CutB').value = String(Math.round(c.b0)); $('v3CutT').textContent = `${String(Math.round(c.b0) % 360).padStart(3, '0')}°`;
     /* frame the block the first time it is shown for this scenario: centred on the sensor, the whole block in view */
     if (V.cut.framed !== vol.sig) { V.cut.framed = vol.sig; V.cam = { ...V.cam, at: s3World(vol.o.x, vol.o.y, c.zmax * 0.35, V.ex), dist: c.R / 1000 * 3.4 }; }
@@ -14106,7 +14163,7 @@ function createView3D(ctx) {
     // north arrow (projected) and the scale words
     const b = s.bounds, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, a = s3Project(vp, s3World(cx, cy, 0, V.ex), W, H), n = s3Project(vp, s3World(cx, cy + (b.y1 - b.y0) * 0.05, 0, V.ex), W, H);
     if (a.visible && n.visible) { const ang = Math.atan2(n.x - a.x, a.y - n.y); g.save(); g.translate(W - 34, 38); g.rotate(ang); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -16); g.lineTo(7, 8); g.lineTo(0, 3); g.lineTo(-7, 8); g.closePath(); g.fill(); g.restore(); g.fillStyle = '#fff'; g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillText('N', W - 34, 64); g.textAlign = 'left'; }
-    const bits = [V.mode === 'webgl' ? null : 'Simple drawing (WebGL is off on this machine)', `Depth stretched ×${V.ex}`, s.curtain && V.showCurtain && !cutShown(s) ? s.curtain.label : null, s.fanLabel && V.showCurtain && !cutShown(s) ? s.fanLabel : null, s.sheet && V.showSheet ? s.sheet.label : null, cutShown(s) && V.cutDrawn ? `${s.volume.label}; lid ${V.cutDrawn.d} m, cut ${String(Math.round(V.cutDrawn.b0) % 360).padStart(3, '0')}° to ${String(Math.round(V.cutDrawn.b1) % 360).padStart(3, '0')}°` : null, (s.volume && s.volume.status) || s.volumeStatus || null, s.clock || null, 'drag to turn · right-drag or Shift-drag to move · wheel to zoom'];
+    const bits = [V.mode === 'webgl' ? null : 'Simple drawing (WebGL is off on this machine)', `Depth stretched ×${V.ex}`, s.curtain && V.showCurtain && !cutShown(s) ? s.curtain.label : null, s.fanLabel && V.showCurtain && !cutShown(s) ? s.fanLabel : null, s.sheet && V.showSheet ? s.sheet.label : null, cutShown(s) && V.cutDrawn ? `${s.volume.label}; lid ${V.cutDrawn.d} m, cut ${String(Math.round(V.cutDrawn.b0) % 360).padStart(3, '0')}° to ${String(Math.round(V.cutDrawn.b1) % 360).padStart(3, '0')}°; ${!V.cutDrawn.full ? 'faces draft (simple drawing)' : V.cutDrawn.full.every(Boolean) ? `faces at ${s.volume.quality} quality, lid and wall draft` : s.volume.quality === 'draft' ? 'draft quality' : `faces draft until the ${s.volume.quality} Sections are worked out`}` : null, (s.volume && s.volume.status) || s.volumeStatus || null, s.clock || null, 'drag to turn · right-drag or Shift-drag to move · wheel to zoom'];
     $('v3Note').textContent = bits.filter(Boolean).join(' · ');
   }
   function savePng() {
@@ -14131,7 +14188,7 @@ function createView3D(ctx) {
     open, close, isOpen: () => V.open, setEx, preset, refresh: kick, mode: () => V.mode,
     camera: () => (V.cam ? { ...V.cam, at: V.cam.at.slice() } : null), setCamera: c => { V.cam = { ...c, at: c.at.slice() }; kick(); },
     info: () => ({ volume: V.spec && V.spec.volume ? { bearings: V.spec.volume.brgs.length, busy: !!V.spec.volume.busy, refined: !!V.spec.volume.refined, label: V.spec.volume.label } : null,
-      cut: { on: V.cut.on, follow: V.cut.follow, rays: V.cut.rays, w: V.cut.w, b0: V.cut.b0, d: V.cut.d, drawn: V.cutDrawn ? { ...V.cutDrawn } : null }, volBtn: $('v3Vol') ? !$('v3Vol').hidden : false, volBtnText: $('v3Vol') ? $('v3Vol').textContent : '', open: V.open, mode: V.mode, ex: V.ex, frames: V.frames, markers: V.markers.map(m => ({ text: m.text, x: Math.round(m.px), y: Math.round(m.py) })), note: ($('v3Note') || {}).textContent || '', err: V.lastErr, title: ($('v3Title') || {}).textContent || '', curtain: !!(V.spec && V.spec.curtain), curtains: V.spec && V.spec.curtains ? V.spec.curtains.length : 0, sheet: !!(V.spec && V.spec.sheet) }),
+      cut: { on: V.cut.on, follow: V.cut.follow, rays: V.cut.rays, zmax: V.cutZmax || 0, w: V.cut.w, b0: V.cut.b0, d: V.cut.d, drawn: V.cutDrawn ? { ...V.cutDrawn } : null }, volBtn: $('v3Vol') ? !$('v3Vol').hidden : false, volBtnText: $('v3Vol') ? $('v3Vol').textContent : '', open: V.open, mode: V.mode, ex: V.ex, frames: V.frames, markers: V.markers.map(m => ({ text: m.text, x: Math.round(m.px), y: Math.round(m.py) })), note: ($('v3Note') || {}).textContent || '', err: V.lastErr, title: ($('v3Title') || {}).textContent || '', curtain: !!(V.spec && V.spec.curtain), curtains: V.spec && V.spec.curtains ? V.spec.curtains.length : 0, sheet: !!(V.spec && V.spec.sheet) }),
   };
 }
 
@@ -14274,11 +14331,11 @@ const BRAND = {
   tagline: 'Sonar tactical decision aid',
   credit: 'Created by Laurence Covell',
   logo: null,
-  version: 'v85',
+  version: 'v86',
   disclaimer: 'All platform, sonar and weapon numbers are generic placeholders for study and experiment, not operational predictions.',
 };
 // Filled in by build.mjs (the day the page was built); '' when run unbundled.
-const BRAND_BUILD_DATE = "2026-12-10";
+const BRAND_BUILD_DATE = "2026-12-11";
 const BRAND_LOGO_SVG = `<svg viewBox="0 0 120 120" role="img" aria-label="Placeholder logo: sonar ping">
 <circle cx="60" cy="60" r="56" fill="none" stroke="currentColor" stroke-width="3" opacity=".35"/>
 <path d="M60 60 L60 6 A54 54 0 0 1 106.8 33 Z" fill="currentColor" opacity=".16"/>
@@ -15768,7 +15825,7 @@ function init() {
   $('plotRow').addEventListener('change', e => { if (e.target.dataset && e.target.dataset.sfx === 'cmpDiff') { cmpDiff = e.target.checked; render(); } });
   $('readout').addEventListener('click', e => { const b = e.target.closest('[data-sfx]'); if (!b) return; if (b.dataset.sfx === 'spCancel') sfxSpreadCancel(); else if (b.dataset.sfx === 'spRun') sfxSpreadRestart(); else if (b.dataset.sfx === 'rcRun') rcRun(); });
   window.addEventListener('beforeprint', sfxBeforePrint); window.addEventListener('afterprint', sfxAfterPrint);
-  $('secPng').addEventListener('click', () => secExport('png')); $('secBrief').addEventListener('click', () => secExport('brief')); $('secPrint').addEventListener('click', () => secExport('print'));
+  $('secDiag').addEventListener('click', () => secDiagnostic()); $('secPng').addEventListener('click', () => secExport('png')); $('secBrief').addEventListener('click', () => secExport('brief')); $('secPrint').addEventListener('click', () => secExport('print'));
   // layer tabs
   const tabs = $('tabs');
   Object.entries(LAYERS).forEach(([k, L]) => {
@@ -15915,6 +15972,50 @@ const secFan = createSecFan({
   open3d: typeof createView3D === 'function' ? list => { v3Fan = list; window.__sonarTDA.open3d('scenario', { view: 'oblique', from: 'section' }); } : null,
 });
 window.__sonarTDA.secFan = secFan; window.__sonarTDA.fanCompute = fanCompute;
+/* v86 Diagnostic data (Section Export menu; the user's idea after the 2-way SE line had to be found from screenshots): one JSON file with the
+   scenario as saved (imported water / seabed included), the Section's inputs as the engine saw them (seabed and water along the bearing), the
+   computed numbers (TL / beam TL fields thinned to <= 260 x 140, every per-range result at the target depth, reverberation by component, the
+   sound-speed diagnostics), the checks and notes shown, the 3D view state and recent page errors. Numbers are rounded to 0.1. */
+const diagErrors = []; window.addEventListener('error', e => { diagErrors.push({ t: new Date().toISOString(), msg: String(e.message || e).slice(0, 300), at: `${e.filename || ''}:${e.lineno || ''}` }); if (diagErrors.length > 20) diagErrors.shift(); });
+window.addEventListener('unhandledrejection', e => { diagErrors.push({ t: new Date().toISOString(), msg: String(e.reason && e.reason.message || e.reason).slice(0, 300) }); if (diagErrors.length > 20) diagErrors.shift(); });
+function secDiagData() {
+  const r1 = x => (Number.isFinite(x) ? Math.round(x * 10) / 10 : null), arr = A => (A ? Array.from(A, r1) : null), F = cache.field;
+  const thin = (A, nr, nz, mr = 260, mz = 140) => { if (!A) return null; const sr = Math.max(1, Math.ceil(nr / mr)), sz = Math.max(1, Math.ceil(nz / mz)), rows = []; for (let i = 0; i < nz; i += sz) { const row = []; for (let j = 0; j < nr; j += sr) row.push(r1(A[i * nr + j])); rows.push(row); } return { stepR: sr, stepZ: sz, rows }; };
+  let res = null; try { res = F && cache.env ? analyse() : null; } catch (e) { res = { error: String(e.message || e) }; }
+  const row = res && res.row ? Object.fromEntries(Object.entries(res.row).map(([k, v]) => [k, ArrayBuffer.isView(v) ? arr(v) : Array.isArray(v) ? v.slice(0, 2000) : v])) : null;
+  const rd = secRangeDep(), bt = secBathy(), env = cache.env, o = secSensor();
+  let scenario = null; try { scenario = JSON.parse(window.__sonarTDA.serialize()); } catch (e) { scenario = { error: String(e.message || e) }; }
+  return {
+    kind: 'sonar-tda-diagnostic', format: 1, app: BRAND.version, build: APP_FULL ? 'full' : 'section', generated: new Date().toISOString(), view: viewMode, userAgent: navigator.userAgent,
+    section: { bearingDeg: r1(secBearing()), sensor: { x: Math.round(o.x), y: Math.round(o.y), depth: state.sonar.depth }, target: { ...state.target }, fHz: cache.fHz ?? secF(), quality: state.view.quality, rmaxM: state.view.rmax, layer: state.view.layer, sig: cache.sig, stage: cache.stage, ms: Math.round(cache.ms || 0) },
+    inputs: {
+      bathy: bt ? { ...bt, profile: bt.profile ? Array.from(bt.profile, r1) : undefined } : null,
+      seabedAlongM: env ? Array.from({ length: Math.min(800, Math.ceil(state.view.rmax / 100) + 1) }, (_, k) => r1(env.bottomDepth(k * state.view.rmax / Math.min(799, Math.ceil(state.view.rmax / 100))))) : null,
+      water: rd ? { mode: rd.mode, step: rd.step, rows: rd.w ? rd.w.length : 0, profiles: (rd.fars || []).slice(0, 80).map(f => (f.nodes ? f.nodes.map(n => [r1(n.z), r1(n.T), r1(n.S)]) : { parametric: true })) } : { single: state.ocean },
+      soundSpeedAtSensor: env ? Array.from({ length: 120 }, (_, k) => { const z = k * env.maxDepth / 119; return [r1(z), r1(env.cAt(z))]; }) : null,
+      diagnostics: cache.diag || null,
+    },
+    results: F ? {
+      grid: { nr: F.nr, nz: F.nz, dr: r1(F.dr), dz: r1(F.dz) },
+      TL: thin(F.TL, F.nr, F.nz), TLbeam: thin(F.TLb, F.nr, F.nz),
+      atTargetDepth: row, reverbRel: F.rev ? { note: 'relative to source level 0 dB', RL: arr(F.rev.RL), surface: arr(F.rev.RLs), bottom: arr(F.rev.RLb), volume: arr(F.rev.RLv) } : res && res.rev ? { RL: arr(res.rev.RL), surface: arr(res.rev.RLs), bottom: arr(res.rev.RLb), volume: arr(res.rev.RLv) } : null,
+      fom: res ? { passive: r1(res.fom1), active: r1(res.fom2) } : null, noise: res && res.nl ? res.nl : null,
+      raysShown: cache.rays ? cache.rays.length : 0,
+    } : null,
+    shown: { checks: (() => { try { return sfxChecksNow(); } catch { return null; } })(), assumptions: (() => { try { return sfxAssumeText(); } catch { return null; } })(), footer: (() => { try { return sfxLastFooter.slice(); } catch { return null; } })(), status: $('status').textContent },
+    view3d: (() => { try { return view3d ? view3d.info() : null; } catch { return null; } })(),
+    errors: diagErrors.slice(),
+    scenario,
+  };
+}
+async function secDiagnostic() {
+  try { const d = secDiagData(), txt = JSON.stringify(d), name = `sonar-tda-diagnostic-${BRAND.version}-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.json`;
+    await saveGeneratedFile(name, new Blob([txt], { type: 'application/json' }), 'application/json'); setStatus(`Diagnostic data saved (${(txt.length / 1024).toFixed(0)} KB): send it with a picture when something looks wrong`, false); }
+  catch (e) { setStatus('Diagnostic data: ' + e.message, false); }
+}
+window.__sonarTDA.diagData = () => secDiagData();
+/** Diagnostics: the main Section's field (TL, dB) and its grid, or null. */
+window.__sonarTDA.secField = () => (cache.field ? { nr: cache.field.nr, nz: cache.field.nz, dr: cache.field.dr, dz: cache.field.dz, TL: Array.from(cache.field.TL), sig: cache.sig } : null);
 /** v83: ray paths on several bearings round the sensor (each through its own seabed and water): [{ brg, rays [{ angleDeg, pts (range, depth pairs) m, nSurf, nBot, loss }], bottom [m per 200 m] }] */
 window.__sonarTDA.fanRays = async (brgs, nRays = 40) => {
   const o = secSensor(), T = state.area.terrain, R = fanRunners()[0], out = [];
@@ -15932,13 +16033,58 @@ let v3Fan = null;
 /* v83: the cutaway block: the Section on 8, then 16, then 32 bearings, drawn in the 3D view as a solid block round the sensor with a wedge cut out
    (lid = the current layer at one depth all round, cut faces = Sections, outer wall = the layer at the last range; sim/scene3d.js, ui/view3d.js) */
 let v3Vol = null, v3VolBusy = false, v3VolTok = 0, v3VolStatus = '', v3VolSeq = 0;
+/* v86: each bearing's Section is worked out to ITS deepest water, so the depth grids differ (0.7 m towards a 100 m coast, 30 m out to sea).
+   The volume takes one common grid: as fine as the finest bearing, at most 600 rows, down to the deepest bearing; each bearing is copied in by
+   depth (empty below its own grid). Using the first bearing's grid for all stretched shallow bearings about 40 times (user: "the 3D view doesn't
+   like to work in depths less than about 100 m"). */
+function v3CommonGrid(list) {
+  const zmax = Math.max(...list.map(e => e.field.nz * e.field.dz)), dz = Math.max(Math.min(...list.map(e => e.field.dz)), zmax / 600), nz = Math.ceil(zmax / dz);
+  return { nz, dz, resample: (A, F) => { const nr = F.nr, out = new Float32Array(nz * nr).fill(NaN); for (let i = 0; i < nz; i++) { const src = Math.floor((i + 0.5) * dz / F.dz); if (src >= F.nz) break; out.set(A.subarray(src * nr, src * nr + nr), i * nr); } return out; } };
+}
 function v3VolumeFrom(list, refined = false) {
-  const e0 = list[0], F = e0.field, k = state.view.layer, L = LAYERS[k], sc = (L && L.scale) || 1;
-  return { o: { ...secSensor() }, brgs: list.map(e => e.brg), nr: F.nr, nz: F.nz, dr: F.dr, dz: F.dz, zmax: F.nz * F.dz, sig: fanCache.sig, layer: k, refined,
-    fields: { lay: list.map(e => layerData({ field: e.field, env: e.env }, e.R)) }, rays: list.map(e => e.rays || null),
+  const e0 = list[0], F = e0.field, k = state.view.layer, L = LAYERS[k], sc = (L && L.scale) || 1, G = v3CommonGrid(list);
+  return { o: { ...secSensor() }, brgs: list.map(e => e.brg), nr: F.nr, nz: G.nz, dr: F.dr, dz: G.dz, zmax: G.nz * G.dz, sig: fanCache.sig, layer: k, refined,
+    fields: { lay: list.map(e => G.resample(layerData({ field: e.field, env: e.env }, e.R), e.field)) }, rays: list.map(e => e.rays || null),
     bottom: list.map(e => Float32Array.from({ length: F.nr }, (_, j) => e.env.bottomDepth((j + 0.5) * F.dr))),
     colour: v => (Number.isFinite(v) ? layerColor(k, v * sc) : null), sliceDepth: Math.round(state.target.depth || 100), key: 'vol' + (++v3VolSeq),
     label: `Cutaway block: ${(L && L.label) || k} from ${list.length} bearings (lid = that depth all round, cut faces = Sections)` };
+}
+/* v86: the two cut faces at the Section's own quality (the user asked for the full calculation there; the lid and wall stay draft: they are
+   blended between 32 bearings). Asked for by the 3D view for the faces it shows; worked out half a second after the wedge stops moving, one
+   bearing at a time on its own worker, kept per bearing until the scenario changes. */
+const v3FaceRunner = makeRunner();
+let v3Full = { sig: '', map: new Map(), want: [], wantKey: '', busy: false, timer: 0, status: '' };
+const v3FullKey = b => (Math.round(b * 1000) / 1000).toFixed(3);
+function v3FaceWant(brgs) {
+  if (state.view.quality === 'draft') return;
+  const sig = fanSig() + '|' + state.view.quality; if (v3Full.sig !== sig) { clearTimeout(v3Full.timer); v3Full = { sig, map: new Map(), want: [], wantKey: '', busy: false, timer: 0, status: '' }; }
+  const need = brgs.filter(b => !v3Full.map.has(v3FullKey(b))), key = need.map(v3FullKey).join(',');
+  if (!need.length || key === v3Full.wantKey) return;
+  v3Full.want = need; v3Full.wantKey = key; clearTimeout(v3Full.timer); v3Full.timer = setTimeout(v3FaceRun, 450);
+}
+async function v3FaceRun() {
+  if (v3Full.busy) { v3Full.again = true; return; }
+  const Vf = v3Full, sig = Vf.sig, o = secSensor(), T = state.area.terrain, q = QUALITY[state.view.quality] || QUALITY.standard; Vf.busy = true;
+  try {
+    while (Vf.want.length && v3Full === Vf) {
+      const b = Vf.want.shift(), kk = v3FullKey(b); if (Vf.map.has(kk)) continue;
+      Vf.status = `cut faces: working out the ${state.view.quality} Section on ${String(Math.round(b) % 360).padStart(3, '0')}°…`; if (view3d) view3d.refresh();
+      const bathy = T.type === 'flat' ? { ...state.bathy, type: 'flat', depth: T.depth } : radialBathy(state.area, state.bathy, o.x, o.y, b, state.view.rmax);
+      const rangeDep = !activeFeatures(state.area).length && !activeOceanGrid(state.area) ? state.rangeDep : radialWater(state.area, state.ocean, o.x, o.y, b, state.view.rmax);
+      let res; try { res = await v3FaceRunner.run({ ...jobParams(q, false), bathy, rangeDep }); } catch { break; }
+      if (v3Full !== Vf || fanSig() + '|' + state.view.quality !== sig) break;
+      const env = buildEnvironment({ ...envArgs(), bathy, rangeDep }), Ra = analyse(res.field, state.sonar.depth, secF(), env);
+      Vf.map.set(kk, { field: res.field, env, R: Ra, lays: {}, bottom: Float32Array.from({ length: res.field.nr }, (_, j) => env.bottomDepth((j + 0.5) * res.field.dr)) });
+      if (view3d) view3d.refresh();
+    }
+  } finally { Vf.busy = false; Vf.status = ''; Vf.wantKey = ''; if (view3d) view3d.refresh(); if (Vf.again && v3Full === Vf) { Vf.again = false; v3FaceRun(); } }
+}
+/** A cut face at full quality for bearing b in the current layer: { nr, nz, dr, dz, lay, bottom, quality } or null (not worked out yet / draft quality). */
+function v3FaceFull(b) {
+  if (state.view.quality === 'draft' || v3Full.sig !== fanSig() + '|' + state.view.quality) return null;
+  const e = v3Full.map.get(v3FullKey(b)); if (!e) return null; const k = state.view.layer;
+  if (!e.lays[k]) e.lays[k] = layerData({ field: e.field, env: e.env }, e.R);
+  return { nr: e.field.nr, nz: e.field.nz, dr: e.field.dr, dz: e.field.dz, lay: e.lays[k], bottom: e.bottom, quality: state.view.quality };
 }
 async function v3VolumeRun() {
   if (v3VolBusy) return; v3VolBusy = true; const tok = ++v3VolTok, b0 = secBearing();
@@ -15957,7 +16103,7 @@ function v3VolumeSpec() {
   if (!v3Vol) return null;
   const sig = fanSig(); if (v3Vol.sig !== sig) return null;
   if (v3Vol.layer !== state.view.layer) { const list = v3Vol.brgs.map(b => ({ ...(fanCache.map.get(b) || fanCache.map.get('U') || {}), brg: b })); if (list.every(e => e.field)) v3Vol = v3VolumeFrom(list, v3Vol.refined); }
-  return { ...v3Vol, busy: v3VolBusy, status: v3VolStatus ? 'Cutaway: ' + v3VolStatus : '' };
+  return { ...v3Vol, busy: v3VolBusy, status: v3VolStatus ? 'Cutaway: ' + v3VolStatus : v3Full.status, faceFull: v3FaceFull, faceWant: v3FaceWant, quality: state.view.quality };
 }
 function v3CurtainImage() {
   if (!cache.field || !cache.env || !result) return null;
@@ -15986,7 +16132,7 @@ function v3ScenarioSpec() {
   const sheet = cv && cv.img ? { d: cv.d, img: cv.img, key: 'cov' + cv.d, label: `Coverage at ${cv.d} m${cv.fresh ? '' : ' (out of date)'}` } : null;
   return { title: v3FromSection || typeof SONAR_BUILD_TARGET !== 'undefined' ? '3D · Section' : '3D · Scenario', key: terrainKey(A.terrain) + '|' + A.sizeM, bounds: { x0: -h, y0: -h, x1: h, y1: h }, depthAt: (x, y) => terrainDepth(A, x, y), land: (x, y) => terrainIsLand(A, x, y),
     units, lines, rings: [], buoys: [], torps: [], curtain, curtains, fanLabel: curtains.length ? `${curtains.length} sections round the sensor (Every bearing)` : '', sheet, focus: o ? { x: o.x, y: o.y, z: o.z || 0, brg } : null, live: false,
-    volume: o ? v3VolumeSpec() : null, volumeAction: o ? () => { v3VolumeRun(); } : null, volumeBusy: v3VolBusy, volumeStatus: v3VolStatus ? 'Cutaway: ' + v3VolStatus : '' };
+    volume: o ? v3VolumeSpec() : null, volumeAction: o ? () => { v3VolumeRun(); } : null, volumeBusy: v3VolBusy, volumeStatus: v3VolStatus ? 'Cutaway: ' + v3VolStatus : v3Full.status };
 }
 function v3EngageSpec() {
   const d = eng && eng.view3d ? eng.view3d() : null; if (!d) return null;

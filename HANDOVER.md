@@ -37,7 +37,14 @@ This file plus LOG.md (full history, newest at the bottom) is everything a new s
 - Work in large chunks, publish often, update LOG.md each step, avoid repeating effort.
 
 ## 5. OPEN — pick up exactly here
-0000h. **v85 (latest):** the user's real model file layout (CDF-2, 79 × 52 × 64 levels × 21-25 steps, botz negative under standard_name depth, wind stress, 4-D sound_channel). Replica fixtures and tests. Fixes: seabed sign, raw 1e35 fills, land and below-seabed cells left empty in the curvilinear view, Check a file on big files (axes fetched). docs/OCEANDATA.md v85. WAITING: the user's field test of v85 on the real files.
+0000i. **v86 (latest):** field-test round 1:
+  - the 2-way SE/PD vertical line (bottom-reverberation cliff at the end of a bounce zone: Fresnel-spread triangular footprints plus a field floor);
+  - the 3D shallow-water bug (per-bearing depth grids now on one common grid; square-root lid slider);
+  - full-quality cut faces;
+  - Diagnostic data export plus tools/replay_diag.mjs.
+
+  OPEN: the seabed outside a model file's area reads as land. PROCESS: targeted tests per batch, full suite at the end of the round.
+0000h. **v85:** the user's real model file layout (CDF-2, 79 × 52 × 64 levels × 21-25 steps, botz negative under standard_name depth, wind stress, 4-D sound_channel). Replica fixtures and tests. Fixes: seabed sign, raw 1e35 fills, land and below-seabed cells left empty in the curvilinear view, Check a file on big files (axes fetched). docs/OCEANDATA.md v85. WAITING: the user's field test of v85 on the real files.
 0000g. **v84:** rays on the cutaway's cut faces (every other Section ray, faded by loss, only below the lid; Rays tick box). **v83:** 3D Cutaway block, chosen by the user from four interactive examples (the envelope solids were confusing and are gone). Section on 8->16->32 bearings (worker pool). Lid = current layer at a chosen depth; two cut faces = worked-out Sections; outer wall. The wedge faces the viewer or sits at Cut at; Wedge 45-180°; simple drawing without WebGL. docs/VIEW3D.md.
 0000f. **v82:** curvilinear model grids (src/data/curvi.js, nearest-cell regular view, lazy-capable) and the Ocean data view (new tab, both builds: layers by depth/time, currents, computed c/sigma-t/SLD/axis, column at a point, ship+sub -> Section through file water and seabed, 3D surface). docs/OCEANDATA.md. WAITING: the user's file dimension shapes (Dimensions / Variables lines of the report) and his field test of v82.
 0000e. **v81:** NetCDF-4 / HDF5 read directly (src/data/hdf5.js, pure JS, all chunk indexes, deflate/shuffle/fletcher32, paged for big files) and a file check report with error codes H5-01..H5-99 (src/data/ncdiag.js; Check a file… in the Ocean tab and the Section-only page). docs/NETCDF4.md. The user will test on his own networks and send back feedback lines like 'TDA v81 nc hdf5 sb2 ... H5-30 @thetao vars 5/6'.

@@ -52,7 +52,7 @@ export function* computeTLGen(env, opts) {
   const bnd = { surfI: new Float32Array(nr), surfIS: new Float32Array(nr), botI: new Float32Array(nr), botIS: new Float32Array(nr) };
   const bottomType = env.bathyParams.bottomType, bScatOff = env.bathyParams.bottomScatterOffset || 0;
 
-  const c0Src = env.cAt(zs), kW = 2 * Math.PI * fHz / c0Src;
+  const c0Src = env.cAt(zs), kW = 2 * Math.PI * fHz / c0Src; const lamB = c0Src / fHz;   // wavelength at the source (m), for the boundary footprint
   const fold = opts.foldBeams !== false, bottomF = { ...(BOTTOM_TYPES[bottomType] || BOTTOM_TYPES.fineSand), extraLossDB: env.bathyParams.bottomExtraLoss || 0 };
   const yieldEvery = Math.max(1, opts.yieldEvery || 64);
   for (let k = 0; k < nRays; k++) {
@@ -77,17 +77,22 @@ export function* computeTLGen(env, opts) {
     const onBoundary = (type, r, graz, L, q) => {
       if (r <= 0 || r >= rmax || bw <= 0) return;
       const sinG = Math.max(Math.sin(graz), 0.02);
-      const W = Math.max(Math.abs(q) * da, dr * sinG);       // beam width normal to ray
+      // v86: never narrower than the first Fresnel zone, sqrt(lambda r): a beam cannot be sharper than diffraction allows, and the hat-beam width
+      // alone (tens of metres at 1500 rays) made the end of a bounce family's illumination a cliff one range cell wide. The intensity falls as the
+      // width grows (it is divided by W), so the energy landing on the boundary is unchanged; it is only spread over a realistic footprint.
+      const W = Math.max(Math.abs(q) * da, dr * sinG, opts.fresnelSpread === false ? 0 : Math.sqrt(lamB * Math.max(r, 1)));   // beam width normal to ray
       const Iinc = lm * (cosA0 * da / (Math.max(r, 1) * W)) * Math.pow(10, -L / 10);
       const F = W / sinG;                                       // footprint along the boundary
       const ss = Math.pow(10, (type === 1 ? surfaceScatteringDB(graz, fHz, windMS) : bottomScatteringDB(graz, bottomType) + bScatOff) / 10);
-      const a = r - F / 2, b = r + F / 2;
+      // v86: the footprint is a triangle of half-width F centred on the hit (same area as the old flat F-wide block), so the illumination of
+      // the last rays of a bounce family fades out instead of ending at a block edge.
+      const tri = opts.fresnelSpread !== false, a = tri ? r - F : r - F / 2, b = tri ? r + F : r + F / 2;
       const j0 = Math.max(0, Math.floor(a / dr)), j1 = Math.min(nr - 1, Math.floor(b / dr));
       const I = type === 1 ? bnd.surfI : bnd.botI, IS = type === 1 ? bnd.surfIS : bnd.botIS;
       for (let j = j0; j <= j1; j++) {
-        const ov = Math.min(b, (j + 1) * dr) - Math.max(a, j * dr);
+        const lo = Math.max(a, j * dr), hi = Math.min(b, (j + 1) * dr), ov = hi - lo;
         if (ov <= 0) continue;
-        const v = Iinc * ov / dr * bw;
+        const v = Iinc * ov / dr * bw * (tri ? Math.max(0, 1 - Math.abs((lo + hi) / 2 - r) / F) : 1);
         I[j] += v; IS[j] += v * ss;
       }
     };
@@ -138,6 +143,25 @@ export function* computeTLGen(env, opts) {
       }
       return true;
     });
+  }
+  // v86 boundary illumination for reverberation, kept consistent with the field. Counting only rays whose centre line reaches the seabed
+  // (or surface) leaves the boundary dark from the range where the last in-beam ray of a bounce family lands, while the field next to it
+  // stays moderate (beam tails, the diffraction floor). In deep water off a slope the end of the first bottom-bounce zone then cut bottom
+  // reverberation by about 31 dB in one range cell, which showed as a vertical line through the whole 2-way signal excess / PD picture at that
+  // range (user field test, 2026-12-11). Now the incident intensity is never below half the beam-weighted field intensity in the cells
+  // next to the boundary (half: up- and down-going energy there), with the scattering strength of the nearest bins that rays did reach
+  // (or the boundary's value at 5 degrees grazing if none). Where rays land, the ray-hit value stays (it is normally the larger).
+  if (opts.boundaryFloor !== false) {
+    const g5 = 5 * Math.PI / 180, ssSurf0 = Math.pow(10, surfaceScatteringDB(g5, fHz, windMS) / 10), ssBot0 = Math.pow(10, (bottomScatteringDB(g5, bottomType) + bScatOff) / 10);
+    const meanSs = (I, IS, s0) => { const m = new Float64Array(nr).fill(NaN); for (let j = 0; j < nr; j++) if (I[j] > 0) m[j] = IS[j] / I[j];
+      let last = NaN; const fwd = Array.from(m, v => (Number.isFinite(v) ? (last = v) : last)); last = NaN; const bwd = new Array(nr); for (let j = nr - 1; j >= 0; j--) bwd[j] = Number.isFinite(m[j]) ? (last = m[j]) : last;
+      return fwd.map((v, j) => (Number.isFinite(m[j]) ? m[j] : Number.isFinite(v) && Number.isFinite(bwd[j]) ? Math.sqrt(v * bwd[j]) : Number.isFinite(v) ? v : Number.isFinite(bwd[j]) ? bwd[j] : s0)); };
+    const sB = meanSs(bnd.botI, bnd.botIS, ssBot0), sS = meanSs(bnd.surfI, bnd.surfIS, ssSurf0);
+    for (let j = 0; j < nr; j++) {
+      const zb = env.bottomDepth((j + 0.5) * dr), ib = Math.min(nz - 1, Math.floor(zb / dzc - 0.5));
+      if (ib >= 0) { const near = ib > 0 ? 0.5 * (Ib[ib * nr + j] + Ib[(ib - 1) * nr + j]) : Ib[ib * nr + j], f = 0.5 * near; if (f > bnd.botI[j]) { bnd.botI[j] = f; bnd.botIS[j] = f * sB[j]; } }
+      const fs = 0.5 * (nz > 1 ? 0.5 * (Ib[j] + Ib[nr + j]) : Ib[j]); if (fs > bnd.surfI[j]) { bnd.surfI[j] = fs; bnd.surfIS[j] = fs * sS[j]; }
+    }
   }
   // Convert to TL with a diffraction/scattering floor (ray theory alone gives infinite TL in shadow zones).
   const TL = new Float32Array(nr * nz), TLb = new Float32Array(nr * nz);

@@ -57,14 +57,17 @@ for (const build of ['sonar-tda-section.html', 'sonar-tda-offline.html']) {
   const r1 = await full(p); await p.uncheck('#v3CutR'); await p.waitForTimeout(600); const r0 = await full(p); I = await info(p);
   chk(`${tag}: untick Rays: they go (${(fd(r1, r0) * 100).toFixed(1)} % of pixels changed)`, !I.cut.rays && !I.cut.drawn.rays && fd(r1, r0) > 0.004, J(I.cut));
   await save(p, `cut_${tag3(tag)}_norays`); await p.check('#v3CutR'); await p.waitForTimeout(600);
+  // v86: the cut faces are recomputed at the Section's quality once the wedge settles
+  const ff = await waitFor(p, () => { const c = window.__sonarTDA.view3d.info().cut.drawn; return c && c.full && c.full.every(Boolean) ? c : null; }, 120000);
+  chk(`${tag}: the cut faces are worked out at the Section's own quality (${await p.evaluate(() => window.__sonarTDA.state.view.quality)}), the lid and wall stay draft`, ff && ff.faceRows.every(n => n > 150) && /faces at (standard|fine) quality/.test((await info(p)).note), J(ff));
   // turn the camera: the wedge follows
   await p.evaluate(() => { const c = window.__sonarTDA.view3d.camera(); window.__sonarTDA.view3d.setCamera({ ...c, yaw: c.yaw + 120 }); }); await p.waitForTimeout(600);
   const D2 = (await info(p)).cut.drawn, turned = Math.abs((((D2.b0 - D.b0) % 360) + 540) % 360 - 180);
   chk(`${tag}: turning the view by 120° turns the wedge with it (${D.b0.toFixed(0)}° -> ${D2.b0.toFixed(0)}°)`, Math.abs(turned - 120) <= 12, J({ D2, turned }));
   await save(p, `cut_${tag3(tag)}_turned`);
   // lid deeper
-  const g1 = await grid(p); await p.fill('#v3SliceZ', '800'); await p.dispatchEvent('#v3SliceZ', 'input'); await p.waitForTimeout(800); I = await info(p); const g2 = await grid(p);
-  chk(`${tag}: lid moved to 800 m (picture changes, words say so)`, I.cut.drawn.d === 800 && /800 m/.test(await p.textContent('#v3SliceT')) && diff(g1, g2) > 0.02 && /lid 800 m/.test(I.note), J({ d: I.cut.drawn.d, ch: diff(g1, g2), note: I.note.slice(0, 160) }));
+  const g1 = await grid(p); await p.evaluate(() => { const el = document.getElementById('v3SliceZ'), zm = window.__sonarTDA.view3d.info().volume ? (window.__sonarTDA.view3d.info().cut.zmax || 0) : 0; return zm; }); await p.evaluate(() => { const el = document.getElementById('v3SliceZ'), V = window.__sonarTDA.view3d.info(); el.value = String(Math.round(1000 * Math.sqrt(800 / V.cut.zmax))); el.dispatchEvent(new Event('input')); }); await p.waitForTimeout(800); I = await info(p); const g2 = await grid(p);
+  chk(`${tag}: lid moved to 800 m (picture changes, words say so)`, Math.abs(I.cut.drawn.d - 800) <= 25 && /^(7[89]\d|8[0-2]\d) m$/.test(await p.textContent('#v3SliceT')) && diff(g1, g2) > 0.02 && /lid (7[89]\d|8[0-2]\d) m/.test(I.note), J({ d: I.cut.drawn.d, ch: diff(g1, g2), note: I.note.slice(0, 160) }));
   await save(p, `cut_${tag3(tag)}_lid800`);
   // Cut at: stops following, snaps to a worked-out bearing; wedge width
   await p.fill('#v3CutB', '30'); await p.dispatchEvent('#v3CutB', 'input'); await p.selectOption('#v3CutW', '180'); await p.waitForTimeout(800); I = await info(p);

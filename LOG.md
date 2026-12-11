@@ -1101,6 +1101,35 @@ User: "place names, eez, also military areas and other important lines, like lat
 - Tests: tests/mapfeatures.test.mjs (27); tools/worldmap2_check.mjs (24). Branding v79. Section-only page 26 MB (from 1 MB) by the user's choice.
 - Full suite (119 entries incl. worldmap2_check and mapfeatures tests): all pass (worldmap shading test rewritten for the removed baked contour lines; ocean_check timed out once under load and passes alone). Published v79: full app 1796818591-559b, standalone 1796818595-1e2d. Package sonar-tda-package-2026-12-09d.zip.
 
+## v86 — first round of the user's field-test fixes (2026-12-11)
+The user's real files work. Feedback from him and a second tester:
+1. **Vertical line in the Section (2-way SE / PD, live and in exports) just after 15 kyd.**
+   - Measured from his exports: it is at 16.1 kyd and is NOT in TL, only in the 2-way quantities. His echo plot shows bottom reverberation falling
+     about 32 dB at that range.
+   - Reproduced (deep water off a slope, VDS 1 kHz at 100 m, 30° vertical beam, silt): the last in-beam rays of the first bottom-bounce family land
+     at 14.4 kyd. Counting only ray centre lines cut bottom reverberation by 29.6 dB in ONE 120 m range cell. Reverberation is per range, so the
+     cut drew a vertical line through every depth.
+   - Things that turned out not to be the cause: water sampling (blended linearly), the seabed kink, near-miss turning points.
+   - Fix in physics/tl.js, boundary illumination for reverberation only (TL unchanged):
+     - each landing is spread over at least its first Fresnel zone sqrt(λ r), as a triangle with the same energy (0.11 dB difference);
+     - the illumination is never below half the beam-weighted field next to the boundary.
+   - Result: bottom reverberation fades over about 2 kyd (largest step 4 dB, total at most 1.2 dB per cell), unchanged inside the bounce zone
+     (71.8 vs 71.8 dB).
+   - Tests: tests/reverb.test.mjs adds 4 slope-case tests. Options fresnelSpread / boundaryFloor = false restore the old behaviour.
+2. **3D view wrong in water shallower than about 100 m.**
+   - Per-bearing depth grids were packed with the first bearing's grid. Fixed with v3CommonGrid.
+   - The lid slider is now square-root scaled.
+3. **Cut faces at the full calculation** (request): worked out again at the Section's quality once the wedge settles; the lid and wall stay draft.
+4. **Diagnostic data (JSON)** (the user's idea): Section Export menu, both builds. It holds the scenario including imported grids, the seabed and
+   water along the bearing, the TL / beam-TL fields thinned to 260 × 140 or less, every per-range result at the target depth, reverberation by
+   component, the checks shown, the 3D state, recent page errors and the version. About 0.4 MB; more with imported grids.
+   - NEW tools/replay_diag.mjs loads one and compares; the round trip is exact.
+   - NEW tools/diagdata_check.mjs.
+5. Also found and NOT yet fixed: outside a model file's own area the imported seabed reads as land (5 m) and the Section stops there (replica, at 63 kyd). Next batch.
+
+Process (user): targeted tests per fix; publish and push after each batch; full suite once at the end of the round. This batch's targeted checks all pass: reverb, scene3d, secfield, coverage, cutaway3d, view3d, section_standalone, diagdata. Branding v86.
+Published v86: full app 1796973787-8b5f, Section-only 1796973788-7a59 (index.html only). Pushed to GitHub.
+
 ## v85 — the user's real model file layout (2026-12-11)
 - User sent the full Check a file reports for two real files (out_cf (5).nc 170 MB, 261208 - test.nc 202 MB; run on v81):
   - CDF-2; time unlimited (21 / 25 steps), i = 52, j = 79, k = 64.
