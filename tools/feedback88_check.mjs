@@ -40,6 +40,14 @@ for (const build of ['sonar-tda-section.html', 'sonar-tda-offline.html']) {
   chk(`${tag}: the previous-step button steps back one`, tPrev === n - 2, String(tPrev));
   await p.evaluate(() => window.__sonarTDA.ovw.setTime(0)); await p.waitForTimeout(500);
   if (shots) await p.screenshot({ path: `${shots}/f88_${sh}_ovw.png` });
+  // v88c: zoom in and out on the map, never out past the whole file
+  const z4 = await p.evaluate(() => window.__sonarTDA.ovw.zoom(4, { lon: 151.4, lat: -35.0 }));
+  const mb = await p.locator('#ovwMap').boundingBox(); await p.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2);
+  for (let q = 0; q < 12; q++) { await p.mouse.wheel(0, 300); await p.waitForTimeout(40); }
+  const zOut = await p.evaluate(() => window.__sonarTDA.ovw.zoom(window.__sonarTDA.ovw.info().zoom || 1));
+  await p.mouse.wheel(0, -300); await p.waitForTimeout(100); const zIn = await p.evaluate(() => document.getElementById('ovwZoomL').textContent);
+  chk(`${tag}: map zooms in (4x shows about a quarter of the file, inside it), the wheel zooms, and zoom out stops at the whole file`, z4.zoom === 4 && (z4.lat1 - z4.lat0) < (z4.la1 - z4.la0) / 3 && z4.lon0 >= z4.lo0 - 1e-6 && z4.lon1 <= z4.lo1 + 1e-6 && z4.lat0 >= z4.la0 - 1e-6 && z4.lat1 <= z4.la1 + 1e-6 && zOut.zoom === 1 && /1\.3×/.test(zIn), J({ z4, zOut: zOut.zoom, zIn }));
+  await p.click('#ovwZFit'); await p.waitForTimeout(200);
   // 3. units
   const units = await p.evaluate(() => [...document.getElementById('ovwLayer').options].map(o => o.textContent).join(' | '));
   chk(`${tag}: units shown as [m] and [m/s], never [metre]`, !/metre|meter/i.test(units) && /\[m\]/.test(units) && /\[m\/s\]/.test(units), units.slice(0, 200));

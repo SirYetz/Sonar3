@@ -9501,7 +9501,7 @@ const OVW_CSS = `
 #ovwView .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 #ovwView .ovwBody { display:grid; grid-template-columns:minmax(0,1fr) 460px; gap:8px; align-items:start; }
 @media (max-width: 1000px) { #ovwView .ovwBody { grid-template-columns:minmax(0,1fr); } }
-#ovwView .ovwMapCard { position:relative; padding:6px; } #ovwMap { width:100%; height:min(58vh, 700px); display:block; cursor:crosshair; touch-action:none; }
+#ovwView .ovwMapCard { position:relative; padding:6px; } #ovwView .ovwZoom { position:absolute; top:12px; right:12px; display:flex; gap:4px; align-items:center; z-index:2; } #ovwView .ovwZoom button { padding:2px 9px; font-size:14px; min-width:30px; } #ovwView .ovwZoom span { font:11px var(--mono); background:var(--panel); padding:1px 5px; border-radius:4px; } #ovwMap { width:100%; height:min(58vh, 700px); display:block; cursor:crosshair; touch-action:none; }
 #ovwView .ovwLegend { display:flex; align-items:center; gap:8px; font-size:12px; margin-top:4px; } #ovwLegC { width:220px; height:12px; border-radius:3px; }
 #ovwView .ovwHover { font-family:var(--mono); font-size:12px; min-height:16px; }
 #ovwView .ovwSide h3 { margin:2px 0 6px; font-size:14px; } #ovwProf { width:100%; height:min(64vh, 620px); min-height:380px; display:block; cursor:crosshair; }
@@ -9556,7 +9556,7 @@ const ovwNum = (x, u) => !Number.isFinite(x) ? '–' : Math.abs(x) >= 1000 ? x.t
  */
 function createOceanView(ctx) {
   const { state, $ } = ctx;
-  const O = { file: null, lazy: null, name: '', info: null, layer: null, k: 0, t: 0, slice: null, sliceKey: '', mode: 'look', cell: null, col: null, ship: null, sub: null, view: null, busy: 0, colBusy: 0, token: 0, src: '', scaleMode: 'run', scales: {}, range: null, playing: false, profHover: null, profL: null };
+  const O = { file: null, lazy: null, name: '', info: null, layer: null, k: 0, t: 0, slice: null, sliceKey: '', mode: 'look', cell: null, col: null, ship: null, sub: null, view: null, busy: 0, colBusy: 0, token: 0, src: '', zoom: 1, vc: null, pan: null, dragged: false, scaleMode: 'run', scales: {}, range: null, playing: false, profHover: null, profL: null };
   let ready = false;
   function setup() {
     if (ready) return; ready = true;
@@ -9575,7 +9575,7 @@ function createOceanView(ctx) {
         <span class="bar" role="group" aria-label="A click on the map">Click: <button type="button" data-m="look" aria-pressed="true" title="Show the water column at the point clicked">Profile</button><button type="button" data-m="ship" aria-pressed="false" title="Place the ship (the sensor unit)">Place ship</button><button type="button" data-m="sub" aria-pressed="false" title="Place the submarine (the target unit)">Place sub</button></span>
         <button type="button" id="ovw3d" title="The surface field in 3D over the seabed (fronts and eddies at a glance)">3D surface</button>
         <button type="button" id="ovwSection" disabled title="Move the scenario here and open the Section from the ship to the submarine through this file's water and seabed">Show section</button></div></div>
-      <div class="ovwBody"><div class="card ovwMapCard"><canvas id="ovwMap" aria-label="Map of the chosen field"></canvas>
+      <div class="ovwBody"><div class="card ovwMapCard"><div class="ovwZoom" id="ovwZoomBar" hidden><span id="ovwZoomL" title="Zoom (1× = the whole file)">1×</span><button type="button" id="ovwZOut" title="Zoom out (or the mouse wheel); not past the whole file" aria-label="Zoom out">−</button><button type="button" id="ovwZIn" title="Zoom in (or the mouse wheel over the map; drag to pan)" aria-label="Zoom in">+</button><button type="button" id="ovwZFit" title="Show the whole file">Fit</button></div><canvas id="ovwMap" aria-label="Map of the chosen field"></canvas>
         <div class="ovwLegend"><span id="ovwLegLo"></span><canvas id="ovwLegC" width="220" height="12"></canvas><span id="ovwLegHi"></span><span id="ovwLegU" class="hint"></span></div>
         <div id="ovwTimeBar" hidden><div class="tbHead"><span id="ovwTimeBig"></span><span id="ovwTimeSub"></span></div>
           <div class="tbRow"><button type="button" id="ovwTPrev" title="Previous time step (or the Left arrow key on the bar)" aria-label="Previous time step">&#9664;</button><button type="button" id="ovwTPlay" aria-pressed="false" title="Step through the time steps">&#9654; Play</button>
@@ -9612,6 +9612,14 @@ function createOceanView(ctx) {
     $('ovwSubZ').value = String(Math.round(state.target && state.target.depth || 100));
     const cv = $('ovwMap');
     cv.addEventListener('mousemove', e => hover(e));
+    const zoomAt = (f, x, y) => { if (!O.view) return; const F = O.view, lon = F.lon(x), lat = F.lat(y); O.zoom = Math.max(1, Math.min(200, O.zoom * f)); if (O.zoom <= 1) { O.vc = null; draw(); return; } O.vc = O.vc || { lon: (F.lo0 + F.lo1) / 2, lat: (F.la0 + F.la1) / 2 }; const G = frame(); O.vc = { lon: O.vc.lon + lon - G.lon(x), lat: O.vc.lat + lat - G.lat(y) }; draw(); };
+    cv.addEventListener('wheel', e => { if (!O.view) return; e.preventDefault(); const r = cv.getBoundingClientRect(), d = O.view.dpr; zoomAt(e.deltaY < 0 ? 1.25 : 0.8, (e.clientX - r.left) * d, (e.clientY - r.top) * d); }, { passive: false });
+    cv.addEventListener('pointerdown', e => { if (!O.view || e.button !== 0) return; O.pan = { x: e.clientX, y: e.clientY, vc: O.vc ? { ...O.vc } : null }; O.dragged = false; });
+    cv.addEventListener('pointermove', e => { const P = O.pan; if (!P || O.zoom <= 1) return; const dx = e.clientX - P.x, dy = e.clientY - P.y; if (!O.dragged && Math.hypot(dx, dy) < 5) return; if (!O.dragged) { O.dragged = true; try { cv.setPointerCapture(e.pointerId); } catch (er) { /* */ } } const F = O.view, c = P.vc || { lon: (F.lo0 + F.lo1) / 2, lat: (F.la0 + F.la1) / 2 }; O.vc = { lon: c.lon - dx * F.dpr / (F.cosm * F.sc), lat: c.lat + dy * F.dpr / F.sc }; cv.style.cursor = 'grabbing'; draw(); });
+    const panEnd = () => { O.pan = null; cv.style.cursor = 'crosshair'; }; cv.addEventListener('pointerup', panEnd); cv.addEventListener('pointercancel', panEnd);
+    $('ovwZIn').addEventListener('click', () => { if (O.view) zoomAt(1.5, O.view.W / 2, O.view.H / 2); });
+    $('ovwZOut').addEventListener('click', () => { if (O.view) zoomAt(1 / 1.5, O.view.W / 2, O.view.H / 2); });
+    $('ovwZFit').addEventListener('click', () => { O.zoom = 1; O.vc = null; draw(); });
     cv.addEventListener('mouseleave', () => { $('ovwHover').textContent = ''; });
     cv.addEventListener('click', e => click(e));
     window.addEventListener('resize', () => { if (!$('ovwView').hidden) draw(); });
@@ -9635,7 +9643,7 @@ function createOceanView(ctx) {
   function load(file, lazy, name, label) {
     const info = odvLayers(file);
     if (!info.layers.length) { msg(`Nothing to show in ${name}: ${info.note || 'no field on a latitude/longitude grid was recognised.'} Check a file… gives the details.`, true); return; }
-    Object.assign(O, { file, lazy, name, info, layer: info.layers[0], k: info.depths.length ? info.depths[0].k : 0, t: 0, slice: null, sliceKey: '', cell: null, col: null, ship: null, sub: null, view: null, src: label });
+    Object.assign(O, { file, lazy, name, info, layer: info.layers[0], k: info.depths.length ? info.depths[0].k : 0, t: 0, slice: null, sliceKey: '', cell: null, col: null, ship: null, sub: null, view: null, src: label, zoom: 1, vc: null });
     $('ovwSrc').textContent = label; $('ovwEmpty').hidden = true; $('ovwCtl').hidden = false;
     $('ovwLayer').innerHTML = info.layers.map(L => `<option value="${ovwEsc(L.key)}">${ovwEsc(L.label)}${L.units ? ' [' + ovwEsc(L.units) + ']' : ''}</option>`).join('');
     $('ovwDepth').max = String(Math.max(0, info.depths.length - 1)); $('ovwDepth').value = '0';
@@ -9713,7 +9721,14 @@ function createOceanView(ctx) {
     const dLa = s.nLat > 1 ? (la1 - la0) / (s.nLat - 1) : 1, dLo = s.nLon > 1 ? (lo1 - lo0) / (s.nLon - 1) : 1;
     la0 -= dLa / 2; la1 += dLa / 2; lo0 -= dLo / 2; lo1 += dLo / 2;
     const cosm = Math.cos((la0 + la1) / 2 * Math.PI / 180), W = cv.width, H = cv.height, pad = 30 * dpr;
-    const sc = Math.min((W - 2 * pad) / ((lo1 - lo0) * cosm), (H - 2 * pad) / (la1 - la0)), ox = (W - (lo1 - lo0) * cosm * sc) / 2, oy = (H - (la1 - la0) * sc) / 2;
+    let sc = Math.min((W - 2 * pad) / ((lo1 - lo0) * cosm), (H - 2 * pad) / (la1 - la0)), ox = (W - (lo1 - lo0) * cosm * sc) / 2, oy = (H - (la1 - la0) * sc) / 2;
+    // v88: zoom (1 = the whole file, the outer limit) about a view centre O.vc, kept so the view never leaves the file
+    if (O.zoom > 1.0001) {
+      sc *= O.zoom; const c = O.vc || { lon: (lo0 + lo1) / 2, lat: (la0 + la1) / 2 }, hw = W / 2 / (cosm * sc), hh = H / 2 / sc;
+      const cl = (v, a, b, h) => (b - a <= 2 * h ? (a + b) / 2 : Math.max(a + h, Math.min(b - h, v)));
+      O.vc = { lon: cl(c.lon, lo0, lo1, hw), lat: cl(c.lat, la0, la1, hh) };
+      ox = W / 2 - (O.vc.lon - lo0) * cosm * sc; oy = H / 2 - (la1 - O.vc.lat) * sc;
+    } else { O.zoom = 1; O.vc = null; }
     return { dpr, W, H, la0, la1, lo0, lo1, cosm, sc, ox, oy, px: lon => ox + (lon - lo0) * cosm * sc, py: lat => oy + (la1 - lat) * sc, lon: x => lo0 + (x - ox) / (cosm * sc), lat: y => la1 - (y - oy) / sc };
   }
   function draw() {
@@ -9733,8 +9748,9 @@ function createOceanView(ctx) {
     // coastline (built-in, 70E-180E 50S-50N)
     try { g.strokeStyle = 'rgba(40,40,40,0.8)'; g.lineWidth = 1 * F.dpr; g.beginPath(); for (const ln of bpkCoast()) { let on = false; for (const [x0, y] of ln) { const x = F.lo1 > 180 && x0 < 0 ? x0 + 360 : x0; if (x < F.lo0 - 1 || x > F.lo1 + 1 || y < F.la0 - 1 || y > F.la1 + 1) { on = false; continue; } if (on) g.lineTo(F.px(x), F.py(y)); else g.moveTo(F.px(x), F.py(y)); on = true; } } g.stroke(); } catch (e) { /* no built-in coastline in this build */ }
     // graticule
-    const span = Math.max(F.la1 - F.la0, F.lo1 - F.lo0), step = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20].find(q => span / q <= 8) || 30;
+    const span = Math.max(F.la1 - F.la0, F.lo1 - F.lo0) / O.zoom, step = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20].find(q => span / q <= 8) || 30;
     g.strokeStyle = 'rgba(255,255,255,0.35)'; g.fillStyle = css('--fg') || '#222'; g.font = `${11 * F.dpr}px sans-serif`; g.lineWidth = 1;
+    if ($('ovwZoomBar')) { $('ovwZoomBar').hidden = false; $('ovwZoomL').textContent = `${O.zoom < 10 ? O.zoom.toFixed(1) : Math.round(O.zoom)}×`; $('ovwZOut').disabled = O.zoom <= 1; }
     for (let la = Math.ceil(F.la0 / step) * step; la <= F.la1; la += step) { g.beginPath(); g.moveTo(F.px(F.lo0), F.py(la)); g.lineTo(F.px(F.lo1), F.py(la)); g.stroke(); g.fillText(`${Math.abs(la).toFixed(step < 1 ? 2 : 0)}°${la < 0 ? 'S' : 'N'}`, 2, F.py(la) - 2); }
     for (let lo2 = Math.ceil(F.lo0 / step) * step; lo2 <= F.lo1; lo2 += step) { g.beginPath(); g.moveTo(F.px(lo2), F.py(F.la0)); g.lineTo(F.px(lo2), F.py(F.la1)); g.stroke(); const L2 = lo2 > 180 ? lo2 - 360 : lo2; g.fillText(`${Math.abs(L2).toFixed(step < 1 ? 2 : 0)}°${L2 < 0 ? 'W' : 'E'}`, F.px(lo2) + 2, F.H - 4); }
     // vectors
@@ -9770,7 +9786,7 @@ function createOceanView(ctx) {
     const v = valueAt(p.lat, p.lon); $('ovwHover').textContent = `${wmFmtPos(p.lat, p.lon)}  ${Number.isFinite(v) ? ovwNum(v) + ' ' + (O.layer.units || '') : 'land / no data'}`;
   }
   function click(e) {
-    if (!O.view) return; const p = evPos(e); if (!p.inside) return;
+    if (!O.view) return; if (O.dragged) { O.dragged = false; return; } const p = evPos(e); if (!p.inside) return;
     if (O.mode === 'ship') { O.ship = { lat: p.lat, lon: p.lon }; syncPair(); draw(); placeInScenario(); return; }
     if (O.mode === 'sub') { O.sub = { lat: p.lat, lon: p.lon }; syncPair(); draw(); placeInScenario(); return; }
     const c = odvCellAt(O.file, O.info, p.lat, p.lon); if (!c) return; column(c);
@@ -9963,9 +9979,9 @@ function createOceanView(ctx) {
     show() { setup(); $('ovwView').hidden = false; requestAnimationFrame(() => { if (O.slice) draw(); if (O.col) drawProf(O.col); else clearProf(); }); },
     hide() { if (ready) $('ovwView').hidden = true; },
     openBlob, useBuiltin,
-    info: () => ({ loaded: !!O.file, name: O.name, src: O.src, layers: O.info ? O.info.layers.map(L => L.key) : [], layer: O.layer && O.layer.key, k: O.k, t: O.t, depths: O.info ? O.info.depths : [], slice: O.slice ? { nLat: O.slice.nLat, nLon: O.slice.nLon, range: O.slice.range, wet: O.slice.wet, stride: O.slice.stride } : null, col: O.col ? { lat: O.col.lat, lon: O.col.lon, sld: O.col.sld, axis: O.col.axis, bottom: O.col.bottom, wet: O.col.wetLevels, met: O.col.met, T0: O.col.T.find(Number.isFinite) } : null, range: O.range, scaleMode: O.scaleMode, timeText: $('ovwTimeBig') ? $('ovwTimeBig').textContent + ' | ' + $('ovwTimeSub').textContent : '', profHover: O.profL ? O.profL.hover : null, mapSig: O.slice ? Array.from(O.slice.v).filter(Number.isFinite).slice(0, 40).map(v => Math.round(v * 1000)).join() : '', ship: O.ship, sub: O.sub, lazy: !!O.lazy, msg: $('ovwMsg') ? $('ovwMsg').textContent : '' }),
+    info: () => ({ zoom: O.zoom, loaded: !!O.file, name: O.name, src: O.src, layers: O.info ? O.info.layers.map(L => L.key) : [], layer: O.layer && O.layer.key, k: O.k, t: O.t, depths: O.info ? O.info.depths : [], slice: O.slice ? { nLat: O.slice.nLat, nLon: O.slice.nLon, range: O.slice.range, wet: O.slice.wet, stride: O.slice.stride } : null, col: O.col ? { lat: O.col.lat, lon: O.col.lon, sld: O.col.sld, axis: O.col.axis, bottom: O.col.bottom, wet: O.col.wetLevels, met: O.col.met, T0: O.col.T.find(Number.isFinite) } : null, range: O.range, scaleMode: O.scaleMode, timeText: $('ovwTimeBig') ? $('ovwTimeBig').textContent + ' | ' + $('ovwTimeSub').textContent : '', profHover: O.profL ? O.profL.hover : null, mapSig: O.slice ? Array.from(O.slice.v).filter(Number.isFinite).slice(0, 40).map(v => Math.round(v * 1000)).join() : '', ship: O.ship, sub: O.sub, lazy: !!O.lazy, msg: $('ovwMsg') ? $('ovwMsg').textContent : '' }),
     /** test hooks: place by position, pick a layer, depth index, time */
-    setTime, play, place: (kind, p) => { O[kind] = p; syncPair(); if (O.view) draw(); placeInScenario(); }, hoverProf: z => { O.profHover = z; if (O.col) drawProf(O.col); return O.profL && O.profL.hover; },
+    setTime, play, zoom: (z, c) => { O.zoom = Math.max(1, z); O.vc = c || O.vc; draw(); return { zoom: O.zoom, vc: O.vc, lon0: O.view.lon(0), lon1: O.view.lon(O.view.W), lat0: O.view.lat(O.view.H), lat1: O.view.lat(0), lo0: O.view.lo0, lo1: O.view.lo1, la0: O.view.la0, la1: O.view.la1 }; }, place: (kind, p) => { O[kind] = p; syncPair(); if (O.view) draw(); placeInScenario(); }, hoverProf: z => { O.profHover = z; if (O.col) drawProf(O.col); return O.profL && O.profL.hover; },
     set: o => { if (o.ship) O.ship = o.ship; if (o.sub) O.sub = o.sub; if (o.scaleMode) { O.scaleMode = o.scaleMode; $('ovwScaleM').value = o.scaleMode; } if (o.layer) { O.layer = O.info.layers.find(L => L.key === o.layer) || O.layer; $('ovwLayer').value = O.layer.key; } if (o.depthIndex != null) { O.k = O.info.depths[o.depthIndex].k; $('ovwDepth').value = String(o.depthIndex); } if (o.t != null) { O.t = o.t; $('ovwTime').value = String(o.t); } syncCtl(); syncPair(); return refresh(); },
     columnAt: async (lat, lon) => { const c = odvCellAt(O.file, O.info, lat, lon); if (c) await column(c); return O.col; },
     showSection, open3d,
