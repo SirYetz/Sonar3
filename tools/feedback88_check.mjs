@@ -56,6 +56,12 @@ for (const build of ['sonar-tda-section.html', 'sonar-tda-offline.html']) {
   const hv = await p.evaluate(() => window.__sonarTDA.ovw.hoverProf(500));
   chk(`${tag}: holding the pointer at 500 m reads T, S and sound speed there`, hv && Math.abs(hv.z - 500) < 1e-6 && Number.isFinite(hv.values.c) && hv.values.c > 1450 && hv.values.c < 1560 && Number.isFinite(hv.values.T), J(hv));
   if (shots) await p.screenshot({ path: `${shots}/f88_${sh}_col.png` });
+  // v88b: with a profile point chosen, the map must still follow the time bar (the column read used to cancel the map read)
+  const m0 = (await I()).mapSig, c0 = (await I()).col.T0;
+  await p.evaluate(n => window.__sonarTDA.ovw.setTime(n - 1), n); await waitFor(n => { const i = window.__sonarTDA.ovw.info(); return i.t === n - 1 && !/Reading/.test(i.msg); }, n); await p.waitForTimeout(800);
+  const A2 = await I();
+  chk(`${tag}: after clicking a profile point the map still changes with the time bar, and so does the column`, A2.mapSig !== m0 && A2.col && A2.col.T0 !== c0 && !/Reading/.test(A2.msg), J({ m0: m0.slice(0, 30), m1: A2.mapSig.slice(0, 30), c0, c1: A2.col && A2.col.T0, msg: A2.msg }));
+  await p.evaluate(() => window.__sonarTDA.ovw.setTime(0)); await p.waitForTimeout(800);
   await p.evaluate(() => window.__sonarTDA.ovw.hoverProf(null));
   // 6. Section profiles: nothing below the seabed, all inside the panels, seabed sound speed, hover
   await p.click('#ovwSection');

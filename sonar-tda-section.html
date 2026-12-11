@@ -9556,7 +9556,7 @@ const ovwNum = (x, u) => !Number.isFinite(x) ? '–' : Math.abs(x) >= 1000 ? x.t
  */
 function createOceanView(ctx) {
   const { state, $ } = ctx;
-  const O = { file: null, lazy: null, name: '', info: null, layer: null, k: 0, t: 0, slice: null, sliceKey: '', mode: 'look', cell: null, col: null, ship: null, sub: null, view: null, busy: 0, token: 0, src: '', scaleMode: 'run', scales: {}, range: null, playing: false, profHover: null, profL: null };
+  const O = { file: null, lazy: null, name: '', info: null, layer: null, k: 0, t: 0, slice: null, sliceKey: '', mode: 'look', cell: null, col: null, ship: null, sub: null, view: null, busy: 0, colBusy: 0, token: 0, src: '', scaleMode: 'run', scales: {}, range: null, playing: false, profHover: null, profL: null };
   let ready = false;
   function setup() {
     if (ready) return; ready = true;
@@ -9777,9 +9777,9 @@ function createOceanView(ctx) {
   }
   // ---------- the column ----------
   async function column(c) {
-    O.cell = c; const tok = ++O.busy; $('ovwCol').textContent = 'Reading the column…';
+    O.cell = c; const tok = ++O.colBusy; $('ovwCol').textContent = 'Reading the column…';
     try {
-      await fetchReqs(odvColumnReqs(O.file, O.info, c.a, c.b, O.t)); if (tok !== O.busy) return;
+      await fetchReqs(odvColumnReqs(O.file, O.info, c.a, c.b, O.t)); if (tok !== O.colBusy) return;
       const col = O.col = odvColumn(O.file, O.info, c.a, c.b, O.t);
       col.met = sspMetrics(col.z, col.c, Number.isFinite(col.bottom) ? col.bottom : Infinity); if (col.met.n >= 2) col.sld = col.met.sld;
       drawProf(col); draw(); metricText(col);
@@ -9791,7 +9791,7 @@ function createOceanView(ctx) {
       const axTxt = fA ? `<b>${m(fA.v)}</b> (file, ${ovwEsc(fA.name)}; from this profile ${Number.isFinite(col.axis) ? m(col.axis) : 'none within the column'})` : `<b>${Number.isFinite(col.axis) ? m(col.axis) : 'none in this column'}</b>`;
       $('ovwCol').innerHTML = `<b>${ovwEsc(wmFmtPos(col.lat, col.lon))}</b>${O.info.times[O.t] ? ', ' + ovwEsc(ovwTimeText(O.info.times[O.t])) : ''}<br>${col.wetLevels} levels to ${Math.round(col.bottom)} m · sound speed ${ovwEsc(col.cSource)}<br>Sonic layer depth ${sldTxt}<br>Channel axis ${axTxt}${surf ? '<br>' + surf : ''}`;
       $('ovwUseProf').disabled = col.wetLevels < 2 || !O.info.id.T.length && !O.info.id.c.length;
-    } catch (e) { if (tok === O.busy) $('ovwCol').textContent = `${e.h5code || e.code || 'ERROR'}: ${e.message}`; }
+    } catch (e) { if (tok === O.colBusy) $('ovwCol').textContent = `${e.h5code || e.code || 'ERROR'}: ${e.message}`; }
   }
   function clearProf() {
     const cv = $('ovwProf'), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; cv.width = Math.max(10, Math.round(r.width * dpr)); cv.height = Math.max(10, Math.round(r.height * dpr));
