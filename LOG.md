@@ -1308,3 +1308,4 @@ The user asked to keep this round to fixes and adjustments. These come back afte
 - Scenario > Ocean import: the box starts on the file's bounds; a box bigger than the file gets a highlighted warning but is allowed. Show section warns if its box exceeds the file.
 - Tests: tools/feedback88_check.mjs (new, both builds, 22 checks); oceanfield +1; ncimport default-box expectation; ncimport_check / netcdf4_check expect °C. Targeted checks all pass. Full suite still to run at the end of the round.
 - Published v88: full app 1796981269-e9b7, Section-only 1796981270-fe3c (index.html only; data files unchanged).
+- Home test file: tools/make_hometest_nc.py writes a 212 MB synthetic file in the user's model layout (drifting warm-core eddy, EAC-like front, daily mixed-layer cycle, tide; 25 steps every 3 h). Sent zipped (68 MB) 2026-12-11.
