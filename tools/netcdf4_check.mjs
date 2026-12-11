@@ -19,7 +19,7 @@ const report = async p => { await p.waitForFunction(() => /FEEDBACK LINE/.test((
   chk('Ocean tab: Check a file… beside Import', await p.isVisible('#nciCheck') && await p.isVisible('#nciOpen'));
   await p.setInputFiles('#nciFile', H5 + 'woa_like_nc4b.nc'); await p.waitForSelector('#nciUseOcean', { timeout: 15000 });
   const inv = await p.textContent('#nciBody');
-  chk('NetCDF-4 inventory: format NetCDF-4, t_an with units, depth levels, time steps', /NetCDF-4/.test(inv) && /t_an/.test(inv) && /degrees_celsius/.test(inv) && /Depth levels/.test(inv) && /Jul 1955/.test(inv), inv.slice(0, 200));
+  chk('NetCDF-4 inventory: format NetCDF-4, t_an with units (shown as °C since v88), depth levels, time steps', /NetCDF-4/.test(inv) && /t_an/.test(inv) && /°C/.test(inv) && /Depth levels/.test(inv) && /Jul 1955/.test(inv), inv.slice(0, 200));
   await p.fill('#nciPLat', '35'); await p.fill('#nciPLon', '-20'); await p.dispatchEvent('#nciPLon', 'change'); await p.waitForTimeout(400);
   await p.waitForFunction(() => !document.getElementById('nciUseOcean').disabled, null, { timeout: 10000 });
   if (shots) await p.screenshot({ path: shots + '/nc4_dialog.png' });

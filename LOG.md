@@ -1296,3 +1296,15 @@ The user asked to keep this round to fixes and adjustments. These come back afte
 - helicopters and torpedo/weapon counts in the unit editor;
 - launch and fire rules: Planner Mission trigger rules vs deeper live Engagement orders (user deferred the choice);
 - "doctrine sometimes smart, sometimes not": needs concrete cases from the colleague before changing anything.
+
+## v88 (2026-12-11): field-test list, round 3 (Ocean data, profiles, Section layout)
+- Ocean data: the map now visibly follows the time bar. Cause: the colour scale was refitted to every step (2-98 %), so a uniform warming or cooling looked identical. New "Colours: fixed over time" (default; built from five sampled steps, widened by each step shown) or "fitted to each step". Also fixed: the water column read time step 0 for record (unlimited-time) variables in classic files.
+- Time bar moved under the map: big UTC time, DTG, step n of N, offset from the first step, step interval; prev/next, Play; one tick per step (longer at day changes), end labels; integer steps (snaps).
+- Units: one spelling (odvUnits): metre -> m, m s-1 -> m/s, degrees C -> °C, N m-2 -> N/m², ... in Ocean data and the import dialog (raw units stay in the file-check report).
+- Placing the ship / sub on the Ocean data map moves those units in the scenario at once (box moves only if a unit falls outside it).
+- Water column profile larger (+ Larger button), hover readout (values and gradient at the pointer depth), below-layer gradient, critical depth / depth excess, seabed sound speed (physics/environment.js sspMetrics). odvSldAxis: a deep rise after a fall is no longer called a layer to the seabed.
+- Section profiles: curve stops at the seabed at the sensor; points inside their panels and none below the seabed; points hidden when an imported ocean grid supplies the water (they were the fallback profile, not the water in use); info box adds seabed speed, BLG, critical depth; hover readout.
+- Section hover readout (#hover, with the colour bar) now sits in the plot grid right under the cross-section in every layout (Larger, compare, print).
+- Scenario > Ocean import: the box starts on the file's bounds; a box bigger than the file gets a highlighted warning but is allowed. Show section warns if its box exceeds the file.
+- Tests: tools/feedback88_check.mjs (new, both builds, 22 checks); oceanfield +1; ncimport default-box expectation; ncimport_check / netcdf4_check expect °C. Targeted checks all pass. Full suite still to run at the end of the round.
+- Published v88: full app 1796981269-e9b7, Section-only 1796981270-fe3c (index.html only; data files unchanged).

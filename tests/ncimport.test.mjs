@@ -85,7 +85,7 @@ function near(a, b, t) { return Math.abs(a - b) <= t; }
   ok('typed bounds across 180 give the covering square box', Math.abs(bb.lat) < 1e-9 && Math.abs(Math.abs(bb.lon) - 180) < 1e-9 && bb.sizeNm === 120, JSON.stringify(bb));
   const fr = L('cmems_front.nc'), id = nciIdentify(fr), sum = nciSummary(fr);
   const db = N2.nciDefaultBox(sum, { ...DEFAULT_AREA, geo: null }), db2 = N2.nciDefaultBox(sum, { ...DEFAULT_AREA, geo: { lat: 34, lon: -41 }, sizeM: 50 * NM_M }), db3 = N2.nciDefaultBox(sum, { ...DEFAULT_AREA, geo: { lat: 10, lon: 10 } });
-  ok('default box: the file (centre, smaller extent) without a position; the area when its centre is inside the file; the file otherwise', db.lat === 34.5 && db.lon === -40 && db.sizeNm === 180 && db2.sizeNm === 50 && db2.lat === 34 && db3.lat === 34.5, JSON.stringify([db, db2, db3]));
+  ok('default box: the file\'s own bounds (centre, smaller extent) whatever the scenario area (v88)', db.lat === 34.5 && db.lon === -40 && db.sizeNm === 180 && db2.sizeNm === 180 && db2.lat === 34.5 && db3.lat === 34.5, JSON.stringify([db, db2, db3]));
   const sl = N2.nciSlice(fr, id, { name: 'thetao', level: 0 });
   ok('preview slice: descending latitude delivered north row first, west to east, island as NaN in the SW corner', sl.lats[0] === 36 && sl.lats[sl.ny - 1] === 33 && sl.lons[0] === -42 && Number.isNaN(sl.v[(sl.ny - 1) * sl.nx]) && sl.v[sl.nx - 1] > sl.v[0] + 5 && sl.depth === 0.5);
   const st = N2.nciBoxStats(sum, { lat: 33.1, lon: -41.6, sizeNm: 30 }, sl, null, N2.nciCellM(fr, id, 33.1).min);

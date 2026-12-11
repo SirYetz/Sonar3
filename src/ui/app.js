@@ -484,9 +484,13 @@ function setView(v) {
   }
 }
 $('secBack').addEventListener('click', clearSection); $('secToPlan').addEventListener('click', () => setView('scenario'));
-const pointsMode = () => state.ocean.mode === 'points';
+// v88: with an imported gridded ocean the water at the sensor comes from the grid, not from the editable profile points (they are only the
+// fallback profile), so the points are not drawn over it
+const pointsMode = () => state.ocean.mode === 'points' && !activeOceanGrid(state.area);
+let sspHover = null;
 function profileOpts(zmax, diag) {
-  const o = { zmax, zs: state.sonar.depth, targetDepth: state.target.depth, diag, far: farLabel() };
+  const o = { zmax, zs: state.sonar.depth, targetDepth: state.target.depth, diag, far: farLabel(), hover: drag ? null : sspHover };
+  if (state.ocean.mode === 'points' && activeOceanGrid(state.area)) o.note = 'water at the sensor: imported ocean grid';
   if (pointsMode()) {
     o.nodes = state.ocean.nodes.map(n => ({ ...n, c: soundSpeed(n.T, n.S, n.z) }));
     if (drag) o.fixed = drag.fixed;
@@ -520,9 +524,13 @@ function setupNodeEditing() {
     drag = { ...hit, fixed: Object.fromEntries(sspLayout.panels.map(P => [P.key, [P.lo, P.hi, P.pad]])) };
     cv.setPointerCapture(e.pointerId); e.preventDefault();
   });
+  // v88: hold the pointer still over the profiles for a moment to read the values at that depth
+  let hoverT = 0;
+  const hoverAt = y => { if (state.view.side !== 'profiles' || !sspLayout || !cache.env) return; const L = sspLayout, z = (y - L.y0) / L.ph * L.zmax; const nz = z >= 0 && z <= L.zmax ? { z } : null; if (JSON.stringify(nz) === JSON.stringify(sspHover)) return; sspHover = nz; sspLayout = drawProfiles(cv, cache.env, profileOpts(L.zmax, cache.diag)); };
+  cv.addEventListener('pointerleave', () => { clearTimeout(hoverT); if (sspHover) { sspHover = null; if (state.view.side === 'profiles' && cache.env && sspLayout) sspLayout = drawProfiles(cv, cache.env, profileOpts(sspLayout.zmax, cache.diag)); } });
   cv.addEventListener('pointermove', e => {
     const [x, y] = pos(e);
-    if (!drag) { cv.style.cursor = nodeHit(x, y) ? 'grab' : 'default'; return; }
+    if (!drag) { cv.style.cursor = nodeHit(x, y) ? 'grab' : 'default'; clearTimeout(hoverT); if (sspHover) hoverAt(y); else hoverT = setTimeout(() => hoverAt(y), 350); return; }
     cv.style.cursor = 'grabbing';
     const nodes = state.ocean.nodes, n = nodes[drag.idx], P = drag.panel, L = sspLayout;
     const v = P.lo + (x - P.x0) / (P.x1 - P.x0) * (P.hi - P.lo);

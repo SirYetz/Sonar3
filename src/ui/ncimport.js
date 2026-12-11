@@ -18,6 +18,7 @@ import { ndgCheck } from '../data/ncdiag.js';
 import { cvgBuild, cvgBuildAsync, cvgWith } from '../data/curvi.js';
 import { BRAND } from './branding.js';
 import { bpkCovers, bpkZAt } from '../data/bathypack.js';
+import { odvUnits } from '../data/oceanfield.js';
 
 // Files up to this size are read into memory at once; larger ones are opened lazily (header only) and only the byte ranges a profile or a seabed
 // box needs are read (ncByteRanges + Blob.slice).
@@ -287,8 +288,8 @@ export function nciBoxFromBounds(S, N, W, E) {
 }
 /** Starting box: the area when it has a real position inside the file's coverage, else the file's coverage (centre, the smaller extent, at most 600 nm). */
 export function nciDefaultBox(sum, area) {
-  const cov = sum && sum.coverage, inside = (lat, lon) => !cov || (lat >= cov.latMin && lat <= cov.latMax && (cov.periodic || cov.lonMin + ((((lon - cov.lonMin) % 360) + 360) % 360) <= cov.lonMax));
-  if (area && area.geo && inside(area.geo.lat, area.geo.lon)) return { lat: area.geo.lat, lon: area.geo.lon, sizeNm: Math.round(area.sizeM / NM_M) };
+  const cov = sum && sum.coverage;
+  // v88: the box starts on the file's own bounds (the largest square inside its data, at most 600 nm), whatever the scenario area was
   const cb = nciCoverageBox(cov);
   if (!cb) return { lat: area ? area.lat0 : 0, lon: area ? area.lon0 : 0, sizeNm: area ? Math.round(area.sizeM / NM_M) : 120 };
   return { lat: cb.lat, lon: cb.lon, sizeNm: Math.max(10, Math.floor(Math.min(cb.ewNm, cb.nsNm, 600))) };
@@ -363,7 +364,7 @@ export function nciSlice(file, id, opts = {}) {
     out[r * nx + c] = Number.isFinite(q) ? q : NaN; if (Number.isFinite(q)) { if (q < lo) lo = q; if (q > hi) hi = q; }
   }));
   const zs = id.zDim && v.dims.includes(id.zDim) ? nciLevels(file, id) : [];
-  return { nx, ny, v: out, lats: rows.map(a => rl[a]), lons: cols.map(b => cl[b]), lo, hi, name, units: typeof v.attrs.units === 'string' ? v.attrs.units : '', kind: isB ? 'bathy' : 'field', depth: zs.length ? zs[level] : null };
+  return { nx, ny, v: out, lats: rows.map(a => rl[a]), lons: cols.map(b => cl[b]), lo, hi, name, units: odvUnits(v.attrs.units), kind: isB ? 'bathy' : 'field', depth: zs.length ? zs[level] : null };
 }
 /** True when longitude lon lies inside the box's west..east span (dateline aware). */
 const nciInLon = (lon, b) => { const w = ((lon - b.W) % 360 + 360) % 360, span = ((b.E - b.W) % 360 + 360) % 360; return w <= span; };
@@ -387,7 +388,7 @@ export function nciBoxStats(sum, box, slice, plan, cellM) {
     let lonIn = 1;
     if (!cov.periodic) { let k = 0; for (let i = 0; i <= 40; i++) { const lo = b.W + (2 * b.dLon) * i / 40, g = cov.lonMin + ((((lo - cov.lonMin) % 360) + 360) % 360); if (g <= cov.lonMax + 1e-9) k++; } lonIn = k / 41; }
     outside = 1 - latIn * lonIn;
-    if (outside > 0.02) warnings.push(`${Math.round(outside * 100)} % of the box lies outside the file: the edge values are continued there.`);
+    if (outside > 0.02) warnings.push(`The box is bigger than the file's data: ${Math.round(outside * 100)} % of it lies outside the file, where the edge values are continued (water) or the built-in seabed is used. You can still import it.`);
   }
   const across = cellM ? box.sizeNm * NM_M / cellM : null;
   if (across !== null && across < 3) warnings.push(`The file's cells are about ${(cellM / NM_M).toFixed(1)} nm: only ${across.toFixed(1)} across the box, so the water will hardly change across the area.`);
@@ -482,7 +483,7 @@ const NCI_CSS = `
 #nciDlg .nciCtl { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:end; font-size:12px; color:var(--fg2); margin-bottom:8px; } #nciDlg .nciCtl label { display:flex; flex-direction:column; gap:2px; }
 #nciDlg .nciCtl input[type=number] { width:92px; }
 #nciDlg canvas { display:block; width:100%; border-radius:6px; background:var(--plotbg); }
-#nciDlg .nciMap { height:220px; cursor:crosshair; touch-action:none; } #nciDlg .nciBounds input[type=number] { width:78px; } #nciDlg .nciWarnLi { color:var(--fg); } #nciDlg .nciProf { height:230px; margin-top:8px; }
+#nciDlg .nciMap { height:220px; cursor:crosshair; touch-action:none; } #nciDlg .nciBounds input[type=number] { width:78px; } #nciDlg .nciWarnLi { color:var(--fg); } #nciDlg .nciWarnLi.nciBig { font-weight:600; list-style:'⚠ '; } #nciDlg .nciProf { height:230px; margin-top:8px; }
 #nciDlg .nciNotes { font-size:11.5px; color:var(--fg2); margin:6px 0; line-height:1.45; } #nciDlg .nciNotes li { margin:1px 0; } #nciDlg .nciNotes ul { margin:0; padding-left:16px; }
 #nciDlg .nciGo { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:8px; } #nciDlg .nciGo button.primary { background:var(--accent); color:var(--bg); border-color:var(--accent); font-weight:600; }
 #nciDlg .nciMsg { font-size:12px; color:var(--fg2); } #nciDlg .nciErr { border:1px solid var(--tgt); border-radius:8px; padding:12px; font-size:13px; line-height:1.5; grid-column:1 / -1; }
@@ -609,7 +610,7 @@ export function createNcImport(ctx) {
     ].filter(Boolean);
     const notes = [...S.notes, ...S.warnings.map(w => 'Warning: ' + w)];
     const left = `<div><div class="nciCard"><h3>What is in the file</h3><dl class="nciFacts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
-      <table><thead><tr><th>Variable</th><th>Units</th><th>Used as</th></tr></thead><tbody>${S.vars.map(v => `<tr><td class="nciN" title="${nciEsc(v.long_name || v.standard_name)}">${nciEsc(v.name)}</td><td>${nciEsc(v.units || '–')}</td>${used(v)}</tr>`).join('')}</tbody></table>
+      <table><thead><tr><th>Variable</th><th>Units</th><th>Used as</th></tr></thead><tbody>${S.vars.map(v => `<tr><td class="nciN" title="${nciEsc(v.long_name || v.standard_name)}">${nciEsc(v.name)}</td><td>${nciEsc(odvUnits(v.units) || '–')}</td>${used(v)}</tr>`).join('')}</tbody></table>
       ${notes.length ? `<div class="nciNotes"><ul>${notes.map(n => `<li>${nciEsc(n)}</li>`).join('')}</ul></div>` : ''}</div></div>`;
     const cb = nciCoverageBox(cov), start = A.geo ? { lat: A.geo.lat, lon: A.geo.lon } : cb ? { lat: cb.lat, lon: cb.lon } : { lat: 0, lon: 0 };
     N.pos = { ...start }; N.box = nciDefaultBox(S, A);
@@ -764,7 +765,7 @@ export function createNcImport(ctx) {
     $('nciBoxFacts').innerHTML = `<div><b>Area: ${st.sizeNm} nm square</b> centred ${nciEsc(nciLatLonShort(N.box.lat, N.box.lon))} · ${b.S.toFixed(2)} to ${b.N.toFixed(2)} °N, ${b.W.toFixed(2)} to ${b.E.toFixed(2)} °E</div>
       <div>Land or no data in the box: ${land}${N.cell ? ` · file cells ${(N.cell / NM_M).toFixed(1)} nm (${st.cellsAcross.toFixed(0)} across the box)` : ''}</div>
       <div>Scenario file: about ${N.baseKB} KB now${adds ? `; the import adds ${adds}` : ''}.</div>
-      ${st.warnings.length ? `<ul>${st.warnings.map(w => `<li class="nciWarnLi">${nciEsc(w)}</li>`).join('')}</ul>` : ''}`;
+      ${st.warnings.length ? `<ul>${st.warnings.map(w => `<li class="nciWarnLi${/bigger than the file/.test(w) ? ' nciBig' : ''}">${nciEsc(w)}</li>`).join('')}</ul>` : ''}`;
   }
   async function preview() {
     drawMap(); const tok = ++N.token, p = N.pos, t = timeIdx(); $('nciUseOcean').disabled = true; $('nciOMsg').textContent = 'Reading the profile…';

@@ -1,5 +1,6 @@
 import { FEATURE_PRESETS } from '../sim/oceanfeatures.js';
 import { SF_PRINT_SEQ, SF_PRINT_DIV, SF_PRINT_DASH } from './secfield.js';
+import { sspMetrics } from '../physics/environment.js';
 // Canvas drawing: range-depth field, profile panels, PD-vs-range chart, colour bars.
 export const M = { l: 54, r: 12, t: 14, b: 36 }; // shared margins so depth axes line up between canvases
 
@@ -291,18 +292,22 @@ function drawLimitHatch(ctx, lim, bit, zmax, x0, y0, pw, ph, color, dir) {
 function cross(ctx, x, y) { ctx.beginPath(); ctx.moveTo(x - 7, y - 7); ctx.lineTo(x + 7, y + 7); ctx.moveTo(x + 7, y - 7); ctx.lineTo(x - 7, y + 7); ctx.stroke(); }
 
 // ---------------- profile panels (T, S, c vs depth) ----------------
-export function drawProfiles(cv, env, o) { // o: { zmax, zs, targetDepth, diag }
+export function drawProfiles(cv, env, o) { // o: { zmax, zs, targetDepth, diag, nodes?, fixed?, far?, hover?: { z } }
   const { ctx, w, h } = fitCanvas(cv);
   ctx.clearRect(0, 0, w, h);
   const y0 = M.t, y1 = h - M.b, ph = y1 - y0, gap = 10;
   const left = 40, panelW = (w - left - M.r - gap * 2) / 3;
   const Z = z => y0 + z / o.zmax * ph;
   const P = env.profile, F = env.farProfile, nmax = Math.min(P.nz - 1, Math.floor(o.zmax));
-  const layout = { panels: [], y0, ph, zmax: o.zmax };
+  // v88: the water column at the sensor stops at the seabed there: no curve, point or range below it (the far water keeps its own depth)
+  const bz = env.bottomDepth(0), nw = Number.isFinite(bz) ? Math.max(1, Math.min(nmax, Math.floor(bz))) : nmax;
+  const nodesIn = o.nodes ? o.nodes.filter(n => n.z <= bz + 0.5) : null, nodesBelow = o.nodes ? o.nodes.length - nodesIn.length : 0;
+  const met = sspMetrics(Array.from({ length: nw + 1 }, (_, i) => i), Array.from({ length: nw + 1 }, (_, i) => P.c[i]), Number.isFinite(bz) ? bz : Infinity);
+  const layout = { panels: [], y0, ph, zmax: o.zmax, bottom: bz, metrics: met, nodesBelow };
   const defs = [
-    { key: 'T', arr: P.T, arr2: F && F.T, title: 'Temp °C', color: css('--cT'), fmt: v => v.toFixed(0) },
-    { key: 'S', arr: P.S, arr2: F && F.S, title: 'Salinity ppt', color: css('--cS'), fmt: v => v.toFixed(1) },
-    { key: 'c', arr: P.c, arr2: F && F.c, title: 'Sound speed m/s', color: css('--cC'), fmt: v => v.toFixed(0) },
+    { key: 'T', arr: P.T, arr2: F && F.T, title: 'Temp °C', color: css('--cT'), fmt: v => v.toFixed(0), val: v => v.toFixed(2) + ' °C' },
+    { key: 'S', arr: P.S, arr2: F && F.S, title: 'Salinity ppt', color: css('--cS'), fmt: v => v.toFixed(1), val: v => v.toFixed(2) + ' ppt' },
+    { key: 'c', arr: P.c, arr2: F && F.c, title: 'Sound speed m/s', color: css('--cC'), fmt: v => v.toFixed(0), val: v => v.toFixed(1) + ' m/s' },
   ];
   defs.forEach((d, idx) => {
     const x0 = left + idx * (panelW + gap), x1 = x0 + panelW;
@@ -310,7 +315,9 @@ export function drawProfiles(cv, env, o) { // o: { zmax, zs, targetDepth, diag }
     if (o.fixed && o.fixed[d.key]) { [lo, hi, pad] = o.fixed[d.key]; }
     else {
       lo = Infinity; hi = -Infinity;
-      for (let i = 0; i <= nmax; i++) { lo = Math.min(lo, d.arr[i]); hi = Math.max(hi, d.arr[i]); if (d.arr2) { lo = Math.min(lo, d.arr2[i]); hi = Math.max(hi, d.arr2[i]); } }
+      for (let i = 0; i <= nw; i++) { lo = Math.min(lo, d.arr[i]); hi = Math.max(hi, d.arr[i]); }
+      if (d.arr2) for (let i = 0; i <= nmax; i++) { lo = Math.min(lo, d.arr2[i]); hi = Math.max(hi, d.arr2[i]); }
+      if (nodesIn) for (const n of nodesIn) { const v = d.key === 'c' ? n.c : n[d.key]; if (Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
       pad = (hi - lo) * (o.nodes ? 0.16 : 0.08); const minPad = d.key === 'S' ? 0.05 : d.key === 'c' ? 1 : 0.3; if (pad < minPad) pad = minPad;
       if (o.nodes) pad = Math.max(pad, d.key === 'S' ? 0.3 : d.key === 'c' ? 6 : 2);
       lo -= pad; hi += pad;
@@ -329,20 +336,19 @@ export function drawProfiles(cv, env, o) { // o: { zmax, zs, targetDepth, diag }
     [0, 1].forEach((f, k) => { const v = lo + pad + (hi - lo - 2 * pad) * f, x = X(v); ctx.textAlign = k === 0 ? 'left' : 'right'; ctx.fillText(d.fmt(v), x, y1 + 4); ctx.strokeStyle = css('--grid'); ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke(); });
     ctx.fillStyle = css('--fg2'); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(d.title, x0 + panelW / 2, h - 2);
     // seabed shading below source-range depth
-    const bz = env.bottomDepth(0);
     if (bz < o.zmax) { ctx.fillStyle = css('--seabed'); ctx.fillRect(x0, Z(bz), panelW, y1 - Z(bz)); }
-    // curve
     ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, panelW, ph); ctx.clip();
-    ctx.strokeStyle = d.color; ctx.lineWidth = 2; ctx.beginPath();
-    for (let i = 0; i <= nmax; i++) { const x = X(d.arr[i]), y = Z(i); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
-    ctx.stroke(); ctx.restore();
-    if (d.arr2) {                                   // far water mass (front / eddy), dashed
-      ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, panelW, ph); ctx.clip();
+    if (d.arr2) {                                   // far water mass (front / eddy), dashed, to its own depth (drawn first, under the seabed fill line)
       ctx.strokeStyle = o.far ? css(o.far.tone === 'cold' ? '--cold' : o.far.tone === 'data' ? '--fdata' : '--warm') : d.color; ctx.globalAlpha = o.far ? 0.95 : 0.7; ctx.lineWidth = o.far ? 2.2 : 1.6; ctx.setLineDash([6, 4]); ctx.beginPath();
       for (let i = 0; i <= nmax; i++) { const x = X(d.arr2[i]), y = Z(i); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
-      ctx.stroke(); ctx.restore();
-      if (idx === 0 && !o.far) { ctx.fillStyle = css('--muted'); ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText('- - far water', x0 + 4, y1 - 4); }
+      ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
+    // curve, down to the seabed at the sensor
+    ctx.strokeStyle = d.color; ctx.lineWidth = 2; ctx.beginPath();
+    for (let i = 0; i <= nw; i++) { const x = X(d.arr[i]), y = Z(i); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    if (Number.isFinite(bz) && bz > nw && bz <= nmax + 1) ctx.lineTo(X(d.arr[Math.min(P.nz - 1, nw + 1)]), Z(bz));
+    ctx.stroke(); ctx.restore();
+    if (d.arr2 && idx === 0 && !o.far) { ctx.fillStyle = css('--fg2'); ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(bz < nmax ? '- - far water (deeper there)' : '- - far water', x0 + 4, y1 - 4, panelW - 6); }
     // markers
     ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2;
     ctx.strokeStyle = css('--sonar'); ctx.beginPath(); ctx.moveTo(x0, Z(o.zs)); ctx.lineTo(x1, Z(o.zs)); ctx.stroke();
@@ -350,26 +356,46 @@ export function drawProfiles(cv, env, o) { // o: { zmax, zs, targetDepth, diag }
     ctx.setLineDash([]);
     if (d.key === 'c' && o.diag) {
       const ay = Z(o.diag.axisDepth), ax = X(o.diag.axisSpeed);
-      if (o.diag.axisDepth > 2 && o.diag.axisDepth < o.zmax - 2) { ctx.fillStyle = css('--cC'); ctx.beginPath(); ctx.arc(ax, ay, 4, 0, 7); ctx.fill(); ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillStyle = css('--fg2'); ctx.fillText('axis ' + Math.round(o.diag.axisDepth) + ' m', Math.min(ax + 6, x1 - 70), ay - 3); }
-      if (o.diag.sonicLayerDepth > 2) { const sy = Z(o.diag.sonicLayerDepth); ctx.fillStyle = css('--cC'); ctx.fillRect(X(P.c[Math.round(o.diag.sonicLayerDepth)]) - 3, sy - 3, 6, 6); ctx.fillStyle = css('--fg2'); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('SLD ' + Math.round(o.diag.sonicLayerDepth) + ' m', x0 + 4, sy + 5); }
+      if (o.diag.axisDepth > 2 && o.diag.axisDepth < Math.min(o.zmax, bz) - 2) { ctx.fillStyle = css('--cC'); ctx.beginPath(); ctx.arc(ax, ay, 4, 0, 7); ctx.fill(); ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillStyle = css('--fg2'); ctx.fillText('axis ' + Math.round(o.diag.axisDepth) + ' m', Math.min(ax + 6, x1 - 70), ay - 3); }
+      if (o.diag.sonicLayerDepth > 2 && o.diag.sonicLayerDepth < bz) { const sy = Z(o.diag.sonicLayerDepth); ctx.fillStyle = css('--cC'); ctx.fillRect(X(P.c[Math.round(o.diag.sonicLayerDepth)]) - 3, sy - 3, 6, 6); ctx.fillStyle = css('--fg2'); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('SLD ' + Math.round(o.diag.sonicLayerDepth) + ' m', x0 + 4, sy + 5); }
+      if (Number.isFinite(met.critical) && met.critical < o.zmax) { const cy = Z(met.critical); ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = css('--cC'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, cy); ctx.lineTo(x1, cy); ctx.stroke(); ctx.restore(); ctx.fillStyle = css('--fg2'); ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText('critical ' + Math.round(met.critical) + ' m', x1 - 3, cy - 2); }
     }
-    if (d.key === 'c') {                                  // explicit sound speed at the surface, at the maximum and at the minimum (within the plotted depth)
-      let imax = 0, imin = 0; for (let i = 0; i <= nmax; i++) { if (d.arr[i] > d.arr[imax]) imax = i; if (d.arr[i] < d.arr[imin]) imin = i; }
-      const pts = [{ i: 0, kinds: ['surface'] }]; for (const [i, k] of [[imax, 'max'], [imin, 'min']]) { const q = pts.find(t => Math.abs(t.i - i) < 1 || (d.arr[t.i] === d.arr[i] && t.i === i)); if (q) q.kinds.push(k); else pts.push({ i, kinds: [k] }); }
+    if (d.key === 'c') {                                  // explicit sound speed at the surface, the maximum, the minimum and the seabed (water column at the sensor)
+      let imax = 0, imin = 0; for (let i = 0; i <= nw; i++) { if (d.arr[i] > d.arr[imax]) imax = i; if (d.arr[i] < d.arr[imin]) imin = i; }
+      const pts = [{ i: 0, kinds: ['surface'] }]; for (const [i, k] of [[imax, 'max'], [imin, 'min'], [nw, 'seabed']]) { const q = pts.find(t => t.i === i); if (q) q.kinds.push(k); else pts.push({ i, kinds: [k] }); }
       layout.labels = pts.map(q => ({ kinds: q.kinds, c: d.arr[q.i], z: q.i }));
       ctx.save(); ctx.lineWidth = 2;
       for (const q of pts) { ctx.fillStyle = css('--plotbg'); ctx.strokeStyle = css('--cC'); ctx.beginPath(); ctx.arc(X(d.arr[q.i]), Z(q.i), 3.5, 0, 7); ctx.fill(); ctx.stroke(); }
       if (ph > 140) {                                       // value block at the bottom left (the profile runs along the right there, so it is clear of the curve)
-        const lines = pts.length * 2, y = y1 - 6 - lines * 12; ctx.font = '10.5px ' + css('--mono'); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-        ctx.fillStyle = css('--legendbg'); ctx.fillRect(x0 + 2, y - 3, Math.min(panelW - 4, 104), lines * 12 + 6);
-        pts.forEach((q, k) => { ctx.fillStyle = css('--fg'); ctx.fillText(`${q.kinds.join('=')} ${d.arr[q.i].toFixed(1)}`, x0 + 6, y + k * 24); ctx.fillStyle = css('--muted'); ctx.fillText(q.i === 0 ? 'at 0 m' : `at ${q.i} m`, x0 + 6, y + k * 24 + 12); });
+        const rows = pts.map(q => [`${q.kinds.join('=')} ${d.arr[q.i].toFixed(1)}`, `at ${q.i} m`]);
+        if (ph > 230) {
+          if (Number.isFinite(met.blg)) rows.push([`BLG ${met.blg > 0 ? '+' : ''}${met.blg.toFixed(1)}`, 'm/s per 100 m']);
+          rows.push(Number.isFinite(met.critical) ? [`crit. ${Math.round(met.critical)} m`, `excess ${Math.round(met.excess)} m`] : ['no crit. depth', Number.isFinite(met.deficit) ? `short ${met.deficit.toFixed(1)} m/s` : '']);
+        }
+        const lines = rows.length * 2, y = y1 - 6 - lines * 12, bw = Math.min(panelW - 4, 112); ctx.font = '10.5px ' + css('--mono'); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.fillStyle = css('--legendbg'); ctx.fillRect(x0 + 2, y - 3, bw, lines * 12 + 6);
+        rows.forEach((r, k) => { ctx.fillStyle = css('--fg'); ctx.fillText(r[0], x0 + 6, y + k * 24, bw - 6); ctx.fillStyle = css('--muted'); ctx.fillText(r[1], x0 + 6, y + k * 24 + 12, bw - 6); });
+        layout.infoRows = rows;
       }
       ctx.restore();
     }
     ctx.strokeStyle = css('--axis'); ctx.strokeRect(x0 + 0.5, y0 + 0.5, panelW, ph);
-    if (o.nodes) for (const n of o.nodes) {
+    if (nodesIn) { ctx.save(); ctx.beginPath(); ctx.rect(x0 - 6, y0 - 6, panelW + 12, ph + 12); ctx.clip(); for (const n of nodesIn) {
       ctx.beginPath(); ctx.arc(X(d.key === 'c' ? n.c : n[d.key]), Z(n.z), 5, 0, 7);
       ctx.fillStyle = d.color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = css('--plotbg'); ctx.stroke();
+    } ctx.restore(); }
+    // v88: hover readout at the cursor depth
+    if (o.hover && o.hover.z >= 0 && o.hover.z <= o.zmax) {
+      const hz = o.hover.z, hy = Z(hz), wet = hz <= bz, i = Math.max(0, Math.min(nw, Math.round(hz)));
+      ctx.save(); ctx.strokeStyle = css('--fg2'); ctx.globalAlpha = 0.8; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, hy); ctx.lineTo(x1, hy); ctx.stroke(); ctx.globalAlpha = 1;
+      const t = wet ? d.val(d.arr[i]) : 'seabed', grad = wet && d.key === 'c' && i > 0 && i < nw ? (d.arr[Math.min(nw, i + 5)] - d.arr[Math.max(0, i - 5)]) / (Math.min(nw, i + 5) - Math.max(0, i - 5)) * 100 : NaN;
+      if (wet) { ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(X(d.arr[i]), hy, 4, 0, 7); ctx.fill(); }
+      ctx.font = '600 11px ' + css('--mono'); const tw = ctx.measureText(t).width + 8, ty = hy - 18 < y0 ? hy + 3 : hy - 18;
+      ctx.fillStyle = css('--legendbg'); ctx.fillRect(x1 - tw - 2, ty, tw, 15); ctx.fillStyle = css('--fg'); ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(t, x1 - 6, ty + 2);
+      if (Number.isFinite(grad)) { const g = `${grad > 0 ? '+' : ''}${grad.toFixed(1)}/100 m`; ctx.font = '10.5px ' + css('--mono'); const gw = ctx.measureText(g).width + 8; ctx.fillStyle = css('--legendbg'); ctx.fillRect(x1 - gw - 2, ty + 15, gw, 14); ctx.fillStyle = css('--muted'); ctx.fillText(g, x1 - 6, ty + 16); }
+      if (idx === 0) { const zt = `${Math.round(hz)} m`; ctx.font = '600 11px ' + css('--mono'); const zw = ctx.measureText(zt).width + 6, zy = hy - 18 < y0 ? hy + 3 : hy - 18; ctx.fillStyle = css('--legendbg'); ctx.fillRect(x0 + 2, zy, zw, 15); ctx.fillStyle = css('--fg'); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(zt, x0 + 5, zy + 2); }
+      ctx.restore();
+      layout.hover = layout.hover || { z: hz, wet, values: {} }; layout.hover.values[d.key] = wet ? d.arr[i] : NaN;
     }
   });
   // v62: name the far water when it comes from a front or eddy on the section: solid = water at the sensor, dashed = inside the feature (tone colour)
@@ -379,7 +405,8 @@ export function drawProfiles(cv, env, o) { // o: { zmax, zs, targetDepth, diag }
     ctx.fillStyle = col; ctx.fillRect(left, 1, 4, 11); ctx.fillStyle = col; ctx.fillText(txt.length > 90 ? txt.slice(0, 88) + '…' : txt, left + 8, 1, w - left - 12);
     layout.farLabel = { text: txt, w: tw };
   }
-  if (o.nodes) { ctx.fillStyle = css('--muted'); ctx.font = '10px ' + css('--mono'); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('drag points · double-click to add or delete', left, 6); }
+  if (o.nodes) { ctx.fillStyle = css('--muted'); ctx.font = '10px ' + css('--mono'); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(`drag points · double-click to add or delete${nodesBelow ? ` · ${nodesBelow} below the seabed here` : ''}`, left, 6); }
+  else if (o.note) { ctx.fillStyle = css('--muted'); ctx.font = '10px ' + css('--mono'); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(o.note, left, 6, w - left - 8); }
   return layout;
 }
 

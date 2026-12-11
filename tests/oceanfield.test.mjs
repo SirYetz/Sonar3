@@ -11,6 +11,7 @@ ok('sigma-t: UNESCO 1981 check value S 35, T 25 -> 23.3 kg/m3 (within 0.05)', Ma
 ok('sigma-t: S 35, T 5 -> 27.67 (within 0.05)', Math.abs(odvSigmaT(5, 35) - 27.67) < 0.05, odvSigmaT(5, 35));
 ok('SLD and axis: duct to 60 m, minimum at 800 m', J(odvSldAxis([0, 30, 60, 200, 800, 1500], [1520, 1521, 1522, 1505, 1490, 1500])) === J({ sld: 60, axis: 800 }));
 ok('SLD 0 when sound speed falls from the surface; no axis when the minimum is the deepest level', J(odvSldAxis([0, 50, 100], [1530, 1520, 1510])) === J({ sld: 0, axis: NaN }));
+ok('v88: SLD 0 when the speed falls from the surface and rises again only in deep water (not a layer to the seabed); the whole column when it never falls', J(odvSldAxis([0, 500, 1000, 4000], [1530, 1500, 1490, 1537])) === J({ sld: 0, axis: 1000 }) && odvSldAxis([0, 50, 100], [1500, 1501, 1502]).sld === 100);
 const V = cvgBuild(ncOpen(F('curvi/shoc_like_cdf2.nc'), { name: 's' })), I = odvLayers(V);
 ok('model file: layers include temp, salt, currents, wind stress, sound, dens, eta, seabed, sonic depth, channel; nothing derived (the file has them)', ['var:temp', 'var:salt', 'vec:u', 'vec:wind_u', 'var:sound', 'var:dens', 'var:eta', 'var:botz', 'var:sonic_depth', 'var:sound_channel'].every(k => I.layers.some(L => L.key === k)) && !I.layers.some(L => L.derived), J(I.layers.map(L => L.key)));
 ok('depth levels shallow first, from negative zc', J(I.depths.map(q => q.z)) === J([1.5, 8, 20, 40, 75, 120, 200, 300, 500, 800]));

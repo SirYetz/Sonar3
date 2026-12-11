@@ -26,7 +26,7 @@ await p.screenshot({ path: SHOT + '1_tab.png' });
 await p.setInputFiles('#nciFile', FIX + 'woa_like.nc');
 await p.waitForSelector('#nciUseOcean', { timeout: 10000 });
 const inv = await p.textContent('#nciBody');
-chk('dialog shows the inventory: variables with units, coverage, depth levels, time steps', /t_an/.test(inv) && /degrees_celsius/.test(inv) && /Coverage/.test(inv) && /Depth levels/.test(inv) && /Time steps/.test(inv) && /Jul 1955/.test(inv));
+chk('dialog shows the inventory: variables with units, coverage, depth levels, time steps', /t_an/.test(inv) && /°C/.test(inv) && /Coverage/.test(inv) && /Depth levels/.test(inv) && /Time steps/.test(inv) && /Jul 1955/.test(inv));
 await p.fill('#nciPLat', '35'); await p.fill('#nciPLon', '-20'); await p.dispatchEvent('#nciPLon', 'change'); await p.waitForTimeout(400);
 await p.waitForFunction(() => !document.getElementById('nciUseOcean').disabled, null, { timeout: 10000 });
 chk('profile preview drawn with notes', /35\.0 N 20\.0 W/.test(await p.textContent('#nciPNotes')), (await p.textContent('#nciPNotes')).slice(0, 120));

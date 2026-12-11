@@ -9,6 +9,20 @@ import { nciIdentify, nciDecodeTime, nciInSituFromPotential, nciPressureFromDept
 import { soundSpeed } from '../physics/seawater.js';
 
 const odvLow = s => (typeof s === 'string' ? s : '').toLowerCase();
+/** v88: display units, one spelling for each (metre/meters -> m, m s-1 -> m/s, degrees C -> °C, ...); unknown units are kept as written. */
+export function odvUnits(u) {
+  const t = (typeof u === 'string' ? u : '').trim(), l = t.toLowerCase().replace(/\s+/g, ' ');
+  if (!l) return '';
+  if (/^(m|metre|metres|meter|meters)$/.test(l)) return 'm';
+  if (/^(m s-1|m s\^-1|ms-1|m\/s|m\.s-1|metre\/second|meter\/second|metres per second|meters per second|m sec-1)$/.test(l)) return 'm/s';
+  if (/^(degrees? ?c|deg ?c|degc|celsius|degree_celsius|degrees_celsius|°c)$/.test(l)) return '°C';
+  if (/^(k|kelvin|degrees? ?k)$/.test(l)) return 'K';
+  if (/^(n m-2|nm-2|n\/m2|n m\^-2|n\/m\^2)$/.test(l)) return 'N/m²';
+  if (/^(m2 s-1|m2s-1|m\^2 s\^-1|m2\/s)$/.test(l)) return 'm²/s';
+  if (/^(kg m-3|kg\/m3|kgm-3|kg m\^-3)$/.test(l)) return 'kg/m³';
+  if (/^(psu|pss-78|1e-3|0\.001|ppt|g\/kg|g kg-1)$/.test(l)) return l === 'g/kg' || l === 'g kg-1' ? 'g/kg' : 'psu';
+  return t;
+}
 const odvMeta = v => ({ n: odvLow(v.name), sn: odvLow(v.attrs.standard_name), u: odvLow(v.attrs.units), ln: odvLow(v.attrs.long_name) });
 /** Palette kind for a layer: thermal | haline | speed | dense | diverging | depth | plain. */
 function odvPalette(m) {
@@ -49,14 +63,14 @@ export function odvLayers(file) {
   const layers = [], used = new Set();
   for (const p of odvPairs(onGrid)) {
     const a = ncVar(file, p.u), three = has3(a);
-    layers.push({ key: 'vec:' + p.u, label: `${p.wind ? 'Wind' + (/n ?m-2|pa/.test(odvLow(a.attrs.units)) ? ' stress' : '') : 'Current'} (${p.u}, ${p.v}): speed and direction`, units: a.attrs.units || '', kind: three ? '3d' : '2d', palette: 'speed', vars: { u: p.u, v: p.v }, vector: true });
+    layers.push({ key: 'vec:' + p.u, label: `${p.wind ? 'Wind' + (/n ?m-2|pa/.test(odvLow(a.attrs.units)) ? ' stress' : '') : 'Current'} (${p.u}, ${p.v}): speed and direction`, units: odvUnits(a.attrs.units), kind: three ? '3d' : '2d', palette: 'speed', vars: { u: p.u, v: p.v }, vector: true });
     used.add(p.u); used.add(p.v);
   }
   for (const v of onGrid) {
     if (used.has(v.name)) continue;
     const m = odvMeta(v), ln = typeof v.attrs.long_name === 'string' ? v.attrs.long_name : '';
     const isBed = id.bathy && id.bathy.name === v.name;
-    layers.push({ key: 'var:' + v.name, label: isBed ? `Seabed depth (${v.name}, shown positive down)` : `${v.name}${ln && odvLow(ln) !== m.n ? ' - ' + ln : ''}`, units: typeof v.attrs.units === 'string' ? v.attrs.units : '', kind: has3(v) ? '3d' : '2d', palette: odvPalette(m), vars: { v: v.name }, bed: isBed ? (id.bathy.sign || 0) : null });
+    layers.push({ key: 'var:' + v.name, label: isBed ? `Seabed depth (${v.name}, shown positive down)` : `${v.name}${ln && odvLow(ln) !== m.n ? ' - ' + ln : ''}`, units: odvUnits(v.attrs.units), kind: has3(v) ? '3d' : '2d', palette: odvPalette(m), vars: { v: v.name }, bed: isBed ? (id.bathy.sign || 0) : null });
   }
   // derived from temperature and salinity when the file does not carry them
   const T = id.T[0], S = id.S[0];
@@ -77,7 +91,7 @@ export function odvLayers(file) {
     depths = raw.map((z, k) => ({ k, z: up ? -z : z })).filter(q => Number.isFinite(q.z)).sort((a, b) => a.z - b.z);
   }
   const times = [];
-  if (id.time) { const tv = ncVar(file, id.time), vals = Array.from(ncRead(file, id.time).data); vals.forEach((x, i) => times.push({ index: i, iso: nciDecodeTime(x, tv.attrs.units, tv.attrs.calendar).iso || String(x) })); }
+  if (id.time) { const tv = ncVar(file, id.time), vals = Array.from(ncRead(file, id.time).data); vals.forEach((x, i) => { const d = nciDecodeTime(x, tv.attrs.units, tv.attrs.calendar); times.push({ index: i, iso: d.iso || String(x), ms: d.ms }); }); }
   return { id, layers, depths, times, note: '' };
 }
 
@@ -112,7 +126,8 @@ export function odvSldAxis(z, c) {
   const P = z.map((d, i) => [d, c[i]]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
   if (P.length < 2) return { sld: NaN, axis: NaN };
   let sld = 0; for (let i = 1; i < P.length - 1; i++) if (P[i][1] >= P[i - 1][1] && P[i][1] > P[i + 1][1]) { sld = P[i][0]; break; }
-  if (!sld && P[P.length - 1][1] >= P[P.length - 2][1]) sld = P[P.length - 1][0];
+  // the whole column is the layer only when the speed never falls with depth (v88: a deep rise after a fall is not a layer)
+  if (!sld && P.every((p, i) => !i || p[1] >= P[i - 1][1])) sld = P[P.length - 1][0];
   let mi = 0; for (let i = 1; i < P.length; i++) if (P[i][1] < P[mi][1]) mi = i;
   return { sld, axis: mi === 0 || mi === P.length - 1 ? NaN : P[mi][0] };
 }
@@ -174,7 +189,7 @@ export function odvSlice(file, info, L, t, k, stride = 1) {
 /** Reads the column at regular cell (a, b) needs. */
 export function odvColumnReqs(file, info, a, b, t) {
   const id = info.id, names = [id.T[0] && id.T[0].name, id.S[0] && id.S[0].name, id.c[0] && id.c[0].name, ...info.layers.filter(L => !L.derived).flatMap(L => odvNames(L))].filter(Boolean).filter((x, i, arr) => arr.indexOf(x) === i);
-  return names.map(n => { const v = ncVar(file, n), sel = {}; v.dims.forEach((d, q) => { sel[d] = d === id.latDim ? [a, 1, 1] : d === id.lonDim ? [b, 1, 1] : d === id.timeDim ? [Math.min(t, (v.shape[q] || 1) - 1), 1, 1] : d === id.zDim ? [0, v.shape[q], 1] : [0, 1, 1]; }); return { name: n, sel }; });
+  return names.map(n => { const v = ncVar(file, n), sel = {}; v.dims.forEach((d, q) => { sel[d] = d === id.latDim ? [a, 1, 1] : d === id.lonDim ? [b, 1, 1] : d === id.timeDim ? [Math.max(0, Math.min(t, (v.shape[q] || odvAxisLen(file, d) || 1) - 1)), 1, 1] : d === id.zDim ? [0, v.shape[q] || odvAxisLen(file, d), 1] : [0, 1, 1]; }); return { name: n, sel }; });
 }
 /**
  * The water column at regular cell (a, b), time t: { lat, lon, z[] (m, shallow first), T[], S[], c[] (file sound speed or computed), cSource,

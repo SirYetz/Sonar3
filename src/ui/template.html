@@ -69,15 +69,15 @@ select { font-family: var(--body); }
 .center { display:flex; flex-direction:column; gap:12px; min-width:0; }
 .bar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 .bar label { font-size:12px; color:var(--fg2); display:flex; gap:6px; align-items:center; margin-left:8px; }
-.plotrow { display:grid; grid-template-columns: minmax(0,1fr); gap:8px; grid-template-areas: 'tabs' 'main' 'rtabs' 'ssp'; }
-@media (min-width: 1250px) { .plotrow { grid-template-columns: minmax(0,1fr) 330px; grid-template-areas: 'tabs rtabs' 'main ssp'; } }
-#tabsbar { grid-area: tabs; } #rtabs { grid-area: rtabs; align-content:start; } #main { grid-area: main; } #ssp { grid-area: ssp; }
+.plotrow { display:grid; grid-template-columns: minmax(0,1fr); gap:8px; grid-template-areas: 'tabs' 'main' 'cbrow' 'rtabs' 'ssp'; }
+@media (min-width: 1250px) { .plotrow { grid-template-columns: minmax(0,1fr) 330px; grid-template-areas: 'tabs rtabs' 'main ssp' 'cbrow .'; } }
+#tabsbar { grid-area: tabs; } #rtabs { grid-area: rtabs; align-content:start; } #main { grid-area: main; } #ssp { grid-area: ssp; } .plotrow .cbrow { grid-area: cbrow; margin-top:-2px; }
 #rtabs button { padding:5px 8px; font-size:12px; }
 canvas { display:block; width:100%; background:var(--panel); border:1px solid var(--line); border-radius:6px; }
 #main, #ssp { height: clamp(340px, 52vh, 540px); cursor: crosshair; }
 #ssp { cursor: default; }
-.plotrow.big { grid-template-columns:minmax(0,1fr); grid-template-areas:'tabs' 'rtabs' 'main' 'ssp'; } .plotrow.big #ssp { height: clamp(460px, 72vh, 760px); }
-@media (min-width: 1250px) { .plotrow.big { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:'tabs rtabs' 'main main' 'ssp ssp'; } }
+.plotrow.big { grid-template-columns:minmax(0,1fr); grid-template-areas:'tabs' 'rtabs' 'main' 'cbrow' 'ssp'; } .plotrow.big #ssp { height: clamp(460px, 72vh, 760px); }
+@media (min-width: 1250px) { .plotrow.big { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:'tabs rtabs' 'main main' 'cbrow cbrow' 'ssp ssp'; } }
 .cbrow { display:grid; grid-template-columns: minmax(180px, 360px) 1fr; gap:14px; align-items:start; }
 @media (max-width: 700px) { .cbrow { grid-template-columns: 1fr; } }
 #cbar { height:34px; border:0; background:transparent; }
@@ -351,16 +351,16 @@ ul.engKey { margin:0; padding:0 12px 10px; list-style:none; display:grid; grid-t
 .plotrow.cmp #cmpInfo { display:flex; grid-area:cmp; flex-wrap:wrap; gap:4px 12px; align-items:center; font-size:12px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 10px; }
 #cmpInfo .cmpAB { flex:1 1 320px; min-width:0; } #cmpInfo .cmpAB div { overflow-wrap:anywhere; } #cmpInfo .cmpDiff { color:var(--accent); font-weight:600; } #cmpInfo button { padding:3px 9px; font-size:12px; }
 .plotrow.cmp #mainA { display:block; grid-area:mainA; } .plotrow.cmp.cmpD #diffWrap { display:block; grid-area:diff; } #diff { height:clamp(240px, 34vh, 380px); width:100%; display:block; } #cbarD { height:28px; width:min(360px, 100%); display:block; }
-.plotrow.cmp, .plotrow.cmp.big { grid-template-columns:minmax(0,1fr); grid-template-areas:'tabs' 'cmp' 'mainA' 'main' 'diff' 'rtabs' 'ssp'; }
-@media (min-width: 1000px) { .plotrow.cmp, .plotrow.cmp.big { grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-areas:'tabs tabs' 'cmp cmp' 'mainA main' 'diff diff' 'rtabs rtabs' 'ssp ssp'; } }
+.plotrow.cmp, .plotrow.cmp.big { grid-template-columns:minmax(0,1fr); grid-template-areas:'tabs' 'cmp' 'mainA' 'main' 'cbrow' 'diff' 'rtabs' 'ssp'; }
+@media (min-width: 1000px) { .plotrow.cmp, .plotrow.cmp.big { grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-areas:'tabs tabs' 'cmp cmp' 'mainA main' 'cbrow cbrow' 'diff diff' 'rtabs rtabs' 'ssp ssp'; } }
 #mainA, .plotrow.cmp #main { height: clamp(300px, 46vh, 500px); width:100%; }
 #tabsbar #pinA { padding:4px 10px; font-size:12px; }
 #printFoot { display:none; }
 html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f4; --line:#b8b8b8; --fg:#000000; --fg2:#1a1a1a; --muted:#3c3c3c; --accent:#0b4a2a; --plotbg:#ffffff; --grid:rgba(0,0,0,.14); --axis:#404040; --seabed:#bdbdbd; --seabed-line:#303030; --sonar:#000000; --tgt:#0b2a8a; --c1:#000000; --c2:#0b2a8a; --cT:#000000; --cS:#0b5a2a; --cC:#0b2a8a; --ray0:#5a5a5a; --ray1:#0b2a8a; --ray2:#0b5a2a; --ray3:#000000; --legendbg:rgba(255,255,255,.9); --warm:#0b5a2a; --cold:#0b2a8a; --fdata:#4a4a4a; --fbtext:#ffffff; --divmid:#e8e8e8; --warnbg:#eeeeee; color-scheme: light; }
 @media print { html:root:not([data-never]) { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f4; --line:#b8b8b8; --fg:#000000; --fg2:#1a1a1a; --muted:#3c3c3c; --accent:#0b4a2a; --plotbg:#ffffff; --grid:rgba(0,0,0,.14); --axis:#404040; --seabed:#bdbdbd; --seabed-line:#303030; --sonar:#000000; --tgt:#0b2a8a; --c1:#000000; --c2:#0b2a8a; --cT:#000000; --cS:#0b5a2a; --cC:#0b2a8a; --ray0:#5a5a5a; --ray1:#0b2a8a; --ray2:#0b5a2a; --ray3:#000000; --legendbg:rgba(255,255,255,.9); --warm:#0b5a2a; --cold:#0b2a8a; --fdata:#4a4a4a; --fbtext:#ffffff; --divmid:#e8e8e8; --warnbg:#eeeeee; color-scheme: light; } #printFoot { display:block; font:11px/1.4 system-ui,sans-serif; color:#000; border-top:1px solid #999; margin-top:8px; padding-top:4px; } #sfChecks, #cmpInfo button, #pinA, .sfWarn, .card .sfSpread button { display:none !important; } .plotrow.cmp #cmpInfo { display:block; }
-  .plotrow.cmp { grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important; grid-template-areas:'cmp cmp' 'mainA main' 'diff diff' !important; } .plotrow.cmp #ssp { display:none; } }
+  .plotrow.cmp { grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important; grid-template-areas:'cmp cmp' 'mainA main' 'cbrow cbrow' 'diff diff' !important; } .plotrow.cmp #ssp { display:none; } }
 @media print { header, #controls, #viewHint, #secBanner, #tabsbar, #rtabs, #fqBar, .gdHelpBtn, #secExport { display:none !important; } .layout { display:block; } body { padding:0; }
-  #main, #ssp { height:420px; } .plotrow { grid-template-columns:minmax(0,1fr) 300px !important; grid-template-areas:'main ssp' !important; } canvas { break-inside:avoid; } }
+  #main, #ssp { height:420px; } .plotrow { grid-template-columns:minmax(0,1fr) 300px !important; grid-template-areas:'main ssp' 'cbrow cbrow' !important; } canvas { break-inside:avoid; } }
 </style>
 <header>
   <h1>Sonar <span>TDA</span></h1>
@@ -395,10 +395,10 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
       <div id="cmpInfo" role="group" aria-label="Compare A and B"></div>
       <canvas id="mainA" aria-label="Range-depth plot A (pinned)"></canvas>
       <canvas id="main" aria-label="Range-depth plot"></canvas>
+      <div class="cbrow"><canvas id="cbar" aria-hidden="true"></canvas><div id="hover"></div></div>
       <div id="diffWrap"><canvas id="diff" aria-label="Difference B minus A"></canvas><canvas id="cbarD" aria-hidden="true"></canvas></div>
       <canvas id="ssp" aria-label="Side panel chart"></canvas>
     </div>
-    <div class="cbrow"><canvas id="cbar" aria-hidden="true"></canvas><div id="hover"></div></div>
     <div id="sfAssume" class="secview"></div><div id="sfChecks" class="secview" hidden role="status"></div>
     <div class="lower"><div class="charts"><canvas id="fqPlot" hidden aria-label="Detection range against frequency"></canvas><canvas id="pd" aria-label="Probability of detection versus range"></canvas><canvas id="lvl" aria-label="Echo, reverberation and noise levels versus range"></canvas></div><div id="readout"></div></div><div id="printFoot" class="secview"></div>
     <section id="planView" hidden>

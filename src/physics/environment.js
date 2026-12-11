@@ -392,3 +392,35 @@ export function profileDiagnostics(env) {
   // Sonic layer depth (SLD): depth of the first sound-speed maximum, else 0
   return { axisDepth: minI * dz, axisSpeed: c[minI], surfaceSpeed: c[0], sonicLayerDepth: ductDepth };
 }
+
+/**
+ * v88: the numbers an operator reads off a sound-speed profile. z[] (m, shallow first) and c[] (m/s; NaN = no data) down to `bottom` (m; levels
+ * below it are ignored). Returns { sld, layerMax, blg, blgTo, axis, axisSpeed, critical, excess, deficit, seabedSpeed, n }:
+ * - sld: sonic layer depth, the first sound-speed maximum below the surface (0 = no surface layer; profileDiagnostics' rule).
+ * - layerMax: the highest sound speed from the surface to the SLD (the surface value when there is no layer).
+ * - blg: below-layer gradient, m/s per 100 m, the mean gradient over the 100 m below the SLD (less when the seabed is closer: blgTo is the depth
+ *   it was taken to). Negative = speed falling below the layer (the usual case: a shadow zone forms under the layer). NaN without a layer.
+ * - axis / axisSpeed: the sound-speed minimum below the layer (NaN when the minimum is at the seabed: no channel in this water).
+ * - critical: critical depth, the depth below the minimum at which the sound speed climbs back to layerMax (linear between levels), or NaN when
+ *   it never does above the seabed. excess = bottom - critical (depth excess: room for convergence zones / a full deep channel); deficit = layerMax
+ *   minus the speed at the seabed when there is no critical depth (how far short the deep water falls).
+ * - seabedSpeed: the sound speed at the deepest level with data (at or above the seabed).
+ */
+export function sspMetrics(z, c, bottom = Infinity) {
+  const P = [];
+  for (let i = 0; i < z.length; i++) if (Number.isFinite(z[i]) && Number.isFinite(c[i]) && z[i] <= bottom + 1e-6) P.push([z[i], c[i]]);
+  const out = { sld: NaN, layerMax: NaN, blg: NaN, blgTo: NaN, axis: NaN, axisSpeed: NaN, critical: NaN, excess: NaN, deficit: NaN, seabedSpeed: NaN, n: P.length };
+  if (P.length < 2) { if (P.length) { out.seabedSpeed = P[0][1]; out.layerMax = P[0][1]; } return out; }
+  const at = d => { if (d <= P[0][0]) return P[0][1]; for (let i = 1; i < P.length; i++) if (d <= P[i][0]) { const f = (d - P[i - 1][0]) / ((P[i][0] - P[i - 1][0]) || 1); return P[i - 1][1] + f * (P[i][1] - P[i - 1][1]); } return P[P.length - 1][1]; };
+  let si = -1; for (let i = 1; i < P.length - 1; i++) if (P[i][1] >= P[i - 1][1] && P[i][1] > P[i + 1][1]) { si = i; break; }
+  out.sld = si > 0 ? P[si][0] : 0;
+  out.layerMax = si > 0 ? Math.max(...P.slice(0, si + 1).map(p => p[1])) : P[0][1];
+  const zb = P[P.length - 1][0]; out.seabedSpeed = P[P.length - 1][1];
+  if (si > 0 && zb > out.sld) { const to = Math.min(out.sld + 100, zb); out.blgTo = to; out.blg = (at(to) - at(out.sld)) / (to - out.sld) * 100; }
+  let mi = Math.max(0, si); for (let i = mi; i < P.length; i++) if (P[i][1] < P[mi][1]) mi = i;
+  if (mi > 0 && mi < P.length - 1) { out.axis = P[mi][0]; out.axisSpeed = P[mi][1]; }
+  for (let i = mi + 1; i < P.length; i++) if (P[i][1] >= out.layerMax) { const [z0, c0] = P[i - 1], [z1, c1] = P[i]; out.critical = c1 === c0 ? z1 : z0 + (out.layerMax - c0) / (c1 - c0) * (z1 - z0); break; }
+  const zBed = Number.isFinite(bottom) ? bottom : zb;
+  if (Number.isFinite(out.critical)) out.excess = zBed - out.critical; else out.deficit = out.layerMax - out.seabedSpeed;
+  return out;
+}
