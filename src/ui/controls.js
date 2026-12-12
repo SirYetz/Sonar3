@@ -136,7 +136,7 @@ const fmt = (v, step) => { if (typeof v !== 'number') return v; const d = step &
 export function buildControls(root, state, onChange, onAction) {
   const rows = [];
   for (const sec of SCHEMA) {
-    const d = document.createElement('details'); d.className = 'sec'; d.open = !!sec.open;
+    const d = document.createElement('details'); d.className = 'sec'; d.open = !!sec.open; d.dataset.rail = sec.id;
     d.innerHTML = `<summary>${sec.title}</summary>`;
     const body = document.createElement('div'); body.className = 'secbody'; d.appendChild(body);
     for (const it of sec.items) {

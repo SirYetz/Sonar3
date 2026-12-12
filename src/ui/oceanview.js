@@ -20,6 +20,7 @@ import { bpkCoast, bpkZAt, bpkCovers } from '../data/bathypack.js';
 const OVW_CSS = `
 #ovwView { display:flex; flex-direction:column; gap:8px; min-width:0; } #ovwView[hidden] { display:none; }
 #ovwView .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+#ovwView [hidden] { display:none !important; }
 #ovwView .ovwBody { display:grid; grid-template-columns:minmax(0,1fr) 460px; gap:8px; align-items:start; }
 @media (max-width: 1000px) { #ovwView .ovwBody { grid-template-columns:minmax(0,1fr); } }
 #ovwView .ovwMapCard { position:relative; padding:6px; } #ovwView .ovwZoom { position:absolute; top:12px; right:12px; display:flex; gap:4px; align-items:center; z-index:2; } #ovwView .ovwZoom button { padding:2px 9px; font-size:14px; min-width:30px; } #ovwView .ovwZoom span { font:11px var(--mono); background:var(--panel); padding:1px 5px; border-radius:4px; } #ovwMap { width:100%; height:min(58vh, 700px); display:block; cursor:crosshair; touch-action:none; }
@@ -497,7 +498,7 @@ export function createOceanView(ctx) {
     ctx.open3d(() => spec, { view: 'oblique' });
   }
   return {
-    show() { setup(); $('ovwView').hidden = false; requestAnimationFrame(() => { if (O.slice) draw(); if (O.col) drawProf(O.col); else clearProf(); }); },
+    show() { setup(); $('ovwView').hidden = false; try { const G = window.__sonarTDA && window.__sonarTDA.guide; if (G && G.addHelp) G.addHelp(); } catch (e) { /* guide not ready */ } requestAnimationFrame(() => { if (O.slice) draw(); if (O.col) drawProf(O.col); else clearProf(); }); },
     hide() { if (ready) $('ovwView').hidden = true; },
     openBlob, useBuiltin,
     info: () => ({ zoom: O.zoom, loaded: !!O.file, name: O.name, src: O.src, layers: O.info ? O.info.layers.map(L => L.key) : [], layer: O.layer && O.layer.key, k: O.k, t: O.t, depths: O.info ? O.info.depths : [], slice: O.slice ? { nLat: O.slice.nLat, nLon: O.slice.nLon, range: O.slice.range, wet: O.slice.wet, stride: O.slice.stride } : null, col: O.col ? { lat: O.col.lat, lon: O.col.lon, sld: O.col.sld, axis: O.col.axis, bottom: O.col.bottom, wet: O.col.wetLevels, met: O.col.met, T0: O.col.T.find(Number.isFinite) } : null, range: O.range, scaleMode: O.scaleMode, timeText: $('ovwTimeBig') ? $('ovwTimeBig').textContent + ' | ' + $('ovwTimeSub').textContent : '', profHover: O.profL ? O.profL.hover : null, mapSig: O.slice ? Array.from(O.slice.v).filter(Number.isFinite).slice(0, 40).map(v => Math.round(v * 1000)).join() : '', ship: O.ship, sub: O.sub, lazy: !!O.lazy, msg: $('ovwMsg') ? $('ovwMsg').textContent : '' }),

@@ -134,7 +134,7 @@ export function createFieldLog(ctx) {
   function setup() {
     const host = $('controls'); if (!host || $('flBox')) return;
     if (!$('flStyle')) { const st = document.createElement('style'); st.id = 'flStyle'; st.textContent = FL_CSS; document.head.appendChild(st); }
-    const d = document.createElement('details'); d.className = 'sec'; d.id = 'flSec';
+    const d = document.createElement('details'); d.className = 'sec'; d.id = 'flSec'; d.dataset.rail = 'fieldlog';
     d.innerHTML = `<summary>Field log</summary><div class="secbody" id="flBox">
       <div class="hint">Log the prediction for this picture, then add what was actually observed. Kept in this browser; export to keep it.</div>
       <div class="btnrow"><button type="button" id="flAdd">Log this picture</button><button type="button" id="flCsv">Export CSV</button><button type="button" id="flHtml">Export table</button><button type="button" id="flLoad">Load CSV…</button><input type="file" id="flFile" accept=".csv,text/csv,text/plain" hidden><button type="button" id="flClear">Clear…</button></div>

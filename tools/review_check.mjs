@@ -32,7 +32,7 @@ const own = { id: 'own', name: 'Own ship', side: 'blue', kind: 'surface', x: 0, 
 
 // 4. Reset restores the lab boxes, so the old values are not written back.
 { const p = await mk(); await settle(p); await p.click('#viewSwitch button[data-v="scenario"]'); await p.waitForTimeout(1500); await p.click('#planTabs button[data-t="wpn"]');
-  await p.fill('#labSeeds', '55'); await p.dispatchEvent('#labSeeds', 'change'); await p.click('#reset'); await p.waitForTimeout(800);
+  await p.fill('#labSeeds', '55'); await p.dispatchEvent('#labSeeds', 'change'); await p.click('#fileMenu > summary'); await p.click('#reset'); await p.click('#reset'); await p.waitForTimeout(800);
   const v = await p.evaluate(() => [document.getElementById('labSeeds').value, window.__sonarTDA.state.lab.seeds]); chk('Reset puts the lab seeds box back to the default', v[0] === String(v[1]), v.join()); await p.close(); }
 
 // 5. Loading a scenario while the plan is open syncs the plan bar; units change redraws the plan.

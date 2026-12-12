@@ -49,7 +49,7 @@ export function createCastImport(ctx) {
   function setup() {
     const host = $('controls'); if (!host || $('ciBox')) return;
     if (!$('ciStyle')) { const st = document.createElement('style'); st.id = 'ciStyle'; st.textContent = CI_CSS; document.head.appendChild(st); }
-    const d = document.createElement('details'); d.className = 'sec'; d.id = 'ciSec';
+    const d = document.createElement('details'); d.className = 'sec'; d.id = 'ciSec'; d.dataset.rail = 'xbt';
     d.innerHTML = `<summary>Import a cast (XBT)</summary><div class="secbody" id="ciBox">
       <textarea id="ciText" spellcheck="false" aria-label="Pasted cast: a JJVV BATHY message, or CSV or CNV text" placeholder="Paste a JJVV (BATHY) message, or CSV / CNV text"></textarea>
       <div class="btnrow"><button type="button" id="ciRead">Read</button><button type="button" id="ciOpen">Open file…</button><input type="file" id="ciFile" accept=".txt,.csv,.cnv,.svp,.edf,.asc,.dat,text/*" hidden><button type="button" id="ciUse" disabled>Use this profile</button></div>

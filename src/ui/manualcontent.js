@@ -395,7 +395,7 @@ const MNC_P4 = [
       { h: 'Reading the map' },
       { ul: ['**Depth contours** every 200, 500, 1000 … 6000 m. The **200 m** line is roughly the shelf break: inside it, shallow-water acoustics (lesson 1.8); outside, the slope and deep water.', '**Maritime zones** (Marine Regions): the 12 nm territorial sea, 24 nm contiguous zone, EEZ limits and boundaries, and joint regimes or overlapping claims. They are the zones as claimed, for orientation, not an official position.', '**Names**: seas, islands, countries, towns and ports, placed so they do not overlap; zoom in for more.', '**Section line**: where the Section view is looking, from the sensor along its bearing.'] },
       { h: 'Your own areas' },
-      { p: 'Exercise, danger, firing and submarine areas are not supplied with the tool: add the ones in your orders or notices. **Draw area** (click the corners), **Type positions** (one corner per line) or **Import file…** (GeoJSON, KML, or a CSV of name, latitude, longitude). They are saved in the scenario file and drawn on the Scenario map too.' },
+      { p: 'Exercise, danger, firing and submarine areas are not supplied with the tool: add the ones in your orders or notices. **Draw area** (click the corners), **Type positions** (one corner per line) or **Import areas…** (GeoJSON, KML, or a CSV of name, latitude, longitude). They are saved in the scenario file and drawn on the Scenario map too.' },
       { warn: 'Nothing on the World map is for navigation: the seabed, zones and names are for planning and training.' },
       { guide: 'scenario.worldmap', t: 'World map and the built-in seabed in the guide' },
     ],

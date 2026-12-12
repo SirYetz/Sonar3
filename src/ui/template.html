@@ -260,6 +260,18 @@ button.plnPrimary { background:var(--accent); color:var(--bg); border-color:var(
 .center.ovw .plotrow, .center.ovw .cbrow, .center.ovw .lower, .center.ovw .secview, .center.ovw #secBanner, .center.ovw #fqBar, .center.ovw #fqPlot, .center.ovw #slowHint { display:none !important; }
 body.ovwMode #controls { display:none; } body.ovwMode .layout { grid-template-columns:minmax(0,1fr); }
 body.engMode:not(.engRail) #controls { display:none; } body.engMode:not(.engRail) .layout { grid-template-columns:minmax(0,1fr); }
+/* v90: each view shows the left-column groups it uses. Section (full app): everything but the scenario name and notes (File menu, Scenario view).
+   Scenario: the shared environment and detection settings, name and notes; each unit's own sonar is set in Units. Planner: no column (it uses the
+   units and the shared environment; a chip names it). Engagement "Environment": terrain, water, seabed, noise, XBT only. The Section-only app
+   (body.secOnly, no Scenario view) keeps every group. */
+body.secMode:not(.secOnly) #controls details.sec[data-rail=files] { display:none; }
+body.scnMode #controls details.sec:is([data-rail=sonar],[data-rail=target],[data-rail=view],[data-rail=fieldlog]) { display:none; }
+body:not(.scnMode) #railNote { display:none; }
+body.plnMode #controls { display:none; } body.plnMode .layout { grid-template-columns:minmax(0,1fr); }
+body.engMode.engRail #controls details.sec:not([data-rail=area],[data-rail=ocean],[data-rail=rangedep],[data-rail=bathy],[data-rail=noise],[data-rail=xbt]) { display:none; }
+#railNote { padding:8px 14px 2px; font-size:12px; color:var(--fg2); }
+.plnEnv { font-size:12px; padding:4px 10px; border:1px solid var(--line); border-radius:14px; color:var(--fg2); margin-left:6px; } .plnEnv a { color:var(--accent); }
+#fileToast { position:fixed; top:58px; right:16px; z-index:85; max-width:360px; background:var(--panel); border:1px solid var(--accent); border-radius:8px; padding:8px 12px; font-size:13px; box-shadow:0 6px 18px rgba(0,0,0,.2); }
 #engView { display:flex; flex-direction:column; gap:8px; min-width:0; } #engView[hidden] { display:none; }
 #engTop { display:flex; flex-direction:column; gap:6px; position:sticky; top:0; z-index:5; background:var(--bg); padding:4px 0 0; }
 #engBar, #engBar2 { gap:6px 8px; } #engBar label, #engBar2 label { margin-left:0; } .engSep { width:6px; }
@@ -361,18 +373,44 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
   .plotrow.cmp { grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important; grid-template-areas:'cmp cmp' 'mainA main' 'cbrow cbrow' 'diff diff' !important; } .plotrow.cmp #ssp { display:none; } }
 @media print { header, #controls, #viewHint, #secBanner, #tabsbar, #rtabs, #fqBar, .gdHelpBtn, #secExport { display:none !important; } .layout { display:block; } body { padding:0; }
   #main, #ssp { height:420px; } .plotrow { grid-template-columns:minmax(0,1fr) 300px !important; grid-template-areas:'main ssp' 'cbrow cbrow' !important; } canvas { break-inside:avoid; } }
+
+/* v90 header menus: File, Help and settings drop down from the header */
+.hdrMenus { display:flex; gap:6px; align-items:center; }
+.hdrMenu { position:relative; } .hdrMenu > summary { list-style:none; cursor:pointer; padding:6px 12px; border:1px solid var(--line); border-radius:6px; background:var(--panel); font:500 13.5px var(--body); letter-spacing:0; text-transform:none; color:var(--fg); user-select:none; display:block; }
+.hdrMenu > summary::-webkit-details-marker { display:none; } .hdrMenu > summary::after, .hdrMenu[open] > summary::after { content:' \25BE'; font:11px var(--body); color:var(--fg2); } .hdrMenu[open] > summary::after { content:' \25B4'; } .hdrMenu[open] > summary { border-color:var(--accent); }
+.hdrMenu .hmBody { position:absolute; right:0; top:calc(100% + 4px); z-index:80; min-width:250px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.25); padding:6px; display:flex; flex-direction:column; gap:2px; }
+.hdrMenu .hmBody > button { display:block; width:100%; text-align:left; border:0; background:transparent; padding:6px 10px; border-radius:5px; font-size:13.5px; }
+.hdrMenu .hmBody > button:hover, .hdrMenu .hmBody > button:focus-visible { background:var(--accent); color:var(--bg); } .hdrMenu .hmBody > button:hover small, .hdrMenu .hmBody > button:focus-visible small { color:var(--bg); }
+.hdrMenu .hmBody b { font-weight:600; display:block; } .hdrMenu .hmBody small { display:block; color:var(--fg2); font-size:11.5px; }
+.hdrMenu .hmBody hr { border:0; border-top:1px solid var(--line); margin:4px 2px; } .hdrMenu .hmRow { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:6px 10px; font-size:13px; }
+.hdrMenu .hmBody > button.armed { background:var(--tgt); color:#fff; }
+#secShow .secShowBody label { display:flex; gap:6px; align-items:center; padding:4px 2px; white-space:nowrap; }
+#tabs::before { content:"Plot"; font-size:12px; color:var(--fg2); margin-right:4px; align-self:center; }
+button.linkBtn { background:none; border:0; color:var(--accent); text-decoration:underline; padding:4px 2px; }
 </style>
 <header>
   <h1>Sonar <span>TDA</span></h1>
   <span id="status" role="status">Starting…</span>
   <div class="bar" id="viewSwitch" role="group" aria-label="Workspace view"><button type="button" data-v="section" aria-pressed="true" title="Range-depth section: what the sensor unit's sonar hears toward the target unit">Section</button><button type="button" data-v="scenario" aria-pressed="false" title="Build the situation on the map: units, sensors and buoys, ocean, coverage, weapons and the scenario clock">Scenario</button><button type="button" data-v="ocean" aria-pressed="false" title="Ocean data: look into an ocean file (or the built-in ocean): fields by depth and time, the water column at any point, ship and submarine for a section">Ocean data</button><button type="button" data-v="planner" aria-pressed="false" title="Fleet force planner: let the offline solver propose plans for your forces">Planner</button><button type="button" data-v="engage" aria-pressed="false" title="Living engagements: watch a scripted, simulated submarine engagement play out">Engagement</button></div>
   <span class="spacer"></span>
-  <button type="button" id="mnBtn" title="Training manual: from first principles to fluent use, with exercises, model answers and a PDF download">Manual</button><button type="button" id="gdBtn" title="User guide: every feature explained, guided tours, keyboard shortcuts">Guide</button><button type="button" id="ckBtn" title="Check the model: textbook cases run live against the app's own code, the full reference validation and the model card. Not a black box.">Check the model</button>
-  <button type="button" id="demoBtn" title="Demonstrations: living engagements to watch, and ready-made planner set-ups" aria-label="Demonstrations">Demo<span class="hlg">nstration</span>s</button>
-  <button type="button" id="reset" title="Reset to defaults" aria-label="Reset to defaults">Reset<span class="hlg"> to defaults</span></button>
-  <span id="themeHost"></span><button type="button" id="aboutBtn" title="About this tool: name, version and credit">About</button>
+  <span class="hdrMenus" id="hdrMenus">
+  <details class="hdrMenu" id="fileMenu"><summary title="New, open and save scenarios; reset">File</summary><div class="hmBody" role="menu" aria-label="File" id="fileMenuBody">
+    <button type="button" id="reset" role="menuitem" title="Reset everything to the defaults, including display settings (asks you to confirm)"><b>Reset to defaults</b><small>everything, display settings too (asks first)</small></button></div></details>
+  <button type="button" id="demoBtn" title="Demonstrations: living engagements to watch, and ready-made planner set-ups" aria-label="Demonstrations">Demos</button>
+  <details class="hdrMenu" id="helpMenu"><summary title="Guide, manual, model checks, shortcuts, about">Help</summary><div class="hmBody" role="menu" aria-label="Help">
+    <button type="button" id="gdBtn" title="User guide: every feature explained, guided tours, keyboard shortcuts" role="menuitem"><b>Guide</b><small>every feature, guided tours</small></button>
+    <button type="button" id="mnBtn" title="Training manual: from first principles to fluent use, with exercises, model answers and a PDF download" role="menuitem"><b>Manual</b><small>training course with exercises</small></button>
+    <button type="button" id="ckBtn" title="Check the model: textbook cases run live against the app's own code, the full reference validation and the model card. Not a black box." role="menuitem"><b>Check the model</b><small>textbook checks, validation, model card</small></button>
+    <button type="button" id="kbBtn" role="menuitem"><b>Keyboard and mouse</b><small>shortcuts</small></button>
+    <button type="button" id="aboutBtn" role="menuitem" title="About this tool: name, version and credit"><b>About Sonar TDA</b><small>version and credit</small></button></div></details>
+  <details class="hdrMenu hmRight" id="setMenu"><summary title="Settings: theme, range units, classification bar" aria-label="Settings">&#9881;</summary><div class="hmBody" role="menu" aria-label="Settings">
+    <div class="hmRow"><span>Theme</span><span id="themeHost"></span></div>
+    <label class="hmRow" for="hmUnits"><span>Underwater range</span><select id="hmUnits"><option value="kyd">kiloyards</option><option value="km">kilometres</option><option value="nm">nautical miles</option></select></label>
+    <button type="button" id="clsEdit" role="menuitem"><b>Classification bar…</b><small>text, colour, bottom bar</small></button></div></details>
+  </span>
 </header>
 <div id="viewHint" class="viewHint" aria-live="polite"></div>
+<div id="fileToast" role="status" hidden></div>
 <div class="layout">
   <aside id="controls" aria-label="Parameters"></aside>
   <main class="center">
@@ -381,7 +419,7 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
     <div id="fqBar" hidden role="group" aria-label="Frequency shown"></div>
     <div class="plotrow" id="plotRow">
       <div class="bar" id="tabsbar"><div class="bar" id="tabs" role="group" aria-label="Plot layer"></div>
-        <label><input type="checkbox" id="showRays" checked> Ray paths</label><label title="Mark where this section crosses a front or an eddy (map features, the Range dependence group, or a strong sound speed gradient in an imported gridded ocean)"><input type="checkbox" id="showFeat" checked> Show fronts &amp; eddies</label><label title="Hatch where the model is least trustworthy: shadow zones (no ray reaches; the level is the assumed leakage and is not reciprocal). See the Model validity card and Check both directions."><input type="checkbox" id="showLim" checked> Model limits</label>
+        <details id="secShow" class="mapLayers"><summary title="What to draw over the plot: ray paths, fronts and eddies, model limits">Show</summary><div class="mlBody secShowBody"><label><input type="checkbox" id="showRays" checked> Ray paths</label><label title="Mark where this section crosses a front or an eddy (map features, the Range dependence group, or a strong sound speed gradient in an imported gridded ocean)"><input type="checkbox" id="showFeat" checked> Show fronts &amp; eddies</label><label title="Hatch where the model is least trustworthy: shadow zones (no ray reaches; the level is the assumed leakage and is not reciprocal). See the Model validity card and Check both directions."><input type="checkbox" id="showLim" checked> Model limits</label></div></details>
         <button type="button" id="sec3d" title="See this Section in 3D: the seabed, the units at depth and the Section standing as a curtain along its bearing">3D</button>
         <button type="button" id="secFanBtn" title="Work out this Section on every bearing round the sensor: detection range by bearing, a small section for each, and the fan in 3D">Every bearing…</button>
         <details id="secExport" class="mapLayers"><summary title="Save or print the Section with the classification bar">Export</summary><div class="mlBody"><button type="button" id="secPng">Picture (PNG)</button><button type="button" id="secBrief">Brief (HTML)</button><button type="button" id="secPrint">Print…</button><button type="button" id="secDiag" title="A data file with everything needed to reproduce this Section exactly: the scenario (with any imported water and seabed), the numbers behind every plot, the settings and the app version. Send it with a picture when something looks wrong.">Diagnostic data (JSON)</button><label title="Black, dark blue, dark green and grey with line styles on a light background: readable under red light. Print always uses these colours."><input type="checkbox" id="sfPrintSafe" checked> Print-safe colours (PNG)</label>
@@ -402,7 +440,7 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
     <div id="sfAssume" class="secview"></div><div id="sfChecks" class="secview" hidden role="status"></div>
     <div class="lower"><div class="charts"><canvas id="fqPlot" hidden aria-label="Detection range against frequency"></canvas><canvas id="pd" aria-label="Probability of detection versus range"></canvas><canvas id="lvl" aria-label="Echo, reverberation and noise levels versus range"></canvas></div><div id="readout"></div></div><div id="printFoot" class="secview"></div>
     <section id="planView" hidden>
-      <div id="planTop"><div class="bar" id="planBar">
+      <div id="planTop"><div class="bar" id="planBar"><span id="plnEnv" class="plnEnv" hidden title="The Planner uses each unit's own sonar and this shared environment">Environment: <span id="plnEnvText"></span> · <a href="#" id="plnEnvGo">change in Scenario</a></span>
         <label class="scnOnly" title="Colour the map with what the sensor unit's sonar detects (or the force coverage of every sensor on your side)">Coverage <select id="planLayer"><option value="none">None</option><option value="pd1">Passive PD (1-way), sensor unit</option><option value="pd2">Active PD (2-way), sensor unit</option><option value="tl">Transmission loss, sensor unit</option><option value="cover">Force coverage, all your sensors</option></select></label>
         <details id="mapLayers" class="mapLayers"><summary title="Seabed shading, range rings, military symbols">Map layers</summary><div class="mlBody">
           <label><input type="checkbox" id="planBathy"> Seabed shading and depth contours</label>

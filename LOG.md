@@ -1338,3 +1338,32 @@ The user asked to keep this round to fixes and adjustments. These come back afte
   - engage_check (frame gap 167 ms), section_standalone_check (self-check 53-107 ms): load-dependent; both pass run alone (seed scans were running).
   All six pass on rerun; checks.test, verify_check, feedback88_check pass on the final build.
 - Published v89: full app 1797007097-1752, Section-only 1797007099-f82c.
+
+## 2026-12-12 layout audit (no code change)
+- Full audit of every view, menu and dialog (both apps, 1366 and 1920 px) plus Guide/tour/help links: doc "Sonar TDA layout audit" (https://claude.ai/artifact/SoiCQxMCD2gD8FtGhfQTQn). Duplicates confirmed in code: Scenario-panel demo picker vs header Demos; New scenario vs Reset; left-rail Sonar/Target vs Units "Sonar of this unit" (Scenario); two "Check a file". Gaps: Ocean data has no ? help; Tactics ? opens Briefing. Mock-ups (real app rearranged): header File/Demos/Help/settings, Scenario rail environment-only, Planner without rail, compact Section toolbar. Awaiting the user's ticks before building.
+
+## v90 (2026-12-12): housekeeping, from the layout audit (user ticked everything but D+)
+- Header: File / Demos / Help / settings menus (src/ui/hdrmenus.js; details drop-downs holding the existing buttons, same ids). File: New scenario,
+  Open file, Save to file, Save in this browser, Copy as text, Reset to defaults (now asks first, like New scenario). Help: Guide, Manual, Check the
+  model, Keyboard and mouse, About. Settings: theme, underwater range units, Classification bar. Header 42 px tall at 1366 px with room to spare.
+- Scenario panel: demo picker removed (header Demos does it); renamed "Scenario name and notes" (name, briefing, browser slots, paste box). File
+  messages also show in a note under the header (#fileToast), since the panel is not on every view.
+- Left column per view (template CSS, body classes secMode/scnMode/plnMode, details data-rail): Section full app: all but name and notes;
+  Scenario: shared environment + detection + reverberation + name and notes, with a note that each unit's sonar is set under Units; Planner: no
+  column, an environment chip "change in Scenario"; Engagement "Settings rail" -> "Environment" (terrain, water, seabed, noise, XBT only). The
+  Section-only page (body.secOnly) keeps every group.
+- Section: plot buttons with short names (TL, PD passive, PD active, SE passive, SE active, Sound speed, Delta speed; full name on hover) after a
+  "Plot" label; Ray paths / fronts & eddies / Model limits in a "Show" menu. Level-chart legend overlap fixed. World map "Import file..." -> "Import
+  areas...". The import panel's "Check a file" now opens the Ocean data tab's file check.
+- Help: "?" on the Ocean data toolbar, time bar and water column; Tactics tab help -> Tactics article. Guide articles reworded (files, demos,
+  reset, manual, theme, about, plots, engagement view, ocean data time/zoom/colours/readouts, units); First look tour: File, Demos, Help, Show the
+  working stops; Build tour ending; manual "Import areas...". New tools/uiref_check.mjs: help targets, tour targets, every header-menu and Section
+  toolbar control named in the Guide, File > X phrases, retired names absent from Guide/tours/Manual.
+- Build: ui/hdrmenus added to the build order (the first build silently left it out: worth a build-time guard later).
+- v90 full suite (134 files): 130 clean first time. Fixed: guide_check (focus after closing the Guide now returns to the Help menu button: a
+  closed <details> still lays out its contents in Chromium, so the test is "is the menu closed", not offsetParent; menu items hand focus back to
+  the menu button when nothing else took it; rail help key for "Scenario name and notes"); feedback87_check found a real bug: the File menu closed
+  on New scenario's first press (the button rewrites its label, detaching the clicked node, which read as a click outside), so it could not be
+  confirmed; demo_check and section_standalone_check updated for the Demos menu and the theme switch in the settings menu. All rerun and pass;
+  uiref_check 17, guide_check 54, layout_check 37, guide.test 136. Build guard: an imported module missing from the build list now fails the build.
+- Published v90: full app 1797034680-abab, Section-only 1797034681-ddb8.

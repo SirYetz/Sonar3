@@ -39,6 +39,7 @@ import { modelSelfCheck } from '../physics/selfcheck.js';
 import { saveSetStamp } from './save.js';
 import { createWorking, wkCompute } from './working.js';
 import { createCheckModel } from './checkmodel.js';
+import { setupHeaderMenus } from './hdrmenus.js';
 import { SF_LABELS_DEFAULT, sfLabelsClean, sfDtg, sfDtgClean, sfSspAuto, sfFooterParts, sfInputWarnings, sfValidityTags, sfAssumptions, SF_LAYER_DZ, SF_FOM_DB, sfTargetDz, sfPerturbOcean, sfSpread, sfSpreadText, sfCombos, sfSnapshot, sfDiffInputs, sfDiffField, SF_PRINT_DASH, sfBarPrintText } from './secfield.js';
 import { drawSetPalette, drawPalette, layerColor } from './draw.js';
 const QUALITY = { draft: { nRays: 600, nr: 300, nz: 150 }, standard: { nRays: 1500, nr: 500, nz: 220 }, fine: { nRays: 3200, nr: 800, nz: 320 } };
@@ -476,6 +477,9 @@ function setView(v) {
   document.querySelector('.center').classList.toggle('eng', v === 'engage'); document.body.classList.toggle('engMode', v === 'engage'); if ($('engView')) $('engView').hidden = v !== 'engage';
   document.querySelector('.center').classList.toggle('ovw', v === 'ocean'); document.body.classList.toggle('ovwMode', v === 'ocean'); if (ovw) { if (v === 'ocean') ovw.show(); else ovw.hide(); }
   document.querySelectorAll('#viewSwitch button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+  // v90: each view shows the left-column groups it uses (template CSS: secMode / scnMode / plnMode)
+  document.body.classList.toggle('secMode', v === 'section'); document.body.classList.toggle('scnMode', v === 'scenario'); document.body.classList.toggle('plnMode', v === 'planner');
+  if (v === 'planner') plnEnvChip();
   syncBanner();
   if (v !== 'engage') eng.hide();
   if (v === 'ocean') { plan.hide(); return; }
@@ -485,7 +489,9 @@ function setView(v) {
     recompute();
   }
 }
-$('secBack').addEventListener('click', clearSection); $('secToPlan').addEventListener('click', () => setView('scenario'));
+// v90: the Planner has no left column; this chip names the shared environment and links to where it is set
+function plnEnvChip() { const c = $('plnEnv'); if (!c) return; let t = ''; try { t = [sfxSspNow(), sfxBottomText(), sfxBathyText()].filter(Boolean).join(' · '); } catch (e) { t = ''; } $('plnEnvText').textContent = t || 'shared with the Scenario'; c.hidden = false; }
+$('secBack').addEventListener('click', clearSection); if ($('plnEnvGo')) $('plnEnvGo').addEventListener('click', e => { e.preventDefault(); setView('scenario'); }); $('secToPlan').addEventListener('click', () => setView('scenario'));
 // v88: with an imported gridded ocean the water at the sensor comes from the grid, not from the editable profile points (they are only the
 // fallback profile), so the points are not drawn over it
 const pointsMode = () => state.ocean.mode === 'points' && !activeOceanGrid(state.area);
@@ -1176,9 +1182,6 @@ function setupScenarioPanel(syncTabs, syncSide) {
   const KEY = 'sonarTDA.scenarios', DEMO_SCENARIOS = APP_DEMOS, ENGAGE_DEMOS = APP_ENG_DEMOS;
   const root = document.createElement('details'); root.className = 'sec';
   root.innerHTML = `<summary>Scenario</summary><div class="secbody">
-    <div class="row"><label for="demoSel">Demonstrations</label><select id="demoSel">${DEMO_SCENARIOS.map(d => `<option value="${d.key}">${d.label}</option>`).join('')}</select></div>
-    <div class="hint" id="demoBlurb"></div>
-    <div class="btnrow"><button type="button" id="demoLoad" title="Replace the current settings with this demonstration and open the Planner">Load demonstration</button></div>
     <div class="btnrow scnNewRow"><button type="button" id="scnNew" title="Start again from a clean scenario: the default water and seabed, one blue ship and one red submarine; the name, briefing, plans and orders are cleared. Display units, view settings and the classification are kept. Asks you to confirm.">New scenario</button><span class="hint" id="scnNewHint"></span></div>
     <div class="row"><label for="scnName">Name</label><input id="scnName" type="text" maxlength="60" placeholder="e.g. Winter duct, VDS at 100 m"></div>
     <div class="row"><label for="scnBrief">Briefing notes</label><textarea id="scnBrief" rows="4" maxlength="4000" placeholder="Situation, mission, threat, rules of engagement… shown on the Engagement Briefing tab and saved with the scenario"></textarea></div>
@@ -1187,10 +1190,18 @@ function setupScenarioPanel(syncTabs, syncSide) {
     <div class="row"><label for="scnText">Paste scenario JSON</label><textarea id="scnText" rows="4" spellcheck="false"></textarea></div>
     <div class="btnrow"><button type="button" id="scnLoad">Load pasted</button><button type="button" id="scnOpen">Open file…</button><input type="file" id="scnFile" accept=".json,application/json" hidden></div>
     <div id="scnMsg" class="hint" role="status"></div></div>`;
-  $('controls').prepend(root);
-  const msg = t => { $('scnMsg').textContent = t; };
-  const blurb = () => { const d = DEMO_SCENARIOS.find(q => q.key === $('demoSel').value); $('demoBlurb').textContent = d ? d.blurb : ''; };
-  $('demoSel').addEventListener('change', blurb); blurb();
+  $('controls').prepend(root); root.dataset.rail = 'files';
+  { const n = document.createElement('div'); n.id = 'railNote'; n.innerHTML = '<b>Shared by every view:</b> the area, water, seabed, noise and detection settings. Each unit\'s own sonar is set on the right, under Units.'; $('controls').prepend(n); }
+  root.querySelector('summary').textContent = 'Scenario name and notes';
+  // v90: the file actions live in the header File menu (same buttons, same ids), above Reset; the panel keeps the name, the briefing notes,
+  // the scenarios saved in this browser and the paste box. A note on screen echoes each file message, since the panel is not shown in every view.
+  { const fm = $('fileMenuBody'), rs = $('reset'), mv = (id, label, sub) => { const b = $(id); if (!b) return; b.setAttribute('role', 'menuitem'); b.innerHTML = `<b>${label}</b><small>${sub}</small>`; fm.insertBefore(b, rs); };
+    mv('scnNew', 'New scenario', 'default water and seabed, one ship, one submarine (asks first)'); mv('scnOpen', 'Open file…', 'a scenario saved as a file'); fm.insertBefore($('scnFile'), rs);
+    mv('scnDl', 'Save to file', 'download the scenario as a file'); mv('scnSave', 'Save in this browser', 'listed under Scenario name and notes'); mv('scnCopy', 'Copy as text', 'the scenario as JSON, to paste elsewhere');
+    fm.insertBefore(document.createElement('hr'), rs);
+    const nr = root.querySelector('.scnNewRow'); if (nr && !nr.querySelector('button')) nr.remove(); }
+  let toastT = 0;
+  const msg = t => { $('scnMsg').textContent = t; const n = $('fileToast'); if (n && t) { n.textContent = t; n.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { n.hidden = true; }, 5000); } };
   // Demonstrations menu: the living engagements first (they open the Engagement view ready to play), then the Planner set-ups (new Planner missions).
   const loadPlannerDemo = key => { const doc = typeof demoScenario === 'function' ? demoScenario(key) : null; if (!doc) return; if (apply(JSON.stringify(doc))) { $('scnName').value = doc.name; setView('planner'); } };
   if (!DEMO_SCENARIOS.length) root.querySelectorAll('#demoSel, #demoBlurb, #demoLoad').forEach(e => { const row = e.closest('.row, .btnrow') || e; row.hidden = true; });
@@ -1202,19 +1213,19 @@ function setupScenarioPanel(syncTabs, syncSide) {
   const closeMenu = () => { menu.hidden = true; $('demoBtn').setAttribute('aria-expanded', 'false'); };
   const openMenu = () => { const r = $('demoBtn').getBoundingClientRect(); menu.hidden = false; const w = menu.offsetWidth; menu.style.top = (window.scrollY + r.bottom + 6) + 'px'; menu.style.left = Math.max(8, Math.min(window.scrollX + r.right - w, window.scrollX + document.documentElement.clientWidth - w - 8)) + 'px'; $('demoBtn').setAttribute('aria-expanded', 'true'); const b = menu.querySelector('button'); if (b) b.focus(); };
   $('demoBtn').setAttribute('aria-haspopup', 'menu'); $('demoBtn').setAttribute('aria-expanded', 'false');
-  $('demoBtn').addEventListener('click', e => { e.stopPropagation(); root.open = true; if (menu.hidden) openMenu(); else closeMenu(); });
-  menu.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; closeMenu(); if (b.dataset.eng) { setView('engage'); eng.loadDemo(b.dataset.eng); } else if (b.dataset.pln) { $('demoSel').value = b.dataset.pln; blurb(); loadPlannerDemo(b.dataset.pln); } });
+  $('demoBtn').addEventListener('click', e => { e.stopPropagation(); if (menu.hidden) openMenu(); else closeMenu(); });
+  menu.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; closeMenu(); if (b.dataset.eng) { setView('engage'); eng.loadDemo(b.dataset.eng); } else if (b.dataset.pln) loadPlannerDemo(b.dataset.pln); });
   menu.addEventListener('keydown', e => { const bs = [...menu.querySelectorAll('button')], i = bs.indexOf(document.activeElement); if (e.key === 'Escape') { closeMenu(); $('demoBtn').focus(); } else if (e.key === 'ArrowDown') { e.preventDefault(); bs[(i + 1) % bs.length].focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); } });
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== $('demoBtn')) closeMenu(); });
   }
-  $('demoLoad').addEventListener('click', () => loadPlannerDemo($('demoSel').value));
   /* v87: briefing notes (saved in state.briefing) and New scenario (two-step confirm, no browser dialog) */
   $('scnBrief').addEventListener('input', () => { state.briefing = { text: $('scnBrief').value.slice(0, 4000) }; if (eng && eng.briefChanged) eng.briefChanged(); });
   $('scnName').addEventListener('input', () => { state._scnName = $('scnName').value.trim(); if (eng && eng.briefChanged) eng.briefChanged(); });
   let newArmed = 0;
   $('scnNew').addEventListener('click', () => {
-    if (Date.now() - newArmed > 5000) { newArmed = Date.now(); $('scnNew').textContent = 'Confirm: start a new scenario'; $('scnNewHint').textContent = 'This replaces what is on screen. Save it first if you want to keep it.'; setTimeout(() => { if (Date.now() - newArmed >= 4900) { $('scnNew').textContent = 'New scenario'; $('scnNewHint').textContent = ''; } }, 5000); return; }
-    newArmed = 0; $('scnNew').textContent = 'New scenario'; $('scnNewHint').textContent = '';
+    const B = $('scnNew'), lab = '<b>New scenario</b><small>default water and seabed, one ship, one submarine (asks first)</small>';
+    if (Date.now() - newArmed > 5000) { newArmed = Date.now(); B.classList.add('armed'); B.innerHTML = '<b>Confirm: start a new scenario</b><small>replaces what is on screen; save it first to keep it</small>'; setTimeout(() => { if (Date.now() - newArmed >= 4900) { B.classList.remove('armed'); B.innerHTML = lab; } }, 5000); return; }
+    newArmed = 0; B.classList.remove('armed'); B.innerHTML = lab;
     const f = freshState(), keep = { view: state.view, units: state.units, classification: state.classification, exportLabels: state.exportLabels };
     const doc = JSON.parse(serializeScenario({ ...f, ...keep }, '')); if (apply(JSON.stringify(doc))) { $('scnName').value = ''; $('scnBrief').value = ''; state._scnName = ''; msg('New scenario: the default water and seabed, one blue ship and one red submarine. Name it, add a briefing, place units.'); }
   });
@@ -1261,12 +1272,12 @@ function setupScenarioPanel(syncTabs, syncSide) {
   $('scnDl').addEventListener('click', () => {
     try {
       saveGeneratedFile(nameOf().replace(/[^\w.-]+/g, '_') + '.json', serializeScenario(savedState(), nameOf()), 'application/json')
-        .then(r => msg(r === 'saved' ? 'Scenario file saved.' : r === 'declined' ? 'Save cancelled.' : r === 'unavailable' ? 'Saving files is not available here: use Copy JSON instead.' : 'Download started. If nothing happens, use Copy JSON instead.'));
-    } catch (e) { msg('Download is not available here. Use Copy JSON.'); }
+        .then(r => msg(r === 'saved' ? 'Scenario file saved.' : r === 'declined' ? 'Save cancelled.' : r === 'unavailable' ? 'Saving files is not available here: use File > Copy as text instead.' : 'Download started. If nothing happens, use Copy JSON instead.'));
+    } catch (e) { msg('Download is not available here. Use File > Copy as text.'); }
   });
   $('scnSave').addEventListener('click', () => {
     const o = slots(); o[nameOf()] = serializeScenario(savedState(), nameOf());
-    msg(putSlots(o) ? `Saved "${nameOf()}" in this browser.` : 'This browser blocked local storage. Use Copy JSON instead.'); renderSlots();
+    msg(putSlots(o) ? `Saved "${nameOf()}" in this browser.` : 'This browser blocked local storage. Use File > Copy as text instead.'); renderSlots();
   });
   $('scnLoad').addEventListener('click', () => { if ($('scnText').value.trim()) apply($('scnText').value); else msg('Paste scenario JSON into the box first.'); });
   $('scnOpen').addEventListener('click', () => $('scnFile').click());
@@ -1308,6 +1319,11 @@ function init() {
     const cls = sfxStampPrint ? { ...state.classification, textColor: sfBarPrintText(state.classification.color) } : state.classification;
     return clsbStampFile(fn, data, mime, cls);
   });
+  if (!document.querySelector('#viewSwitch [data-v="scenario"]')) document.body.classList.add('secOnly');
+  document.body.classList.toggle('secMode', viewMode === 'section');
+  // v90: one file check, in the Ocean data tab; the import panel's button goes there (the panel's own report stays for drag-in files and tests)
+  if ($('nciCheck') && $('ovwCheck')) $('nciCheck').addEventListener('click', e => { e.stopImmediatePropagation(); e.preventDefault(); setView('ocean'); setTimeout(() => $('ovwCheck').click(), 60); }, true);
+  setupHeaderMenus({ $, openGuide: l => window.__sonarTDA.guide.open(l), classBar: { open: () => classBar && classBar.open() }, getUnits: () => (state.units && state.units.underwater) || 'kyd', setUnits: v => { const s = $('c_units_underwater'); if (s) { s.value = v; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); } } });
   createThemeToggle($('themeHost'), () => { if (result && viewMode === 'section') render(); if (viewMode === 'scenario' || viewMode === 'planner') plan.redraw(); });
   splash = createSplash({ edition: APP_FULL ? '' : 'Section edition' });
   if ($('aboutBtn')) $('aboutBtn').addEventListener('click', () => splash.show(false));
@@ -1328,7 +1344,7 @@ function init() {
   // layer tabs
   const tabs = $('tabs');
   Object.entries(LAYERS).forEach(([k, L]) => {
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = L.label; b.dataset.k = k;
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = L.short || L.label; b.title = L.label; b.setAttribute('aria-label', L.label); b.dataset.k = k;
     b.addEventListener('click', () => { state.view.layer = k; syncTabs(); if (result) render(); });
     tabs.appendChild(b);
   });
@@ -1341,6 +1357,11 @@ function init() {
   $('showRays').addEventListener('change', e => { state.view.showRays = e.target.checked; if (result) render(); });
   const syncTabs = () => tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === state.view.layer)));
   syncTabs();
+  let resetArmed = 0; const resetLab = '<b>Reset to defaults</b><small>everything, display settings too (asks first)</small>';
+  $('reset').addEventListener('click', e => {
+    const B = $('reset'); if (Date.now() - resetArmed > 5000) { resetArmed = Date.now(); B.classList.add('armed'); B.innerHTML = '<b>Confirm: reset everything</b><small>scenario, settings and display go back to the defaults</small>'; e.stopImmediatePropagation(); setTimeout(() => { if (Date.now() - resetArmed >= 4900) { B.classList.remove('armed'); B.innerHTML = resetLab; } }, 5000); }
+    else { resetArmed = 0; B.classList.remove('armed'); B.innerHTML = resetLab; }
+  });
   $('reset').addEventListener('click', () => { if (engSec) engSec.drop(); Object.assign(state, freshState()); sfxClamp = null; sfxSyncLabels(); $('showFeat').checked = true; $('showLim').checked = true; fqSyncBox(); plan.roleUI(); state._secBearing = null; state._clock = null; state._trails = null; state._clockStart = null; state._det = null; plan.resetDet && plan.resetDet(); syncBanner(); setUnits(state.units); cache = {}; sweep = null; syncSide(); syncMode(); state.target.marker = null; $('showRays').checked = true; syncTabs(); plan.labToUI && plan.labToUI(); plan.syncControls && plan.syncControls(); plan.syncOcean && plan.syncOcean(); plan.loadPlanner && plan.loadPlanner(null); eng.loadSection(state.engagement); if (viewMode !== 'engage') recompute(); });
   document.querySelectorAll('#viewSwitch button').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
   const main = $('main');

@@ -258,6 +258,18 @@ button.plnPrimary { background:var(--accent); color:var(--bg); border-color:var(
 .center.ovw .plotrow, .center.ovw .cbrow, .center.ovw .lower, .center.ovw .secview, .center.ovw #secBanner, .center.ovw #fqBar, .center.ovw #fqPlot, .center.ovw #slowHint { display:none !important; }
 body.ovwMode #controls { display:none; } body.ovwMode .layout { grid-template-columns:minmax(0,1fr); }
 body.engMode:not(.engRail) #controls { display:none; } body.engMode:not(.engRail) .layout { grid-template-columns:minmax(0,1fr); }
+/* v90: each view shows the left-column groups it uses. Section (full app): everything but the scenario name and notes (File menu, Scenario view).
+   Scenario: the shared environment and detection settings, name and notes; each unit's own sonar is set in Units. Planner: no column (it uses the
+   units and the shared environment; a chip names it). Engagement "Environment": terrain, water, seabed, noise, XBT only. The Section-only app
+   (body.secOnly, no Scenario view) keeps every group. */
+body.secMode:not(.secOnly) #controls details.sec[data-rail=files] { display:none; }
+body.scnMode #controls details.sec:is([data-rail=sonar],[data-rail=target],[data-rail=view],[data-rail=fieldlog]) { display:none; }
+body:not(.scnMode) #railNote { display:none; }
+body.plnMode #controls { display:none; } body.plnMode .layout { grid-template-columns:minmax(0,1fr); }
+body.engMode.engRail #controls details.sec:not([data-rail=area],[data-rail=ocean],[data-rail=rangedep],[data-rail=bathy],[data-rail=noise],[data-rail=xbt]) { display:none; }
+#railNote { padding:8px 14px 2px; font-size:12px; color:var(--fg2); }
+.plnEnv { font-size:12px; padding:4px 10px; border:1px solid var(--line); border-radius:14px; color:var(--fg2); margin-left:6px; } .plnEnv a { color:var(--accent); }
+#fileToast { position:fixed; top:58px; right:16px; z-index:85; max-width:360px; background:var(--panel); border:1px solid var(--accent); border-radius:8px; padding:8px 12px; font-size:13px; box-shadow:0 6px 18px rgba(0,0,0,.2); }
 #engView { display:flex; flex-direction:column; gap:8px; min-width:0; } #engView[hidden] { display:none; }
 #engTop { display:flex; flex-direction:column; gap:6px; position:sticky; top:0; z-index:5; background:var(--bg); padding:4px 0 0; }
 #engBar, #engBar2 { gap:6px 8px; } #engBar label, #engBar2 label { margin-left:0; } .engSep { width:6px; }
@@ -359,18 +371,44 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
   .plotrow.cmp { grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important; grid-template-areas:'cmp cmp' 'mainA main' 'cbrow cbrow' 'diff diff' !important; } .plotrow.cmp #ssp { display:none; } }
 @media print { header, #controls, #viewHint, #secBanner, #tabsbar, #rtabs, #fqBar, .gdHelpBtn, #secExport { display:none !important; } .layout { display:block; } body { padding:0; }
   #main, #ssp { height:420px; } .plotrow { grid-template-columns:minmax(0,1fr) 300px !important; grid-template-areas:'main ssp' 'cbrow cbrow' !important; } canvas { break-inside:avoid; } }
+
+/* v90 header menus: File, Help and settings drop down from the header */
+.hdrMenus { display:flex; gap:6px; align-items:center; }
+.hdrMenu { position:relative; } .hdrMenu > summary { list-style:none; cursor:pointer; padding:6px 12px; border:1px solid var(--line); border-radius:6px; background:var(--panel); font:500 13.5px var(--body); letter-spacing:0; text-transform:none; color:var(--fg); user-select:none; display:block; }
+.hdrMenu > summary::-webkit-details-marker { display:none; } .hdrMenu > summary::after, .hdrMenu[open] > summary::after { content:' \25BE'; font:11px var(--body); color:var(--fg2); } .hdrMenu[open] > summary::after { content:' \25B4'; } .hdrMenu[open] > summary { border-color:var(--accent); }
+.hdrMenu .hmBody { position:absolute; right:0; top:calc(100% + 4px); z-index:80; min-width:250px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.25); padding:6px; display:flex; flex-direction:column; gap:2px; }
+.hdrMenu .hmBody > button { display:block; width:100%; text-align:left; border:0; background:transparent; padding:6px 10px; border-radius:5px; font-size:13.5px; }
+.hdrMenu .hmBody > button:hover, .hdrMenu .hmBody > button:focus-visible { background:var(--accent); color:var(--bg); } .hdrMenu .hmBody > button:hover small, .hdrMenu .hmBody > button:focus-visible small { color:var(--bg); }
+.hdrMenu .hmBody b { font-weight:600; display:block; } .hdrMenu .hmBody small { display:block; color:var(--fg2); font-size:11.5px; }
+.hdrMenu .hmBody hr { border:0; border-top:1px solid var(--line); margin:4px 2px; } .hdrMenu .hmRow { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:6px 10px; font-size:13px; }
+.hdrMenu .hmBody > button.armed { background:var(--tgt); color:#fff; }
+#secShow .secShowBody label { display:flex; gap:6px; align-items:center; padding:4px 2px; white-space:nowrap; }
+#tabs::before { content:"Plot"; font-size:12px; color:var(--fg2); margin-right:4px; align-self:center; }
+button.linkBtn { background:none; border:0; color:var(--accent); text-decoration:underline; padding:4px 2px; }
 </style>
 <header>
   <h1>Sonar <span>TDA</span></h1>
   <span id="status" role="status">Starting…</span>
   <div class="bar" id="viewSwitch" role="group" aria-label="Workspace view"><button type="button" data-v="section" aria-pressed="true" title="Range-depth section: what the sensor unit's sonar hears toward the target unit">Section</button><button type="button" data-v="scenario" aria-pressed="false" title="Build the situation on the map: units, sensors and buoys, ocean, coverage, weapons and the scenario clock">Scenario</button><button type="button" data-v="ocean" aria-pressed="false" title="Ocean data: look into an ocean file (or the built-in ocean): fields by depth and time, the water column at any point, ship and submarine for a section">Ocean data</button><button type="button" data-v="planner" aria-pressed="false" title="Fleet force planner: let the offline solver propose plans for your forces">Planner</button><button type="button" data-v="engage" aria-pressed="false" title="Living engagements: watch a scripted, simulated submarine engagement play out">Engagement</button></div>
   <span class="spacer"></span>
-  <button type="button" id="mnBtn" title="Training manual: from first principles to fluent use, with exercises, model answers and a PDF download">Manual</button><button type="button" id="gdBtn" title="User guide: every feature explained, guided tours, keyboard shortcuts">Guide</button><button type="button" id="ckBtn" title="Check the model: textbook cases run live against the app's own code, the full reference validation and the model card. Not a black box.">Check the model</button>
-  <button type="button" id="demoBtn" title="Demonstrations: living engagements to watch, and ready-made planner set-ups" aria-label="Demonstrations">Demo<span class="hlg">nstration</span>s</button>
-  <button type="button" id="reset" title="Reset to defaults" aria-label="Reset to defaults">Reset<span class="hlg"> to defaults</span></button>
-  <span id="themeHost"></span><button type="button" id="aboutBtn" title="About this tool: name, version and credit">About</button>
+  <span class="hdrMenus" id="hdrMenus">
+  <details class="hdrMenu" id="fileMenu"><summary title="New, open and save scenarios; reset">File</summary><div class="hmBody" role="menu" aria-label="File" id="fileMenuBody">
+    <button type="button" id="reset" role="menuitem" title="Reset everything to the defaults, including display settings (asks you to confirm)"><b>Reset to defaults</b><small>everything, display settings too (asks first)</small></button></div></details>
+  <button type="button" id="demoBtn" title="Demonstrations: living engagements to watch, and ready-made planner set-ups" aria-label="Demonstrations">Demos</button>
+  <details class="hdrMenu" id="helpMenu"><summary title="Guide, manual, model checks, shortcuts, about">Help</summary><div class="hmBody" role="menu" aria-label="Help">
+    <button type="button" id="gdBtn" title="User guide: every feature explained, guided tours, keyboard shortcuts" role="menuitem"><b>Guide</b><small>every feature, guided tours</small></button>
+    <button type="button" id="mnBtn" title="Training manual: from first principles to fluent use, with exercises, model answers and a PDF download" role="menuitem"><b>Manual</b><small>training course with exercises</small></button>
+    <button type="button" id="ckBtn" title="Check the model: textbook cases run live against the app's own code, the full reference validation and the model card. Not a black box." role="menuitem"><b>Check the model</b><small>textbook checks, validation, model card</small></button>
+    <button type="button" id="kbBtn" role="menuitem"><b>Keyboard and mouse</b><small>shortcuts</small></button>
+    <button type="button" id="aboutBtn" role="menuitem" title="About this tool: name, version and credit"><b>About Sonar TDA</b><small>version and credit</small></button></div></details>
+  <details class="hdrMenu hmRight" id="setMenu"><summary title="Settings: theme, range units, classification bar" aria-label="Settings">&#9881;</summary><div class="hmBody" role="menu" aria-label="Settings">
+    <div class="hmRow"><span>Theme</span><span id="themeHost"></span></div>
+    <label class="hmRow" for="hmUnits"><span>Underwater range</span><select id="hmUnits"><option value="kyd">kiloyards</option><option value="km">kilometres</option><option value="nm">nautical miles</option></select></label>
+    <button type="button" id="clsEdit" role="menuitem"><b>Classification bar…</b><small>text, colour, bottom bar</small></button></div></details>
+  </span>
 </header>
 <div id="viewHint" class="viewHint" aria-live="polite"></div>
+<div id="fileToast" role="status" hidden></div>
 <div class="layout">
   <aside id="controls" aria-label="Parameters"></aside>
   <main class="center">
@@ -379,7 +417,7 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
     <div id="fqBar" hidden role="group" aria-label="Frequency shown"></div>
     <div class="plotrow" id="plotRow">
       <div class="bar" id="tabsbar"><div class="bar" id="tabs" role="group" aria-label="Plot layer"></div>
-        <label><input type="checkbox" id="showRays" checked> Ray paths</label><label title="Mark where this section crosses a front or an eddy (map features, the Range dependence group, or a strong sound speed gradient in an imported gridded ocean)"><input type="checkbox" id="showFeat" checked> Show fronts &amp; eddies</label><label title="Hatch where the model is least trustworthy: shadow zones (no ray reaches; the level is the assumed leakage and is not reciprocal). See the Model validity card and Check both directions."><input type="checkbox" id="showLim" checked> Model limits</label>
+        <details id="secShow" class="mapLayers"><summary title="What to draw over the plot: ray paths, fronts and eddies, model limits">Show</summary><div class="mlBody secShowBody"><label><input type="checkbox" id="showRays" checked> Ray paths</label><label title="Mark where this section crosses a front or an eddy (map features, the Range dependence group, or a strong sound speed gradient in an imported gridded ocean)"><input type="checkbox" id="showFeat" checked> Show fronts &amp; eddies</label><label title="Hatch where the model is least trustworthy: shadow zones (no ray reaches; the level is the assumed leakage and is not reciprocal). See the Model validity card and Check both directions."><input type="checkbox" id="showLim" checked> Model limits</label></div></details>
         <button type="button" id="sec3d" title="See this Section in 3D: the seabed, the units at depth and the Section standing as a curtain along its bearing">3D</button>
         <button type="button" id="secFanBtn" title="Work out this Section on every bearing round the sensor: detection range by bearing, a small section for each, and the fan in 3D">Every bearing…</button>
         <details id="secExport" class="mapLayers"><summary title="Save or print the Section with the classification bar">Export</summary><div class="mlBody"><button type="button" id="secPng">Picture (PNG)</button><button type="button" id="secBrief">Brief (HTML)</button><button type="button" id="secPrint">Print…</button><button type="button" id="secDiag" title="A data file with everything needed to reproduce this Section exactly: the scenario (with any imported water and seabed), the numbers behind every plot, the settings and the app version. Send it with a picture when something looks wrong.">Diagnostic data (JSON)</button><label title="Black, dark blue, dark green and grey with line styles on a light background: readable under red light. Print always uses these colours."><input type="checkbox" id="sfPrintSafe" checked> Print-safe colours (PNG)</label>
@@ -400,7 +438,7 @@ html:root[data-palette="print"] { --bg:#ffffff; --panel:#ffffff; --panel2:#f4f4f
     <div id="sfAssume" class="secview"></div><div id="sfChecks" class="secview" hidden role="status"></div>
     <div class="lower"><div class="charts"><canvas id="fqPlot" hidden aria-label="Detection range against frequency"></canvas><canvas id="pd" aria-label="Probability of detection versus range"></canvas><canvas id="lvl" aria-label="Echo, reverberation and noise levels versus range"></canvas></div><div id="readout"></div></div><div id="printFoot" class="secview"></div>
     <section id="planView" hidden>
-      <div id="planTop"><div class="bar" id="planBar">
+      <div id="planTop"><div class="bar" id="planBar"><span id="plnEnv" class="plnEnv" hidden title="The Planner uses each unit's own sonar and this shared environment">Environment: <span id="plnEnvText"></span> · <a href="#" id="plnEnvGo">change in Scenario</a></span>
         <label class="scnOnly" title="Colour the map with what the sensor unit's sonar detects (or the force coverage of every sensor on your side)">Coverage <select id="planLayer"><option value="none">None</option><option value="pd1">Passive PD (1-way), sensor unit</option><option value="pd2">Active PD (2-way), sensor unit</option><option value="tl">Transmission loss, sensor unit</option><option value="cover">Force coverage, all your sensors</option></select></label>
         <details id="mapLayers" class="mapLayers"><summary title="Seabed shading, range rings, military symbols">Map layers</summary><div class="mlBody">
           <label><input type="checkbox" id="planBathy"> Seabed shading and depth contours</label>
@@ -19567,7 +19605,7 @@ function createEngageUI(ctx) {
       <label title="What the submarine believes: its own contact picture"><input type="checkbox" id="engRedPic"> Show red's picture</label>
       <label title="Lines from each sensor that reported a contact in the last 5 minutes to the contact (dashed passive, solid active, dotted intercept); the contact's label names the newest one"><input type="checkbox" id="engDetLines" checked> Detection lines</label>
       <label title="Draw units and contacts as APP-6A / NATO military symbols; with truth off, contacts take their affiliation from blue's classification (POSSUB LOW unknown, POSSUB HIGH / PROBSUB hostile)"><input type="checkbox" id="engMilSym"> Mil symbols</label>
-      <button type="button" id="engRail" aria-pressed="false" title="Show the settings rail (scenario files, units)">Settings rail</button>
+      <button type="button" id="engRail" aria-pressed="false" title="Show the shared environment beside the map: terrain, water column, seabed, noise, XBT cast">Environment</button>
       <span id="engSim" class="hint" role="status"></span>
     </div>
     <div id="engTimeWrap"><canvas id="engTime" aria-label="Time bar: click or drag to jump; ticks are events (taller ticks are key events)"></canvas><div id="engTimeTip" role="tooltip" hidden></div></div>
@@ -37043,7 +37081,7 @@ function createNcImport(ctx) {
         <label>Lat <input type="number" id="nciLat" min="-89" max="89" step="0.001" aria-label="Latitude of the area centre, degrees north"> °N</label>
         <label>Lon <input type="number" id="nciLon" min="-180" max="180" step="0.001" aria-label="Longitude of the area centre, degrees east"> °E</label></div>
       <div class="nciRow" id="nciClimRow"><span><b>Built-in ocean</b> (World Ocean Atlas 2023, monthly average, 1°)</span><select id="nciClimM" aria-label="Month">${OCL_MONTH_NAMES.map((n, i) => `<option value="${i + 1}">${n}</option>`).join('')}</select><button type="button" id="nciClimUse" title="Temperature and salinity for this area and month from the built-in World Ocean Atlas (70°E to 180°, 50°S to 50°N), as a gridded ocean across the area">Use for this area</button><span id="nciClimMsg" class="hint" aria-live="polite"></span></div>
-      <div class="nciRow"><button type="button" id="nciOpen">Import NetCDF or GeoTIFF…</button><button type="button" id="nciCheck" title="Check a file without importing it: a report of what was found and where reading failed, with short error codes to send back">Check a file…</button><input type="file" id="nciCheckFile" hidden><input type="file" id="nciFile" accept=".nc,.nc3,.nc4,.cdf,.netcdf,.h5,.hdf5,.he5,application/x-netcdf,.tif,.tiff,image/tiff,.zip,application/zip" multiple hidden>
+      <div class="nciRow"><button type="button" id="nciOpen">Import NetCDF or GeoTIFF…</button><button type="button" id="nciCheck" class="linkBtn" title="Opens the Ocean data tab's file check: a report of what is in a file and where reading failed, with short error codes to send back, without importing it">Check a file first (Ocean data)…</button><input type="file" id="nciCheckFile" hidden><input type="file" id="nciFile" accept=".nc,.nc3,.nc4,.cdf,.netcdf,.h5,.hdf5,.he5,application/x-netcdf,.tif,.tiff,image/tiff,.zip,application/zip" multiple hidden>
         <span class="hint">Ocean profiles or a gridded ocean (temperature, salinity or sound speed) and seabed depth from NetCDF files (classic or NetCDF-4); seabed depth from GeoTIFFs such as GEBCO's "Geotiff (Data)" download (the .zip as it comes, or the .tif with its TID .tif). Read on this computer only; nothing is uploaded.</span></div>
       <div id="nciProv" class="nciProv" aria-live="polite"></div>`);
     panel.prepend(box);
@@ -37514,7 +37552,7 @@ function createWorldMap(ctx) {
   <div class="hint" id="wmLegend"></div></div>
  <div class="wmCard"><h3>My areas</h3>
   <div class="hint">Exercise, danger and submarine areas you add (not supplied with the app: copy them from the notices or charts you use). Kept in the scenario file.</div>
-  <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" id="wmDraw" title="Click the map at each corner; double-click or press Finish to close the area; Esc cancels">Draw area</button><button type="button" id="wmFinish" hidden>Finish</button><button type="button" id="wmImport" title="GeoJSON, KML, or a CSV/text list of latitude and longitude (one area per block or per name)">Import file…</button><input type="file" id="wmFile" accept=".geojson,.json,.kml,.csv,.txt" hidden><button type="button" id="wmTypeB" title="Paste or type the corner positions">Type positions</button></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" id="wmDraw" title="Click the map at each corner; double-click or press Finish to close the area; Esc cancels">Draw area</button><button type="button" id="wmFinish" hidden>Finish</button><button type="button" id="wmImport" title="GeoJSON, KML, or a CSV/text list of latitude and longitude (one area per block or per name)">Import areas…</button><input type="file" id="wmFile" accept=".geojson,.json,.kml,.csv,.txt" hidden><button type="button" id="wmTypeB" title="Paste or type the corner positions">Type positions</button></div>
   <div id="wmTypeBox" hidden><textarea id="wmTypeT" rows="5" style="width:100%" placeholder="One corner per line, e.g.&#10;34 30 S 151 00 E&#10;34 30 S 152 30 E&#10;36 00 S 152 30 E&#10;36 00 S 151 00 E"></textarea><button type="button" id="wmTypeAdd">Add area</button></div>
   <div id="wmAreas" style="display:flex;flex-direction:column;gap:4px"></div>
   <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" id="wmRemember" title="Keep these areas on this computer for other scenarios">Remember on this computer</button><button type="button" id="wmRecall" title="Add the areas remembered on this computer">Add remembered</button></div></div>
@@ -37828,6 +37866,7 @@ function createWorldMap(ctx) {
 const OVW_CSS = `
 #ovwView { display:flex; flex-direction:column; gap:8px; min-width:0; } #ovwView[hidden] { display:none; }
 #ovwView .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+#ovwView [hidden] { display:none !important; }
 #ovwView .ovwBody { display:grid; grid-template-columns:minmax(0,1fr) 460px; gap:8px; align-items:start; }
 @media (max-width: 1000px) { #ovwView .ovwBody { grid-template-columns:minmax(0,1fr); } }
 #ovwView .ovwMapCard { position:relative; padding:6px; } #ovwView .ovwZoom { position:absolute; top:12px; right:12px; display:flex; gap:4px; align-items:center; z-index:2; } #ovwView .ovwZoom button { padding:2px 9px; font-size:14px; min-width:30px; } #ovwView .ovwZoom span { font:11px var(--mono); background:var(--panel); padding:1px 5px; border-radius:4px; } #ovwMap { width:100%; height:min(58vh, 700px); display:block; cursor:crosshair; touch-action:none; }
@@ -38305,7 +38344,7 @@ function createOceanView(ctx) {
     ctx.open3d(() => spec, { view: 'oblique' });
   }
   return {
-    show() { setup(); $('ovwView').hidden = false; requestAnimationFrame(() => { if (O.slice) draw(); if (O.col) drawProf(O.col); else clearProf(); }); },
+    show() { setup(); $('ovwView').hidden = false; try { const G = window.__sonarTDA && window.__sonarTDA.guide; if (G && G.addHelp) G.addHelp(); } catch (e) { /* guide not ready */ } requestAnimationFrame(() => { if (O.slice) draw(); if (O.col) drawProf(O.col); else clearProf(); }); },
     hide() { if (ready) $('ovwView').hidden = true; },
     openBlob, useBuiltin,
     info: () => ({ zoom: O.zoom, loaded: !!O.file, name: O.name, src: O.src, layers: O.info ? O.info.layers.map(L => L.key) : [], layer: O.layer && O.layer.key, k: O.k, t: O.t, depths: O.info ? O.info.depths : [], slice: O.slice ? { nLat: O.slice.nLat, nLon: O.slice.nLon, range: O.slice.range, wet: O.slice.wet, stride: O.slice.stride } : null, col: O.col ? { lat: O.col.lat, lon: O.col.lon, sld: O.col.sld, axis: O.col.axis, bottom: O.col.bottom, wet: O.col.wetLevels, met: O.col.met, T0: O.col.T.find(Number.isFinite) } : null, range: O.range, scaleMode: O.scaleMode, timeText: $('ovwTimeBig') ? $('ovwTimeBig').textContent + ' | ' + $('ovwTimeSub').textContent : '', profHover: O.profL ? O.profL.hover : null, mapSig: O.slice ? Array.from(O.slice.v).filter(Number.isFinite).slice(0, 40).map(v => Math.round(v * 1000)).join() : '', ship: O.ship, sub: O.sub, lazy: !!O.lazy, msg: $('ovwMsg') ? $('ovwMsg').textContent : '' }),
@@ -38368,7 +38407,7 @@ function createCastImport(ctx) {
   function setup() {
     const host = $('controls'); if (!host || $('ciBox')) return;
     if (!$('ciStyle')) { const st = document.createElement('style'); st.id = 'ciStyle'; st.textContent = CI_CSS; document.head.appendChild(st); }
-    const d = document.createElement('details'); d.className = 'sec'; d.id = 'ciSec';
+    const d = document.createElement('details'); d.className = 'sec'; d.id = 'ciSec'; d.dataset.rail = 'xbt';
     d.innerHTML = `<summary>Import a cast (XBT)</summary><div class="secbody" id="ciBox">
       <textarea id="ciText" spellcheck="false" aria-label="Pasted cast: a JJVV BATHY message, or CSV or CNV text" placeholder="Paste a JJVV (BATHY) message, or CSV / CNV text"></textarea>
       <div class="btnrow"><button type="button" id="ciRead">Read</button><button type="button" id="ciOpen">Open file…</button><input type="file" id="ciFile" accept=".txt,.csv,.cnv,.svp,.edf,.asc,.dat,text/*" hidden><button type="button" id="ciUse" disabled>Use this profile</button></div>
@@ -38523,7 +38562,7 @@ function createFieldLog(ctx) {
   function setup() {
     const host = $('controls'); if (!host || $('flBox')) return;
     if (!$('flStyle')) { const st = document.createElement('style'); st.id = 'flStyle'; st.textContent = FL_CSS; document.head.appendChild(st); }
-    const d = document.createElement('details'); d.className = 'sec'; d.id = 'flSec';
+    const d = document.createElement('details'); d.className = 'sec'; d.id = 'flSec'; d.dataset.rail = 'fieldlog';
     d.innerHTML = `<summary>Field log</summary><div class="secbody" id="flBox">
       <div class="hint">Log the prediction for this picture, then add what was actually observed. Kept in this browser; export to keep it.</div>
       <div class="btnrow"><button type="button" id="flAdd">Log this picture</button><button type="button" id="flCsv">Export CSV</button><button type="button" id="flHtml">Export table</button><button type="button" id="flLoad">Load CSV…</button><input type="file" id="flFile" accept=".csv,text/csv,text/plain" hidden><button type="button" id="flClear">Clear…</button></div>
@@ -41784,7 +41823,7 @@ function createEngageUI(ctx) {
       <label title="What the submarine believes: its own contact picture"><input type="checkbox" id="engRedPic"> Show red's picture</label>
       <label title="Lines from each sensor that reported a contact in the last 5 minutes to the contact (dashed passive, solid active, dotted intercept); the contact's label names the newest one"><input type="checkbox" id="engDetLines" checked> Detection lines</label>
       <label title="Draw units and contacts as APP-6A / NATO military symbols; with truth off, contacts take their affiliation from blue's classification (POSSUB LOW unknown, POSSUB HIGH / PROBSUB hostile)"><input type="checkbox" id="engMilSym"> Mil symbols</label>
-      <button type="button" id="engRail" aria-pressed="false" title="Show the settings rail (scenario files, units)">Settings rail</button>
+      <button type="button" id="engRail" aria-pressed="false" title="Show the shared environment beside the map: terrain, water column, seabed, noise, XBT cast">Environment</button>
       <span id="engSim" class="hint" role="status"></span>
     </div>
     <div id="engTimeWrap"><canvas id="engTime" aria-label="Time bar: click or drag to jump; ticks are events (taller ticks are key events)"></canvas><div id="engTimeTip" role="tooltip" hidden></div></div>
@@ -43088,13 +43127,13 @@ function ramp(stops, t) {
   return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
 }
 const LAYERS = {
-  tl:  { label: 'Transmission loss', unit: 'dB', lo: 40, hi: 120, map: 'seq', reverse: true },
-  pd1: { label: '1-way PD (passive)', unit: '%', lo: 0, hi: 100, map: 'seq', scale: 100 },
-  pd2: { label: '2-way PD (active)', unit: '%', lo: 0, hi: 100, map: 'seq', scale: 100 },
-  se1: { label: '1-way signal excess', unit: 'dB', lo: -40, hi: 40, map: 'div' },
-  se2: { label: '2-way signal excess', unit: 'dB', lo: -40, hi: 40, map: 'div' },
-  cs:  { label: 'Sound speed', unit: 'm/s', lo: 1480, hi: 1540, map: 'seq' },
-  dcs: { label: 'Sound speed change', unit: 'm/s', lo: -10, hi: 10, map: 'div2' },
+  tl:  { short: 'TL', label: 'Transmission loss', unit: 'dB', lo: 40, hi: 120, map: 'seq', reverse: true },
+  pd1: { short: 'PD passive', label: '1-way PD (passive)', unit: '%', lo: 0, hi: 100, map: 'seq', scale: 100 },
+  pd2: { short: 'PD active', label: '2-way PD (active)', unit: '%', lo: 0, hi: 100, map: 'seq', scale: 100 },
+  se1: { short: 'SE passive', label: '1-way signal excess', unit: 'dB', lo: -40, hi: 40, map: 'div' },
+  se2: { short: 'SE active', label: '2-way signal excess', unit: 'dB', lo: -40, hi: 40, map: 'div' },
+  cs:  { short: 'Sound speed', label: 'Sound speed', unit: 'm/s', lo: 1480, hi: 1540, map: 'seq' },
+  dcs: { short: 'Δ speed', label: 'Sound speed change', unit: 'm/s', lo: -10, hi: 10, map: 'div2' },
 };
 const colorOf = (L, v) => ramp(stopsOf(L.map), (L.reverse ? 1 - (v - L.lo) / (L.hi - L.lo) : (v - L.lo) / (L.hi - L.lo)));
 
@@ -43505,7 +43544,8 @@ function drawLevels(cv, row, o) { // o: { rmax, hasRev }
   ctx.font = '600 11px ' + css('--mono'); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   let lx = x0 + 8;
   [['echo', css('--c2')], ['noise (after DI)', css('--muted')], ...(o.hasRev ? [['reverb', css('--ray2')]] : [])].forEach(([t, c]) => { ctx.fillStyle = css('--legendbg'); const tw = ctx.measureText(t).width; ctx.fillRect(lx - 4, y0 + 5, tw + 28, 17); ctx.fillStyle = c; ctx.fillRect(lx, y0 + 12.5, 14, 2.5); ctx.fillStyle = css('--fg2'); ctx.fillText(t, lx + 18, y0 + 14); lx += tw + 36; });
-  if (o.hasRev) { ctx.fillStyle = css('--muted'); ctx.font = '11px ' + css('--mono'); ctx.textAlign = 'right'; ctx.fillText('dotted: surface, bottom, volume', x1 - 6, y0 + 14); }
+  // v90: the dotted-line note sits on its own row under the legend (it used to print over the 'reverb' entry on narrow charts)
+  if (o.hasRev) { ctx.font = '11px ' + css('--mono'); ctx.textAlign = 'left'; const t = 'reverb dotted: surface, bottom, volume', tw = ctx.measureText(t).width; ctx.fillStyle = css('--legendbg'); ctx.fillRect(x0 + 4, y0 + 24, tw + 8, 15); ctx.fillStyle = css('--muted'); ctx.fillText(t, x0 + 8, y0 + 32); }
 }
 
 // ---------------- range (x) vs depth (y), depth axis aligned with the main plot ----------------
@@ -43732,7 +43772,7 @@ const fmt = (v, step) => { if (typeof v !== 'number') return v; const d = step &
 function buildControls(root, state, onChange, onAction) {
   const rows = [];
   for (const sec of SCHEMA) {
-    const d = document.createElement('details'); d.className = 'sec'; d.open = !!sec.open;
+    const d = document.createElement('details'); d.className = 'sec'; d.open = !!sec.open; d.dataset.rail = sec.id;
     d.innerHTML = `<summary>${sec.title}</summary>`;
     const body = document.createElement('div'); body.className = 'secbody'; d.appendChild(body);
     for (const it of sec.items) {
@@ -44900,7 +44940,7 @@ const GD_CHAPTERS = [
 <p>Sonar TDA is a sonar tactical decision aid and anti-submarine warfare trainer that runs entirely in your browser from one HTML file. It predicts how sound travels through a modelled ocean, turns that into detection ranges and probability of detection (PD) for passive (1-way) and active (2-way) sonar, and uses the same physics to drive a map of units, sensors and buoys, a fleet planner and living engagements that play out minute by minute.</p>
 <p>It is an experimentation and teaching tool. Every platform, sonar and weapon number is a <b>generic placeholder</b>, not data for any real system; see <a href="#" data-gdlink="physics.placeholders">Placeholders and honest limits</a>.</p>` },
     { id: 'manual', title: 'The training manual', kw: 'manual training course lessons exercises answers pdf download learn beginner', html: `
-<p>The <b>Manual</b> button (header) opens a training manual that takes a new user from no sonar knowledge to fluent use: Part 1 builds the physics with the Section view (sound and the decibel, the sonar equation, sound speed, propagation paths, reading the Section, what changes a range, active sonar and reverberation, shallow water and real data); Part 2 plans with the Scenario map; Part 3 runs and tests engagements. Each lesson has <b>Check yourself</b> questions and most have an exercise.</p>
+<p><b>Manual</b> in the header's <b>Help</b> menu opens a training manual that takes a new user from no sonar knowledge to fluent use: Part 1 builds the physics with the Section view (sound and the decibel, the sonar equation, sound speed, propagation paths, reading the Section, what changes a range, active sonar and reverberation, shallow water and real data); Part 2 plans with the Scenario map; Part 3 runs and tests engagements. Each lesson has <b>Check yourself</b> questions and most have an exercise.</p>
 <p><b>Load</b> sets an exercise up from a fresh scenario at Draft resolution; your own scenario is kept, and <b>Restore my scenario</b> puts it back. <b>Show model answers</b> computes the answers from the exercise's own settings with this version's model, so they match what you see. <b>Download PDF</b> makes the whole manual (contents, figures, glossary, model limits, field checklist and an answers appendix) for printing: light, no red, with your classification line on every page. <b>Exercise sheet (PDF)</b> has the exercises without answers, for trainees. Engagement exercises need the full app.</p>` },
     { id: 'workflow', title: 'The four tabs and the workflow', kw: 'views workspace section scenario planner engagement', html: `
 <p>The tabs at the top switch between four workspaces that share one scenario: one list of units, one ocean, one seabed.</p>${GD_FLOW}
@@ -44915,18 +44955,18 @@ const GD_CHAPTERS = [
 <button type="button" data-gdtour="build"><b>Build a scenario</b><span>add a unit, pick sensor and target, coverage, a front, open the section</span></button>
 <button type="button" data-gdtour="watch"><b>Watch an engagement</b><span>the convoy demonstration, truth, symbols, right-click, section and back</span></button></div>` },
     { id: 'demos', title: 'Demonstrations', kw: 'demo convoy barrier datum two submarines', html: `
-<p><b>Demonstrations</b> in the header opens a menu with two groups.</p>
+<p><b>Demos</b> in the header opens a menu with two groups.</p>
 <ul><li><b>Living engagements</b>: Convoy under submarine attack, Transit through a submarine barrier, Datum prosecution with a lost contact, and Two submarines. Choosing one opens the Engagement tab with that scenario and its demonstration seed, ready to play.</li>
-<li><b>Planner set-ups</b>: ready-made situations for the four planner missions. Choosing one <b>replaces your current scenario</b> and opens the Planner. The same set-ups are in the Scenario group of the left rail (Demonstrations, then Load demonstration).</li></ul>
+<li><b>Planner set-ups</b>: ready-made situations for the four planner missions. Choosing one <b>replaces your current scenario</b> and opens the Planner.</li></ul>
 <p>Loading a living engagement does not touch your units: the engagement scenarios are separate. Only the Engagement tab's own settings (which scenario, seed, playback options) change.</p>` },
     { id: 'files', title: 'Saving and loading scenarios', kw: 'save load file json copy paste browser slots download open', html: `
-<p>The <b>Scenario</b> group at the top of the left rail holds everything about scenario files. A scenario file is JSON and holds every setting: units with their sonars, orders and waypoints, the ocean, the seabed and terrain, map fronts and eddies, the planner set-up and the Engagement tab's settings.</p>
-<ul><li><b>New scenario</b> (top of the Scenario panel, asks you to confirm) starts again from the default water and seabed with one blue ship and one red submarine; display units, view settings and the classification are kept.</li><li><b>Briefing notes</b> (under the Name): the situation, mission, threat or rules you want players to read. They are saved with the scenario and shown, under the scenario's name, on the Engagement view's Briefing tab when it plays My scenario.</li><li>To keep a scenario as a file: type a <b>Name</b>, then <b>Download file</b> (offline HTML file) or <b>Copy JSON</b> and paste it somewhere safe.</li>
-<li>To keep it in this browser: <b>Save in this browser</b>. Saved scenarios are listed underneath with Load and Delete. They live in this browser's storage only.</li>
-<li>To load: <b>Open file…</b>, or paste JSON into the box and press <b>Load pasted</b>. Older files are migrated and loaded with warnings where something could not be kept.</li></ul>
+<p>The <b>File</b> menu in the header holds everything about scenario files: <b>New scenario</b>, <b>Open file…</b>, <b>Save to file</b>, <b>Save in this browser</b>, <b>Copy as text</b> and <b>Reset to defaults</b>. The scenario's <b>Name</b>, its <b>Briefing notes</b>, the scenarios saved in this browser and a box to paste a scenario's text are in the <b>Scenario name and notes</b> group at the top of the left column in the Scenario view. A scenario file is JSON and holds every setting: units with their sonars, orders and waypoints, the ocean, the seabed and terrain, map fronts and eddies, the planner set-up and the Engagement tab's settings.</p>
+<ul><li><b>New scenario</b> (File menu; press it again to confirm) starts again from the default water and seabed with one blue ship and one red submarine; display units, view settings and the classification are kept.</li><li><b>Briefing notes</b> (under the Name): the situation, mission, threat or rules you want players to read. They are saved with the scenario and shown, under the scenario's name, on the Engagement view's Briefing tab when it plays My scenario.</li><li>To keep a scenario as a file: type a <b>Name</b>, then File &gt; <b>Save to file</b>, or File &gt; <b>Copy as text</b> and paste it somewhere safe.</li>
+<li>To keep it in this browser: File &gt; <b>Save in this browser</b>. Saved scenarios are listed in the Scenario name and notes group with Load and Delete. They live in this browser's storage only.</li>
+<li>To load: File &gt; <b>Open file…</b>, or paste the text into the box in the Scenario name and notes group and press <b>Load pasted</b>. Older files are migrated and loaded with warnings where something could not be kept.</li></ul>
 <p>While the scenario clock has moved the units, a saved scenario keeps their <i>start</i> positions. While the Section shows a view from an engagement, saving saves your own scenario, not the temporary one.</p>` },
     { id: 'reset', title: 'Reset to defaults', html: `
-<p><b>Reset to defaults</b> (header, right) puts every setting back to the built-in default scenario at once, without asking. Save first if you might want your work back.</p>` },
+<p><b>Reset to defaults</b> (header <b>File</b> menu, last item) puts every setting back to the built-in default scenario, display settings included. The first press turns it into <i>Confirm: reset everything</i>; press again within 5 seconds to go ahead. Save first if you might want your work back. <b>New scenario</b> in the same menu starts again but keeps your display units, view settings and classification bar.</p>` },
     { id: 'privacy', title: 'Offline and privacy', kw: 'offline network upload privacy locked-down', html: `
 <p>All computation happens on your computer, in the page and in background Web Workers. Nothing you enter, import or compute is sent anywhere. Imported NetCDF files are read locally and never uploaded. The offline HTML file makes no network requests at all and uses your system fonts; the published page only fetches its fonts. Browser-saved scenarios and the guide's "don't show again" flag stay in this browser's storage; if storage is blocked (some locked-down machines) the app still works and simply cannot remember them.</p>` },
   ] },
@@ -44937,19 +44977,19 @@ const GD_CHAPTERS = [
 <p>To change the sensor or target: Scenario tab, Units, <b>Sensor unit</b> and <b>Target unit</b>, or right-click a unit on the map (<a href="#" data-gdlink="scenario.menu">unit menu</a>). The left rail's Sonar group <i>is</i> the sensor unit's own sonar, so an edit there is an edit of that unit.</p>
 <p>The status line beside the title shows <i>Computing…</i>, then <i>Draft shown · refining…</i> while a finer pass runs, then <i>Updated</i> with the time taken.</p>` },
     { id: 'plots', title: 'The range-depth plots', kw: 'layer transmission loss pd signal excess sound speed change colour bar contour fom', html: `
-<p>The buttons above the plot choose the layer; the colour bar under it gives the scale.</p>
+<p>The <b>Plot</b> buttons above the plot choose the layer (short names; hover for the full name): <b>TL</b>, <b>PD passive</b>, <b>PD active</b>, <b>SE passive</b>, <b>SE active</b>, <b>Sound speed</b> and <b>Δ speed</b>. The colour bar under the plot gives the scale. The <b>Show</b> menu beside them turns the overlays on and off: Ray paths, Show fronts &amp; eddies and Model limits.</p>
 <ul><li><b>Transmission loss</b> (dB): how much the sound weakens from the sonar to each point. Two contours mark the 1-way and 2-way figures of merit: inside the 1-way contour a target radiating the set level is at 50 % PD or better.</li>
 <li><b>1-way PD (passive)</b> and <b>2-way PD (active)</b> (%): probability of detection of the target at each range and depth, with a contour at the <i>Range PD threshold</i> (Detection model group, default 50 %).</li>
 <li><b>1-way / 2-way signal excess</b> (dB): signal minus what the detector needs; 0 dB (contoured) is 50 % PD.</li>
 <li><b>Sound speed</b> (m/s) and <b>Sound speed change</b> (m/s, the change from the profile at the sonar, on a strong blue–red scale: blue slower, red faster): shows fronts, eddies and ducts at a glance.</li></ul>
 <p>To read a point: hover the plot. The line under the colour bar gives range, depth, sound speed, TL and both PDs. Click the plot to place a <b>target marker</b> there; this also sets the target depth to that depth, and the <i>At marker</i> card appears in the readouts. </p>
-<p><b>Fronts and eddies</b> are marked on every layer: a labelled bracket along the top of the plot (<i>Front</i>, <i>Warm eddy</i>, <i>Cold eddy</i>, or <i>Front (from data)</i> where an imported gridded ocean has a strong horizontal sound speed gradient), solid boundary lines through the water column and a light tint over the span. On the Profiles panel the dashed curves are the water inside the feature, named above the panels. <b>Show fronts &amp; eddies</b> (beside Ray paths) hides or shows them.</p>` },
+<p><b>Fronts and eddies</b> are marked on every layer: a labelled bracket along the top of the plot (<i>Front</i>, <i>Warm eddy</i>, <i>Cold eddy</i>, or <i>Front (from data)</i> where an imported gridded ocean has a strong horizontal sound speed gradient), solid boundary lines through the water column and a light tint over the span. On the Profiles panel the dashed curves are the water inside the feature, named above the panels. <b>Show fronts &amp; eddies</b> (in the <b>Show</b> menu above the plot, with Ray paths and Model limits) hides or shows them.</p>` },
     { id: 'frequency', title: 'Frequency sweep and list', kw: 'frequency sweep band list multiple best frequency band average range vs frequency', html: `
 <p>Under the Frequency slider (Sonar group), <b>Frequency mode</b> chooses <i>Single frequency</i> (as before), <i>Sweep / band</i> (start, stop, points or a step in Hz, logarithmic or linear spacing) or <i>List of frequencies</i> (typed, for example 3500, 5000, 7.5k). At most 24 frequencies are computed; more are cut with a warning.</p>
 <p>Each frequency is a full computation, cached, and worked through in the background: the bar above the plot shows progress, with <b>Cancel</b> and <b>Resume</b>. Step through the set with ◀ ▶ or the slider; the plot, cards and side panel follow. <b>Band average</b> shows the incoherent (power) average of transmission loss over the set, with noise and absorption at the band centre (geometric mean).</p>
 <p>The <b>Range vs frequency</b> plot (above the PD chart) gives the furthest detection, the first-zone range or the TL at the marker against frequency, 1-way and 2-way, with the best frequency ringed; the 1-way and 2-way cards say the best frequency and its range. <b>Use best as sonar frequency</b> copies the best 1-way frequency to the sensor's sonar. The frequency set is saved in the scenario.</p>` },
     { id: 'exports', title: 'Export, print and the brief', kw: 'export picture png brief html print save image', html: `
-<p><b>Export</b> (beside Ray paths) saves a <i>Picture (PNG)</i> of the plots, a <i>Brief (HTML)</i> with the picture and the readout cards, or prints the Section. Every export carries the classification bar at the top and the bottom (see <a href="#" data-gdlink="display.classbar">Classification bar</a>) and the time it was made. <i>Diagnostic data (JSON)</i> saves everything needed to reproduce the Section exactly: the scenario (with any imported water and seabed), the seabed and water along the bearing, the transmission-loss fields, every result at the target depth (including reverberation by surface, bottom and volume), the checks shown and the app version. When something looks wrong, send it with a picture.</p>` },
+<p><b>Export</b> (in the toolbar above the plot) saves a <i>Picture (PNG)</i> of the plots, a <i>Brief (HTML)</i> with the picture and the readout cards, or prints the Section. Every export carries the classification bar at the top and the bottom (see <a href="#" data-gdlink="display.classbar">Classification bar</a>) and the time it was made. <i>Diagnostic data (JSON)</i> saves everything needed to reproduce the Section exactly: the scenario (with any imported water and seabed), the seabed and water along the bearing, the transmission-loss fields, every result at the target depth (including reverberation by surface, bottom and volume), the checks shown and the app version. When something looks wrong, send it with a picture.</p>` },
     { id: 'checkmodel', title: 'Check the model and Show the working', kw: 'black box verify verification trust validation textbook check working formula hand spreadsheet mentor skip distance snell spreading mackenzie absorption sonar equation reference bellhop model card assumptions', html: `
 <p>A model is only a guess at the real ocean, so this one is built to be checked rather than trusted.</p>
 <p><b>Show the working</b> (button under the Section plot) lists every number behind the result at the target marker, in the order you would work it by hand: where the point is (range, depth, slant range, sound speed); the transmission loss against spherical spreading plus absorption, and how much the water and boundaries add or save; every noise term (shipping, wind, turbulence, thermal), the band level and the array gain; the passive sonar equation to signal excess and PD; the active one with the echo, noise and reverberation (surface, seabed, volume) and the combined signal excess. Each line shows its formula. Click another point and it updates; <i>Copy as text</i> gives the whole chain for a notebook or spreadsheet. The scene's model-validity notes and the assumptions behind the numbers are listed at the bottom.</p>
@@ -45083,7 +45123,7 @@ const GD_CHAPTERS = [
 <li><b>Use this box</b> centres the scenario there and, with <b>Use the built-in seabed</b> ticked, cuts the seabed from the 1 arc-minute grid (blocks are averaged for boxes over about 250 nm so the seabed stays at 256 × 256 nodes or fewer). Outside the region the seabed is left as it was. Nothing changes until you press it; Close or Esc leaves the scenario as it was.</li></ul>
 <p><b>Water</b>: with <b>Use the built-in ocean</b> ticked, Use this box also sets the area's water to the <b>World Ocean Atlas 2023</b> average for the month you choose (1991-2020; temperature and salinity on 1° cells, to 1500 m by month and to 5500 m as a yearly average), as a gridded ocean across the area, so the Section follows the water along its bearing. You can change the month later in the Ocean tab (<b>Built-in ocean</b>, <b>Use for this area</b>; also in the Section-only page). It is a climatology: average conditions, smoothed over fronts and eddies and too coarse for narrow currents. A fresh cast or JJVV message is better whenever you have one.</p>
 <p><b>Map layers</b> (tick boxes, remembered on this computer): latitude/longitude grid (the equator and 180° drawn stronger), coastline, depth contours (200, 500, 1000, 2000 … 6000 m, traced from the built-in seabed), towns and ports, sea and island names, countries and land borders, maritime zones, your areas, and the Section line (from the sensor along the Section bearing to the maximum range). <b>Maritime zones</b> are the Marine Regions (VLIZ) Maritime Boundaries Geodatabase: the 12 nm territorial sea limit, the 24 nm contiguous zone, EEZ outer limits and boundaries between neighbours (dashed blue) and joint regimes or overlapping claims (pink). They are the zones as claimed, for orientation: not an official position and not for navigation.</p>
-<p><b>My areas</b>: exercise, danger, submarine and restricted areas are not supplied with the app; add the ones you use. <b>Draw area</b> (click each corner, double-click or Finish), <b>Type positions</b> (one corner per line, for example <code>34 30 S 151 00 E</code>) or <b>Import file…</b> (GeoJSON polygons or lines, KML placemarks, or a CSV of name, latitude, longitude). Name each one and choose its kind; they are drawn on the World map and the Scenario map and saved in the scenario file. <b>Remember on this computer</b> keeps them for other scenarios; <b>Add remembered</b> brings them back.</p>
+<p><b>My areas</b>: exercise, danger, submarine and restricted areas are not supplied with the app; add the ones you use. <b>Draw area</b> (click each corner, double-click or Finish), <b>Type positions</b> (one corner per line, for example <code>34 30 S 151 00 E</code>) or <b>Import areas…</b> (GeoJSON polygons or lines, KML placemarks, or a CSV of name, latitude, longitude). Name each one and choose its kind; they are drawn on the World map and the Scenario map and saved in the scenario file. <b>Remember on this computer</b> keeps them for other scenarios; <b>Add remembered</b> brings them back.</p>
 <p>Once the area has a real position, the Units tab shows each unit's <b>Position</b> (degrees and decimal minutes): type a new one and press Enter to move the unit there.</p>
 <p><b>Finer seabed.</b> For about 0.25 nm detail (shelf breaks, canyons, steep slopes), download GEBCO's grid for the box at download.gebco.net with <b>Bathymetry</b> and <b>Type identifier grid (TID)</b> ticked and <b>Geotiff (Data)</b> as the format, then import the zip as it comes with <b>Import NetCDF or GeoTIFF…</b> (Ocean tab). With the TID grid the import says how much of the box was measured directly and how much was estimated from satellite gravity: estimated slopes can be several hundred metres out.</p>
 <p>The built-in seabed and GEBCO are free to use but <b>not for navigation</b>. Depths in the built-in seabed are kept to 1 m down to 200 m, 2 m to 1000 m, 5 m to 3000 m and 10 m deeper; land heights to 50 m.</p>` },
@@ -45107,12 +45147,14 @@ const GD_CHAPTERS = [
   { id: 'oceandata', title: 'Ocean data view', sections: [
     { id: 'overview', title: 'Looking into an ocean file', kw: 'ocean data view tab file netcdf map layer depth time temperature salinity current eddy front model curvilinear', html: `
 <p><b>Ocean data</b> (top bar, also in the Section-only page) shows what is in an ocean file before it goes into a scenario. <b>Open a file…</b> takes NetCDF classic or NetCDF-4 files of any size (large ones are read in parts), on a regular latitude/longitude grid or on a <b>curvilinear model grid</b> (latitude and longitude stored per model cell, as SHOC, COMPAS, eReefs, ROMS and NEMO write them); <b>Built-in ocean</b> shows the World Ocean Atlas month around the scenario area. Nothing leaves the computer.</p>
-<p><b>Show</b> lists every field on the grid: temperature, salinity, sound speed, density, currents (colour = speed, arrows = direction), wind or wind stress, surface height, seabed depth (shown positive down), layer depths and anything else the file holds. When the file has temperature and salinity but not sound speed, density, sonic layer depth or channel axis, those are computed (Mackenzie 1981 sound speed, UNESCO 1981 sigma-t, first sound-speed maximum, sound-speed minimum) and labelled "computed". <b>Depth</b> steps through the file's own levels and <b>Time</b> through its time steps. Grey is land or no data; hover for the value; the colour bar gives the range shown (2nd to 98th percentile of the picture).</p>
+<p><b>Show</b> lists every field on the grid: temperature, salinity, sound speed, density, currents (colour = speed, arrows = direction), wind or wind stress, surface height, seabed depth (shown positive down), layer depths and anything else the file holds. When the file has temperature and salinity but not sound speed, density, sonic layer depth or channel axis, those are computed (Mackenzie 1981 sound speed, UNESCO 1981 sigma-t, first sound-speed maximum, sound-speed minimum) and labelled "computed". <b>Depth</b> steps through the file's own levels and <b>Time</b> through its time steps. Grey is land or no data; hover for the value; the colour bar gives the range shown (2nd to 98th percentile).</p>
+<p><b>Zoom</b>: the mouse wheel zooms about the pointer, or use <b>+</b>, <b>−</b> and <b>Fit</b> at the top right of the map; drag to pan once zoomed in. Zoom out stops at the whole file.</p>
+<p><b>Time</b>: files with several times get a time bar under the map, with one tick per time step (longer at each new day), the time in UTC and as a DTG, the step number and the gap between steps. Drag it (it snaps to the steps), use the arrow buttons or the arrow keys, or <b>Play</b> to step through. <b>Colours</b>: <i>fixed over time</i> (the default) keeps one colour scale for every step, read from a few steps when the field is chosen and widened by each step shown, so a warming or cooling shows as a change of colour; <i>fitted to each step</i> stretches the scale to each picture instead.</p>
 <p>A curvilinear model is shown on a regular grid at about the model's own spacing, each value taken from the nearest model cell (nothing smoothed); the note under the file says how the grid was built. When the model file has a seabed variable (such as <b>botz</b>), land cells and the levels below each cell's seabed are left empty, whatever the file wrote there, so profiles and the Section never pick up fill values or zeros from under the seabed. A seabed written as negative heights (as many ocean models do, even under the name "depth") is read as depth. Wind given in N m⁻² is wind <b>stress</b>, shown as such and never used as wind speed.</p>` },
     { id: 'column', title: 'The water column at a point', kw: 'profile column point click sonic layer depth channel axis sigma use as ocean', html: `
-<p>With <b>Click: Profile</b> chosen, click the map: the side panel draws temperature, salinity, sound speed and sigma-t down to the seabed at that cell and gives the sonic layer depth and the sound channel axis. When the file carries its own (for example <code>sonic_depth</code>, <code>sound_channel</code>) those are shown first, with the values from the profile beside them. <b>Use as the ocean</b> makes that column the scenario's ocean.</p>` },
+<p>With <b>Click: Profile</b> chosen, click the map: the side panel draws temperature, salinity, sound speed and sigma-t down to the seabed at that cell and gives the sonic layer depth and the sound channel axis. Hold the pointer still on a profile for a moment to read every value at that depth, with the sound-speed gradient there; <b>Larger</b> widens the profiles. Under them: the <b>below-layer gradient</b> (m/s per 100 m, over the 100 m under the sonic layer depth), the <b>critical depth</b> and <b>depth excess</b> (or how far short the deep water falls when there is none), and the sound speed at the seabed. When the file carries its own (for example <code>sonic_depth</code>, <code>sound_channel</code>) those are shown first, with the values from the profile beside them. <b>Use as the ocean</b> makes that column the scenario's ocean.</p>` },
     { id: 'pair', title: 'Ship, submarine and the Section', kw: 'ship sub submarine place section cross section line range bearing gridded seabed', html: `
-<p><b>Place ship</b> and <b>Place sub</b>, then click the map for each; the panel gives the range (kyd and nm) and bearing. <b>Show section</b> moves the scenario to the middle of the line (the area just covers both), puts the sensor unit at the ship and the target unit at the submarine (at the <b>Submarine depth</b> given), brings in the file's water as a gridded ocean and its seabed (or the built-in seabed when the file has none), and opens the Section view along that line.</p>` },
+<p><b>Place ship</b> and <b>Place sub</b>, then click the map for each: the sensor and target units move there in the scenario at once (the scenario box moves only if one falls outside it); the panel gives the range (kyd and nm) and bearing. <b>Show section</b> moves the scenario to the middle of the line (the area just covers both), puts the sensor unit at the ship and the target unit at the submarine (at the <b>Submarine depth</b> given), brings in the file's water as a gridded ocean and its seabed (or the built-in seabed when the file has none), and opens the Section view along that line.</p>` },
     { id: 'surface3d', title: '3D surface', kw: '3d surface field eddies fronts sea surface drape', html: `
 <p><b>3D surface</b> drapes the chosen field at its shallowest level over the sea surface, above the seabed (from the file, else the built-in seabed), with the ship, the submarine and the line between them, so eddies and fronts stand out. The tick box <b>Surface field</b> hides it.</p>` }] },
   { id: 'planner', title: 'Planner', sections: [
@@ -45178,12 +45220,12 @@ const GD_CHAPTERS = [
     { id: 'playback', title: 'Playback controls', kw: 'play pause step restart speed time bar keyboard', html: `
 <ul><li><b>Play</b> / <b>Pause</b> (<kbd>Space</kbd>), back and forward one minute (<kbd>←</kbd> <kbd>→</kbd>; ten minutes with <kbd>Shift</kbd>), <b>Restart</b> (T+0, same story) and <b>Speed</b> (1× to 600×).</li>
 <li>The <b>time bar</b> under the toolbar: click or drag to jump; ticks are events, taller ticks key events. It never shows when the run ends, to avoid spoilers.</li></ul>` },
-    { id: 'view', title: 'Follow, truth, red\'s picture, symbols', kw: 'follow whole map show truth red picture mil symbols settings rail pan zoom', html: `
+    { id: 'view', title: 'Follow, truth, red\'s picture, symbols', kw: 'follow whole map show truth red picture mil symbols settings rail environment pan zoom', html: `
 <ul><li><b>Follow</b> keeps the HVU, SAU, aircraft, torpedoes and contacts in view; <b>Whole map</b> shows the whole area. Drag to pan, wheel to zoom.</li>
 <li><b>Show truth</b> draws the true submarine position and track (the umpire's view). With it off you see only blue's picture, as the commander would.</li>
 <li><b>Show red's picture</b> draws what the submarine believes.</li>
 <li><b>Mil symbols</b> draws APP-6A frames (<a href="#" data-gdlink="symbols.key">key</a>); with truth off, contacts take their affiliation from blue's classification.</li>
-<li><b>Settings rail</b> shows the left rail (scenario files, environment) beside the map. <b>Map key</b> under the map explains every mark.</li></ul>` },
+<li><b>Environment</b> shows the shared environment beside the map (terrain, water column, seabed, noise, XBT cast). <b>Map key</b> under the map explains every mark.</li></ul>` },
     { id: 'ladder', title: 'Classification: POSSUB LOW, POSSUB HIGH, PROBSUB, LOST', kw: 'classification ladder datum possub low possub high probsub lost regain', html: `
 <p>Each side keeps its own contact picture built from its detections through a tracker.</p>${GD_LADDER}
 <ul><li><b>POSSUB LOW</b>: a new contact from first detections.</li>
@@ -45275,15 +45317,15 @@ const GD_CHAPTERS = [
 <p>The thin bar across the very top of the window carries a marking you set. Click it to change the <b>Text</b>, pick a background colour (a swatch or a custom colour; the text turns black or white for contrast) and choose <b>Also show it at the bottom of the window</b>. It starts as <i>CLASSIFICATION NOT SET</i> on grey: the tool never suggests a marking.</p>
 <p>The setting is kept in this browser and saved in scenario files (and at the top of the JSON), so it travels with the material. It appears on every screen, dialog and the guide, on printed pages, and at the top and bottom of every exported picture, brief and downloaded guide.</p>` },
     { id: 'theme', title: 'Light, dark and system themes', kw: 'theme dark mode light mode night colours', html: `
-<p><b>System</b> / <b>Light</b> / <b>Dark</b> in the header choose the colours; System follows the computer's setting. The choice is kept in this browser. Plots, colour scales, ray paths, profile panels, dialogs and the guide all follow it.</p>` },
+<p><b>System</b> / <b>Light</b> / <b>Dark</b> in the header's <b>⚙</b> menu choose the colours; System follows the computer's setting. The choice is kept in this browser. Plots, colour scales, ray paths, profile panels, dialogs and the guide all follow it.</p>` },
     { id: 'about', title: 'About and the opening screen', kw: 'about splash version build credit logo', html: `
-<p>The opening screen shows the tool's name, version, build date and credit, and the reminder that all numbers are generic placeholders. It closes on a click, a key or after about 3 seconds; <b>About</b> in the header shows it again.</p>` },
+<p>The opening screen shows the tool's name, version, build date and credit, and the reminder that all numbers are generic placeholders. It closes on a click, a key or after about 3 seconds; <b>About Sonar TDA</b> in the header's <b>Help</b> menu shows it again.</p>` },
   ] },
 
   { id: 'units', title: 'Units and conventions', sections: [
     { id: 'conventions', title: 'Units, bearings and the map plane', kw: 'kyd kiloyards nautical miles metres feet knots bearing true', html: `
 <table class="gdTab"><tbody>
-<tr><td>Underwater horizontal range</td><td>kiloyards (kyd, 914.4 m); selectable in Display &amp; numerics</td></tr>
+<tr><td>Underwater horizontal range</td><td>kiloyards (kyd, 914.4 m); selectable in the header's ⚙ menu or Display &amp; numerics</td></tr>
 <tr><td>Surface distance, map, area size, buoy spacing</td><td>nautical miles (nm, 1852 m)</td></tr>
 <tr><td>Depth</td><td>metres, positive down</td></tr><tr><td>Altitude</td><td>feet</td></tr><tr><td>Speed</td><td>knots</td></tr>
 <tr><td>Bearings and courses</td><td>degrees true, clockwise from north</td></tr>
@@ -45311,7 +45353,7 @@ const GD_CHAPTERS = [
 <table class="gdTable"><tr><th>Code</th><th>Meaning and what to do</th></tr><tr><td><b>H5-01</b></td><td>Not HDF5: the signature was not found (wrong file, or a web page saved as .nc).</td></tr><tr><td><b>H5-02</b></td><td>HDF5 superblock version not known (newer than this reader).</td></tr><tr><td><b>H5-03</b></td><td>The file ends early: it was cut short while copying or downloading.</td></tr><tr><td><b>H5-04</b></td><td>A structure inside the file is not where or what it should be: damaged, or a layout this reader does not know.</td></tr><tr><td><b>H5-05 / H5-06</b></td><td>An object header or message version not known.</td></tr><tr><td><b>H5-07</b></td><td>Shared object-header messages (a space-saving option of some writers).</td></tr><tr><td><b>H5-10 / 11 / 12</b></td><td>A datatype the app does not use (compound, opaque, time, non-string variable-length): that variable is skipped.</td></tr><tr><td><b>H5-20 / H5-21</b></td><td>Virtual dataset, or a storage index not known.</td></tr><tr><td><b>H5-30</b></td><td>Compression other than deflate (szip, Zstandard, Blosc, LZF, bzip2…): re-save with nccopy -d 4 or convert to classic.</td></tr><tr><td><b>H5-31 / H5-32</b></td><td>Compressed data damaged, or a checksum mismatch: the file is corrupt; download it again.</td></tr><tr><td><b>H5-40</b></td><td>Group or attribute storage not handled (huge or filtered heap objects).</td></tr><tr><td><b>H5-50</b></td><td>No NetCDF-4 dimension list: dimensions named phony_dim_N (a warning, not an error).</td></tr><tr><td><b>H5-60 / H5-61</b></td><td>A very large file needed too many reads, or a part was not fetched: cut the file to a smaller box.</td></tr><tr><td><b>H5-99</b></td><td>An unexpected error in the reader: please send the report.</td></tr></table>
 <p>Other codes come from the classic reader: <b>TRUNCATED</b> (file cut short), <b>BAD_HEADER</b> / <b>BAD_VERSION</b> (not a valid NetCDF classic file), <b>HTML</b> (a web page, the download failed), <b>COMPRESSED</b> (unzip it first), <b>HDF4</b> / <b>GRIB</b> (other formats: convert with CDO or download NetCDF). A file that opens but has no recognised temperature, salinity, sound speed or depth variable, or whose coverage misses the area, is explained in the dialog itself.</p>` },
     { id: 'downloads', title: 'Download does nothing', kw: 'download save file blocked', html: `
-<p>Inside some viewers, file downloads need your confirmation or are not available. Use <b>Copy JSON</b> or <b>Save in this browser</b> for scenarios. The offline HTML file downloads normally.</p>` },
+<p>Inside some viewers, file downloads need your confirmation or are not available. Use File &gt; <b>Copy as text</b> or File &gt; <b>Save in this browser</b> for scenarios. The offline HTML file downloads normally.</p>` },
     { id: 'stuck', title: 'The Section says "Computing…" for a long time', kw: 'stuck computing worker', html: `
 <p>Fine resolution and long maximum ranges are slow. If background workers are blocked by policy, the app computes on the page instead, which works but pauses the page briefly. Lower the resolution or range.</p>` },
   ] },
@@ -45396,7 +45438,7 @@ const GD_MOUSE = [
 ];
 
 // Context help: where the small "?" buttons go and the section each opens (ui/guide.js). Left-rail groups by their summary title.
-const GD_RAIL_HELP = { 'Scenario': 'start.files', 'Terrain & map area': 'scenario.terrain', 'Sonar / receiver': 'section.sonar', 'Target': 'section.target', 'Background noise': 'section.environment',
+const GD_RAIL_HELP = { 'Scenario': 'start.files', 'Scenario name and notes': 'start.files', 'Terrain & map area': 'scenario.terrain', 'Sonar / receiver': 'section.sonar', 'Target': 'section.target', 'Background noise': 'section.environment',
   'Active reverberation': 'section.detection', 'Detection model': 'section.detection', 'Water column': 'section.environment', 'Import a cast (XBT)': 'section.environment', 'Field log': 'section.fieldlog', 'Range dependence (front / eddy)': 'section.environment', 'Seabed type': 'section.environment', 'Display & numerics': 'section.display' };
 // Element id -> section, or a map from the selected tab (data-t) to a section.
 const GD_SPOT_HELP = [
@@ -45404,7 +45446,8 @@ const GD_SPOT_HELP = [
   { id: 'planBar', link: 'scenario.map', planner: 'planner.overview' },
   { id: 'planTabs', tabs: { plat: 'scenario.units', buoy: 'scenario.sensors', cov: 'scenario.coverage', ocean: 'scenario.features', wpn: 'scenario.weapons' } },
   { id: 'engBar', link: 'engagement.playback' }, { id: 'engBar2', link: 'engagement.view' },
-  { id: 'engTabs', tabs: { brief: 'engagement.scenarios', log: 'engagement.log', sum: 'engagement.summary', batch: 'engagement.batch' } },
+  { id: 'engTabs', tabs: { brief: 'engagement.scenarios', log: 'engagement.log', sum: 'engagement.summary', batch: 'engagement.batch', tac: 'engagement.tactics' } },
+  { id: 'ovwCtl', link: 'oceandata.overview' }, { id: 'ovwTimeBar', link: 'oceandata.overview' }, { id: 'ovwSide', link: 'oceandata.column' },
 ];
 
 // ===== ui/guidetours =====
@@ -45415,14 +45458,16 @@ const GD_SPOT_HELP = [
 const GD_TOURS = [
   { id: 'first', title: 'First look', minutes: 2, modifies: false, steps: [
     { sel: '#viewSwitch', act: 'noop', title: 'Five workspaces', text: '<b>Section</b> shows what one sonar hears along one bearing. <b>Scenario</b> is the map where you build the situation. <b>Ocean data</b> looks into an ocean file (fields by depth and time, the column at a point, ship and submarine for a section). <b>Planner</b> proposes plans for your forces. <b>Engagement</b> plays out living, simulated submarine engagements. All five share one scenario.' },
-    { sel: '#demoBtn', title: 'Demonstrations', text: 'Ready-made living engagements (convoy, barrier, datum, two submarines) and planner set-ups. The quickest way to see the tool working.' },
-    { sel: '#gdBtn', title: 'This guide', text: 'The full user guide, searchable, with these tours. Small <b>?</b> buttons next to panels open the matching page.' },
-    { sel: '#tabs', act: 'view:section', title: 'Section: choose a layer', text: 'Transmission loss, passive (1-way) and active (2-way) probability of detection, signal excess, and sound speed. The colour bar under the plot gives the scale.' },
+    { sel: '#fileMenu', title: 'File', text: 'New scenario, open and save scenario files, save in this browser, copy as text, and Reset to defaults (which asks first).' },
+    { sel: '#demoBtn', title: 'Demos', text: 'Ready-made living engagements (convoy, barrier, datum, two submarines) and planner set-ups. The quickest way to see the tool working.' },
+    { sel: '#helpMenu', title: 'Help', text: 'This <b>Guide</b> (searchable, with these tours), the training <b>Manual</b>, <b>Check the model</b> (textbook cases run live against the app\'s own code, the reference validation and the model card), shortcuts and About. Small <b>?</b> buttons next to panels open the matching guide page. The <b>⚙</b> menu beside it holds the theme, the range units and the classification bar.' },
+    { sel: '#tabs', act: 'view:section', title: 'Section: choose a layer', text: '<b>TL</b> (transmission loss), <b>PD passive</b> and <b>PD active</b> (probability of detection), <b>SE</b> (signal excess) and sound speed; hover a button for its full name. The colour bar under the plot gives the scale; <b>Show</b> turns ray paths, fronts and model limits on and off.' },
     { sel: '#main', title: 'The range-depth plot', text: 'Range across, depth down, from the sensor unit toward the target unit. Hover to read TL and PD at any point; click to place a target marker there. The rays show how sound bends: ducts, shadow zones, convergence zones.' },
     { sel: '#rtabs', title: 'Side panel', text: 'Temperature, salinity and sound speed profiles, detection range against target depth, and a sweep of sonar depths to find the best one.' },
     { sel: '#readout', title: 'Readouts', text: 'Detection ranges at the target depth for passive and active sonar, every detection zone, noise and channel figures, and a model validity card that says when to be careful.' },
-    { sel: '#controls', title: 'Settings rail', text: 'The sensor unit\'s sonar, the target, noise, reverberation, the detection model, the water column and the seabed. At the top: save and load scenario files.' },
-    { sel: null, title: 'That is the first look', text: 'Next: the <b>Build a scenario</b> tour, or <b>Watch an engagement</b>. Both work on a temporary copy and give you your scenario back. Open the guide any time with <b>Guide</b> in the header.' },
+    { sel: '#wkBtn', title: 'Show the working', text: 'Every number behind the result at the target marker, with its formula: transmission loss against spherical spreading, the noise terms, the sonar equations and the detection curve. Nothing here is a black box.' },
+    { sel: '#controls', title: 'Settings', text: 'In the Section: the sensor unit\'s sonar, the target, noise, reverberation, the detection model, the water column and the seabed. In the Scenario view this column holds only what every view shares (each unit\'s own sonar is set under Units); the Planner has none.' },
+    { sel: null, title: 'That is the first look', text: 'Next: the <b>Build a scenario</b> tour, or <b>Watch an engagement</b>. Both work on a temporary copy and give you your scenario back. Open the guide any time from <b>Help</b> in the header.' },
   ] },
   { id: 'build', title: 'Build a scenario', minutes: 4, modifies: true, steps: [
     { sel: null, title: 'Build a scenario', text: 'This tour adds a unit, picks a sensor and a target, switches on coverage, places a front and opens the section. It works on a temporary copy: <b>your scenario is put back exactly when the tour ends</b>, however it ends.' },
@@ -45433,7 +45478,7 @@ const GD_TOURS = [
     { sel: '#ofList', act: 'addFront', wait: 500, title: 'A front', text: 'In the <b>Ocean</b> tab we added a shelf-slope front at the map centre. Drag its round handle to move it; select it for rotate and width handles. The water along every bearing, and in the Section, now follows it.' },
     { sel: '#planOpenSec', title: 'Open the section', text: '<b>Open section</b> shows the range-depth slice from the sensor toward the target. Double-clicking the map does the same along any bearing.' },
     { sel: '#secBanner', act: 'openSection', wait: 600, title: 'The section through the front', text: 'The banner names the sensor, the bearing and where the water comes from. The front is shaded where it crosses the section; compare the plot with and without it.' },
-    { sel: null, title: 'Done', text: 'Press <b>Finish</b> to put your own scenario back. To keep a scenario you build, use <b>Download file</b> or <b>Save in this browser</b> in the Scenario group of the settings rail.' },
+    { sel: null, title: 'Done', text: 'Press <b>Finish</b> to put your own scenario back. To keep a scenario you build, use <b>Save to file</b> or <b>Save in this browser</b> in the header\'s <b>File</b> menu.' },
   ] },
   { id: 'watch', title: 'Watch an engagement', minutes: 4, modifies: true, steps: [
     { sel: null, title: 'Watch an engagement', text: 'This tour loads the convoy demonstration in the Engagement tab, plays it, opens a unit\'s section and comes back. <b>Your scenario and Engagement settings are put back when the tour ends.</b>' },
@@ -45661,7 +45706,8 @@ function createGuide(ctx) {
   }
   function close() {
     if (!G.open) return; G.open = false; $('gdShade').hidden = true; $('gdPanel').hidden = true; document.body.classList.remove('gdOpen');
-    const o = G.opener; G.opener = null; if (o && o.isConnected && typeof o.focus === 'function') o.focus();
+    // v90: an opener inside a closed header menu (Help > Guide) is hidden: focus goes back to that menu's button instead
+    let o = G.opener; G.opener = null; const dm = o && o.closest ? o.closest('.hdrMenu') : null; if (dm && !dm.open) o = dm.querySelector('summary'); if (o && o.isConnected && typeof o.focus === 'function') o.focus();
   }
   document.addEventListener('keydown', e => {
     if (G.tour) return;
@@ -45677,7 +45723,7 @@ function createGuide(ctx) {
     // canvases -> images (the file has no script); links -> in-page anchors; tour buttons only work in the app
     const live = $('gdArticle').querySelectorAll('canvas'); art.querySelectorAll('canvas').forEach((c, i) => { const img = document.createElement('img'); try { img.src = live[i].toDataURL('image/png'); } catch (e) { /* tainted or unsupported */ } img.alt = c.getAttribute('aria-label') || ''; img.style.width = live[i].style.width; c.replaceWith(img); });
     art.querySelectorAll('[data-gdlink]').forEach(a => { const [c, s] = a.dataset.gdlink.split('.'); a.setAttribute('href', '#gd-' + c + (s ? '-' + s : '')); a.removeAttribute('data-gdlink'); });
-    art.querySelectorAll('.gdTours').forEach(t => { const p = document.createElement('p'); p.className = 'gdNote'; p.textContent = 'The interactive tours run inside the app: open it and press Guide, then a tour.'; t.replaceWith(p); });
+    art.querySelectorAll('.gdTours').forEach(t => { const p = document.createElement('p'); p.className = 'gdNote'; p.textContent = 'The interactive tours run inside the app: open it and choose Help, then Guide, then a tour.'; t.replaceWith(p); });
     art.querySelectorAll('[tabindex]').forEach(x => x.removeAttribute('tabindex'));
     const toc = `<nav><h2>Contents</h2><ol>${GD_CHAPTERS.map(ch => `<li><a href="#gd-${ch.id}">${gdEsc(ch.title)}</a></li>`).join('')}</ol></nav>`;
     const root = document.querySelector('style') ? [...document.querySelectorAll('style')].map(s => s.textContent).join('\n').match(/:root\s*\{[^}]*\}|@media \(prefers-color-scheme: light\)\s*\{\s*:root[^{]*\{[^}]*\}\s*\}/g) : null;
@@ -45872,7 +45918,7 @@ ${GD_ARTICLE_CSS}
   function prompt() {
     if (seen() || $('gdPrompt')) return false;
     const p = document.createElement('div'); p.id = 'gdPrompt'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-labelledby', 'gdPromptT');
-    p.innerHTML = `<button type="button" class="gdX" data-p="no" aria-label="Dismiss">×</button><b id="gdPromptT">New to Sonar TDA?</b>Take the two-minute <i>First look</i> tour, or open the guide. You can always find both under <b style="display:inline;font:inherit;text-transform:none;letter-spacing:0">Guide</b> in the header.
+    p.innerHTML = `<button type="button" class="gdX" data-p="no" aria-label="Dismiss">×</button><b id="gdPromptT">New to Sonar TDA?</b>Take the two-minute <i>First look</i> tour, or open the guide. You can always find both under <b style="display:inline;font:inherit;text-transform:none;letter-spacing:0">Help</b>, then Guide, in the header.
       <div class="gdBtns"><button type="button" class="gdNext" data-p="tour">Start the tour</button><button type="button" data-p="guide">Open the guide</button><button type="button" data-p="no">Not now</button></div>`;
     document.body.appendChild(p);
     p.addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; markSeen(); p.remove(); if (b.dataset.p === 'tour') startTour('first'); else if (b.dataset.p === 'guide') open('start.overview'); });
@@ -46630,7 +46676,7 @@ const MNC_P4 = [
       { h: 'Reading the map' },
       { ul: ['**Depth contours** every 200, 500, 1000 … 6000 m. The **200 m** line is roughly the shelf break: inside it, shallow-water acoustics (lesson 1.8); outside, the slope and deep water.', '**Maritime zones** (Marine Regions): the 12 nm territorial sea, 24 nm contiguous zone, EEZ limits and boundaries, and joint regimes or overlapping claims. They are the zones as claimed, for orientation, not an official position.', '**Names**: seas, islands, countries, towns and ports, placed so they do not overlap; zoom in for more.', '**Section line**: where the Section view is looking, from the sensor along its bearing.'] },
       { h: 'Your own areas' },
-      { p: 'Exercise, danger, firing and submarine areas are not supplied with the tool: add the ones in your orders or notices. **Draw area** (click the corners), **Type positions** (one corner per line) or **Import file…** (GeoJSON, KML, or a CSV of name, latitude, longitude). They are saved in the scenario file and drawn on the Scenario map too.' },
+      { p: 'Exercise, danger, firing and submarine areas are not supplied with the tool: add the ones in your orders or notices. **Draw area** (click the corners), **Type positions** (one corner per line) or **Import areas…** (GeoJSON, KML, or a CSV of name, latitude, longitude). They are saved in the scenario file and drawn on the Scenario map too.' },
       { warn: 'Nothing on the World map is for navigation: the seabed, zones and names are for planning and training.' },
       { guide: 'scenario.worldmap', t: 'World map and the built-in seabed in the guide' },
     ],
@@ -47838,11 +47884,11 @@ const BRAND = {
   tagline: 'Sonar tactical decision aid',
   credit: 'Created by Laurence Covell',
   logo: null,
-  version: 'v89',
+  version: 'v90',
   disclaimer: 'All platform, sonar and weapon numbers are generic placeholders for study and experiment, not operational predictions.',
 };
 // Filled in by build.mjs (the day the page was built); '' when run unbundled.
-const BRAND_BUILD_DATE = "2026-12-11";
+const BRAND_BUILD_DATE = "2026-12-12";
 const BRAND_LOGO_SVG = `<svg viewBox="0 0 120 120" role="img" aria-label="Placeholder logo: sonar ping">
 <circle cx="60" cy="60" r="56" fill="none" stroke="currentColor" stroke-width="3" opacity=".35"/>
 <path d="M60 60 L60 6 A54 54 0 0 1 106.8 33 Z" fill="currentColor" opacity=".16"/>
@@ -48130,7 +48176,35 @@ function createCheckModel({ $, openWorking, version = '' }) {
   return { open, close, isOpen: () => !!ov && !ov.hidden, run: o => ckRunAll(o || inputs), selfCheck: modelSelfCheck };
 }
 
+// ===== ui/hdrmenus =====
+// v90 (housekeeping): the header's File, Help and settings menus. Each is a <details> drop-down holding the app's existing buttons (same ids and
+// handlers, so behaviour is unchanged; only their place moved). One open at a time; Esc, a click outside or choosing an item closes it; an item
+// that arms a confirmation (class "armed", e.g. New scenario, Reset) keeps the menu open for the second click. Arrow keys move between items.
+function setupHeaderMenus({ $, openGuide, classBar, getUnits, setUnits }) {
+  const menus = [...document.querySelectorAll('.hdrMenu')];
+  const items = m => [...m.querySelectorAll('.hmBody button, .hmBody select')].filter(e => !e.hidden && e.offsetParent !== null);
+  for (const m of menus) {
+    m.addEventListener('toggle', () => { if (!m.open) return; menus.forEach(o => { if (o !== m) o.open = false; }); if (m.id === 'setMenu' && $('hmUnits')) $('hmUnits').value = getUnits(); });
+    // choosing an item closes the menu; focus goes back to the menu's button unless the item moved it somewhere (a dialog's own field)
+    m.querySelector('.hmBody').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.classList.contains('armed')) return; const had = document.activeElement; m.open = false; if (!had || had === document.body || had === b || m.contains(had)) m.querySelector('summary').focus({ preventScroll: true }); });
+    m.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && m.open) { e.preventDefault(); m.open = false; m.querySelector('summary').focus(); return; }
+      if (!m.open || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+      const L = items(m), i = L.indexOf(document.activeElement); e.preventDefault();
+      (L[e.key === 'ArrowDown' ? (i + 1) % L.length : (i - 1 + L.length) % L.length] || L[0]).focus();
+    });
+  }
+  // a click outside closes the menus; a target that is no longer in the page (an item that rewrote its own label, such as New scenario arming
+  // its confirmation) is not outside
+  document.addEventListener('click', e => { if (!e.target.isConnected) return; menus.forEach(m => { if (m.open && !m.contains(e.target)) m.open = false; }); });
+  if ($('kbBtn')) $('kbBtn').addEventListener('click', () => openGuide('keys.list'));
+  if ($('clsEdit')) $('clsEdit').addEventListener('click', () => { if (classBar && classBar.open) classBar.open(); });
+  if ($('hmUnits')) $('hmUnits').addEventListener('change', () => setUnits($('hmUnits').value));
+  return { closeAll: () => menus.forEach(m => { m.open = false; }), open: id => { const m = $(id); if (m) m.open = true; } };
+}
+
 // ===== ui/app =====
+
 
 
 
@@ -48609,6 +48683,9 @@ function setView(v) {
   document.querySelector('.center').classList.toggle('eng', v === 'engage'); document.body.classList.toggle('engMode', v === 'engage'); if ($('engView')) $('engView').hidden = v !== 'engage';
   document.querySelector('.center').classList.toggle('ovw', v === 'ocean'); document.body.classList.toggle('ovwMode', v === 'ocean'); if (ovw) { if (v === 'ocean') ovw.show(); else ovw.hide(); }
   document.querySelectorAll('#viewSwitch button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+  // v90: each view shows the left-column groups it uses (template CSS: secMode / scnMode / plnMode)
+  document.body.classList.toggle('secMode', v === 'section'); document.body.classList.toggle('scnMode', v === 'scenario'); document.body.classList.toggle('plnMode', v === 'planner');
+  if (v === 'planner') plnEnvChip();
   syncBanner();
   if (v !== 'engage') eng.hide();
   if (v === 'ocean') { plan.hide(); return; }
@@ -48618,7 +48695,9 @@ function setView(v) {
     recompute();
   }
 }
-$('secBack').addEventListener('click', clearSection); $('secToPlan').addEventListener('click', () => setView('scenario'));
+// v90: the Planner has no left column; this chip names the shared environment and links to where it is set
+function plnEnvChip() { const c = $('plnEnv'); if (!c) return; let t = ''; try { t = [sfxSspNow(), sfxBottomText(), sfxBathyText()].filter(Boolean).join(' · '); } catch (e) { t = ''; } $('plnEnvText').textContent = t || 'shared with the Scenario'; c.hidden = false; }
+$('secBack').addEventListener('click', clearSection); if ($('plnEnvGo')) $('plnEnvGo').addEventListener('click', e => { e.preventDefault(); setView('scenario'); }); $('secToPlan').addEventListener('click', () => setView('scenario'));
 // v88: with an imported gridded ocean the water at the sensor comes from the grid, not from the editable profile points (they are only the
 // fallback profile), so the points are not drawn over it
 const pointsMode = () => state.ocean.mode === 'points' && !activeOceanGrid(state.area);
@@ -49309,9 +49388,6 @@ function setupScenarioPanel(syncTabs, syncSide) {
   const KEY = 'sonarTDA.scenarios', DEMO_SCENARIOS = APP_DEMOS, ENGAGE_DEMOS = APP_ENG_DEMOS;
   const root = document.createElement('details'); root.className = 'sec';
   root.innerHTML = `<summary>Scenario</summary><div class="secbody">
-    <div class="row"><label for="demoSel">Demonstrations</label><select id="demoSel">${DEMO_SCENARIOS.map(d => `<option value="${d.key}">${d.label}</option>`).join('')}</select></div>
-    <div class="hint" id="demoBlurb"></div>
-    <div class="btnrow"><button type="button" id="demoLoad" title="Replace the current settings with this demonstration and open the Planner">Load demonstration</button></div>
     <div class="btnrow scnNewRow"><button type="button" id="scnNew" title="Start again from a clean scenario: the default water and seabed, one blue ship and one red submarine; the name, briefing, plans and orders are cleared. Display units, view settings and the classification are kept. Asks you to confirm.">New scenario</button><span class="hint" id="scnNewHint"></span></div>
     <div class="row"><label for="scnName">Name</label><input id="scnName" type="text" maxlength="60" placeholder="e.g. Winter duct, VDS at 100 m"></div>
     <div class="row"><label for="scnBrief">Briefing notes</label><textarea id="scnBrief" rows="4" maxlength="4000" placeholder="Situation, mission, threat, rules of engagement… shown on the Engagement Briefing tab and saved with the scenario"></textarea></div>
@@ -49320,10 +49396,18 @@ function setupScenarioPanel(syncTabs, syncSide) {
     <div class="row"><label for="scnText">Paste scenario JSON</label><textarea id="scnText" rows="4" spellcheck="false"></textarea></div>
     <div class="btnrow"><button type="button" id="scnLoad">Load pasted</button><button type="button" id="scnOpen">Open file…</button><input type="file" id="scnFile" accept=".json,application/json" hidden></div>
     <div id="scnMsg" class="hint" role="status"></div></div>`;
-  $('controls').prepend(root);
-  const msg = t => { $('scnMsg').textContent = t; };
-  const blurb = () => { const d = DEMO_SCENARIOS.find(q => q.key === $('demoSel').value); $('demoBlurb').textContent = d ? d.blurb : ''; };
-  $('demoSel').addEventListener('change', blurb); blurb();
+  $('controls').prepend(root); root.dataset.rail = 'files';
+  { const n = document.createElement('div'); n.id = 'railNote'; n.innerHTML = '<b>Shared by every view:</b> the area, water, seabed, noise and detection settings. Each unit\'s own sonar is set on the right, under Units.'; $('controls').prepend(n); }
+  root.querySelector('summary').textContent = 'Scenario name and notes';
+  // v90: the file actions live in the header File menu (same buttons, same ids), above Reset; the panel keeps the name, the briefing notes,
+  // the scenarios saved in this browser and the paste box. A note on screen echoes each file message, since the panel is not shown in every view.
+  { const fm = $('fileMenuBody'), rs = $('reset'), mv = (id, label, sub) => { const b = $(id); if (!b) return; b.setAttribute('role', 'menuitem'); b.innerHTML = `<b>${label}</b><small>${sub}</small>`; fm.insertBefore(b, rs); };
+    mv('scnNew', 'New scenario', 'default water and seabed, one ship, one submarine (asks first)'); mv('scnOpen', 'Open file…', 'a scenario saved as a file'); fm.insertBefore($('scnFile'), rs);
+    mv('scnDl', 'Save to file', 'download the scenario as a file'); mv('scnSave', 'Save in this browser', 'listed under Scenario name and notes'); mv('scnCopy', 'Copy as text', 'the scenario as JSON, to paste elsewhere');
+    fm.insertBefore(document.createElement('hr'), rs);
+    const nr = root.querySelector('.scnNewRow'); if (nr && !nr.querySelector('button')) nr.remove(); }
+  let toastT = 0;
+  const msg = t => { $('scnMsg').textContent = t; const n = $('fileToast'); if (n && t) { n.textContent = t; n.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { n.hidden = true; }, 5000); } };
   // Demonstrations menu: the living engagements first (they open the Engagement view ready to play), then the Planner set-ups (new Planner missions).
   const loadPlannerDemo = key => { const doc = typeof demoScenario === 'function' ? demoScenario(key) : null; if (!doc) return; if (apply(JSON.stringify(doc))) { $('scnName').value = doc.name; setView('planner'); } };
   if (!DEMO_SCENARIOS.length) root.querySelectorAll('#demoSel, #demoBlurb, #demoLoad').forEach(e => { const row = e.closest('.row, .btnrow') || e; row.hidden = true; });
@@ -49335,19 +49419,19 @@ function setupScenarioPanel(syncTabs, syncSide) {
   const closeMenu = () => { menu.hidden = true; $('demoBtn').setAttribute('aria-expanded', 'false'); };
   const openMenu = () => { const r = $('demoBtn').getBoundingClientRect(); menu.hidden = false; const w = menu.offsetWidth; menu.style.top = (window.scrollY + r.bottom + 6) + 'px'; menu.style.left = Math.max(8, Math.min(window.scrollX + r.right - w, window.scrollX + document.documentElement.clientWidth - w - 8)) + 'px'; $('demoBtn').setAttribute('aria-expanded', 'true'); const b = menu.querySelector('button'); if (b) b.focus(); };
   $('demoBtn').setAttribute('aria-haspopup', 'menu'); $('demoBtn').setAttribute('aria-expanded', 'false');
-  $('demoBtn').addEventListener('click', e => { e.stopPropagation(); root.open = true; if (menu.hidden) openMenu(); else closeMenu(); });
-  menu.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; closeMenu(); if (b.dataset.eng) { setView('engage'); eng.loadDemo(b.dataset.eng); } else if (b.dataset.pln) { $('demoSel').value = b.dataset.pln; blurb(); loadPlannerDemo(b.dataset.pln); } });
+  $('demoBtn').addEventListener('click', e => { e.stopPropagation(); if (menu.hidden) openMenu(); else closeMenu(); });
+  menu.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; closeMenu(); if (b.dataset.eng) { setView('engage'); eng.loadDemo(b.dataset.eng); } else if (b.dataset.pln) loadPlannerDemo(b.dataset.pln); });
   menu.addEventListener('keydown', e => { const bs = [...menu.querySelectorAll('button')], i = bs.indexOf(document.activeElement); if (e.key === 'Escape') { closeMenu(); $('demoBtn').focus(); } else if (e.key === 'ArrowDown') { e.preventDefault(); bs[(i + 1) % bs.length].focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); } });
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== $('demoBtn')) closeMenu(); });
   }
-  $('demoLoad').addEventListener('click', () => loadPlannerDemo($('demoSel').value));
   /* v87: briefing notes (saved in state.briefing) and New scenario (two-step confirm, no browser dialog) */
   $('scnBrief').addEventListener('input', () => { state.briefing = { text: $('scnBrief').value.slice(0, 4000) }; if (eng && eng.briefChanged) eng.briefChanged(); });
   $('scnName').addEventListener('input', () => { state._scnName = $('scnName').value.trim(); if (eng && eng.briefChanged) eng.briefChanged(); });
   let newArmed = 0;
   $('scnNew').addEventListener('click', () => {
-    if (Date.now() - newArmed > 5000) { newArmed = Date.now(); $('scnNew').textContent = 'Confirm: start a new scenario'; $('scnNewHint').textContent = 'This replaces what is on screen. Save it first if you want to keep it.'; setTimeout(() => { if (Date.now() - newArmed >= 4900) { $('scnNew').textContent = 'New scenario'; $('scnNewHint').textContent = ''; } }, 5000); return; }
-    newArmed = 0; $('scnNew').textContent = 'New scenario'; $('scnNewHint').textContent = '';
+    const B = $('scnNew'), lab = '<b>New scenario</b><small>default water and seabed, one ship, one submarine (asks first)</small>';
+    if (Date.now() - newArmed > 5000) { newArmed = Date.now(); B.classList.add('armed'); B.innerHTML = '<b>Confirm: start a new scenario</b><small>replaces what is on screen; save it first to keep it</small>'; setTimeout(() => { if (Date.now() - newArmed >= 4900) { B.classList.remove('armed'); B.innerHTML = lab; } }, 5000); return; }
+    newArmed = 0; B.classList.remove('armed'); B.innerHTML = lab;
     const f = freshState(), keep = { view: state.view, units: state.units, classification: state.classification, exportLabels: state.exportLabels };
     const doc = JSON.parse(serializeScenario({ ...f, ...keep }, '')); if (apply(JSON.stringify(doc))) { $('scnName').value = ''; $('scnBrief').value = ''; state._scnName = ''; msg('New scenario: the default water and seabed, one blue ship and one red submarine. Name it, add a briefing, place units.'); }
   });
@@ -49394,12 +49478,12 @@ function setupScenarioPanel(syncTabs, syncSide) {
   $('scnDl').addEventListener('click', () => {
     try {
       saveGeneratedFile(nameOf().replace(/[^\w.-]+/g, '_') + '.json', serializeScenario(savedState(), nameOf()), 'application/json')
-        .then(r => msg(r === 'saved' ? 'Scenario file saved.' : r === 'declined' ? 'Save cancelled.' : r === 'unavailable' ? 'Saving files is not available here: use Copy JSON instead.' : 'Download started. If nothing happens, use Copy JSON instead.'));
-    } catch (e) { msg('Download is not available here. Use Copy JSON.'); }
+        .then(r => msg(r === 'saved' ? 'Scenario file saved.' : r === 'declined' ? 'Save cancelled.' : r === 'unavailable' ? 'Saving files is not available here: use File > Copy as text instead.' : 'Download started. If nothing happens, use Copy JSON instead.'));
+    } catch (e) { msg('Download is not available here. Use File > Copy as text.'); }
   });
   $('scnSave').addEventListener('click', () => {
     const o = slots(); o[nameOf()] = serializeScenario(savedState(), nameOf());
-    msg(putSlots(o) ? `Saved "${nameOf()}" in this browser.` : 'This browser blocked local storage. Use Copy JSON instead.'); renderSlots();
+    msg(putSlots(o) ? `Saved "${nameOf()}" in this browser.` : 'This browser blocked local storage. Use File > Copy as text instead.'); renderSlots();
   });
   $('scnLoad').addEventListener('click', () => { if ($('scnText').value.trim()) apply($('scnText').value); else msg('Paste scenario JSON into the box first.'); });
   $('scnOpen').addEventListener('click', () => $('scnFile').click());
@@ -49441,6 +49525,11 @@ function init() {
     const cls = sfxStampPrint ? { ...state.classification, textColor: sfBarPrintText(state.classification.color) } : state.classification;
     return clsbStampFile(fn, data, mime, cls);
   });
+  if (!document.querySelector('#viewSwitch [data-v="scenario"]')) document.body.classList.add('secOnly');
+  document.body.classList.toggle('secMode', viewMode === 'section');
+  // v90: one file check, in the Ocean data tab; the import panel's button goes there (the panel's own report stays for drag-in files and tests)
+  if ($('nciCheck') && $('ovwCheck')) $('nciCheck').addEventListener('click', e => { e.stopImmediatePropagation(); e.preventDefault(); setView('ocean'); setTimeout(() => $('ovwCheck').click(), 60); }, true);
+  setupHeaderMenus({ $, openGuide: l => window.__sonarTDA.guide.open(l), classBar: { open: () => classBar && classBar.open() }, getUnits: () => (state.units && state.units.underwater) || 'kyd', setUnits: v => { const s = $('c_units_underwater'); if (s) { s.value = v; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); } } });
   createThemeToggle($('themeHost'), () => { if (result && viewMode === 'section') render(); if (viewMode === 'scenario' || viewMode === 'planner') plan.redraw(); });
   splash = createSplash({ edition: APP_FULL ? '' : 'Section edition' });
   if ($('aboutBtn')) $('aboutBtn').addEventListener('click', () => splash.show(false));
@@ -49461,7 +49550,7 @@ function init() {
   // layer tabs
   const tabs = $('tabs');
   Object.entries(LAYERS).forEach(([k, L]) => {
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = L.label; b.dataset.k = k;
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = L.short || L.label; b.title = L.label; b.setAttribute('aria-label', L.label); b.dataset.k = k;
     b.addEventListener('click', () => { state.view.layer = k; syncTabs(); if (result) render(); });
     tabs.appendChild(b);
   });
@@ -49474,6 +49563,11 @@ function init() {
   $('showRays').addEventListener('change', e => { state.view.showRays = e.target.checked; if (result) render(); });
   const syncTabs = () => tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === state.view.layer)));
   syncTabs();
+  let resetArmed = 0; const resetLab = '<b>Reset to defaults</b><small>everything, display settings too (asks first)</small>';
+  $('reset').addEventListener('click', e => {
+    const B = $('reset'); if (Date.now() - resetArmed > 5000) { resetArmed = Date.now(); B.classList.add('armed'); B.innerHTML = '<b>Confirm: reset everything</b><small>scenario, settings and display go back to the defaults</small>'; e.stopImmediatePropagation(); setTimeout(() => { if (Date.now() - resetArmed >= 4900) { B.classList.remove('armed'); B.innerHTML = resetLab; } }, 5000); }
+    else { resetArmed = 0; B.classList.remove('armed'); B.innerHTML = resetLab; }
+  });
   $('reset').addEventListener('click', () => { if (engSec) engSec.drop(); Object.assign(state, freshState()); sfxClamp = null; sfxSyncLabels(); $('showFeat').checked = true; $('showLim').checked = true; fqSyncBox(); plan.roleUI(); state._secBearing = null; state._clock = null; state._trails = null; state._clockStart = null; state._det = null; plan.resetDet && plan.resetDet(); syncBanner(); setUnits(state.units); cache = {}; sweep = null; syncSide(); syncMode(); state.target.marker = null; $('showRays').checked = true; syncTabs(); plan.labToUI && plan.labToUI(); plan.syncControls && plan.syncControls(); plan.syncOcean && plan.syncOcean(); plan.loadPlanner && plan.loadPlanner(null); eng.loadSection(state.engagement); if (viewMode !== 'engage') recompute(); });
   document.querySelectorAll('#viewSwitch button').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
   const main = $('main');

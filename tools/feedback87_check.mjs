@@ -48,7 +48,7 @@ await p.click('#viewSwitch button[data-v="scenario"]'); await p.waitForTimeout(8
 await p.evaluate(() => { const d = document.querySelector('#controls details.sec'); if (d) d.open = true; });
 const nBefore = await p.evaluate(() => window.__sonarTDA.state.platforms.length);
 await p.evaluate(() => { const st = window.__sonarTDA.state; st.platforms.push({ ...JSON.parse(JSON.stringify(st.platforms[0])), id: 'extra1', name: 'Extra ship', x: 5000, y: 5000 }); });
-await p.click('#scnNew'); await p.waitForTimeout(300);
+await p.click('#fileMenu > summary'); await p.click('#scnNew'); await p.waitForTimeout(300);
 const armed = await p.textContent('#scnNew'), still = await p.evaluate(() => window.__sonarTDA.state.platforms.length);
 chk('New scenario first asks to confirm (nothing changed yet)', /Confirm/.test(armed) && still === nBefore + 1, armed);
 const unitsBefore = await p.evaluate(() => JSON.stringify(window.__sonarTDA.state.units));

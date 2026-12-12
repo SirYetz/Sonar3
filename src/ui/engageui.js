@@ -449,7 +449,7 @@ export function createEngageUI(ctx) {
       <label title="What the submarine believes: its own contact picture"><input type="checkbox" id="engRedPic"> Show red's picture</label>
       <label title="Lines from each sensor that reported a contact in the last 5 minutes to the contact (dashed passive, solid active, dotted intercept); the contact's label names the newest one"><input type="checkbox" id="engDetLines" checked> Detection lines</label>
       <label title="Draw units and contacts as APP-6A / NATO military symbols; with truth off, contacts take their affiliation from blue's classification (POSSUB LOW unknown, POSSUB HIGH / PROBSUB hostile)"><input type="checkbox" id="engMilSym"> Mil symbols</label>
-      <button type="button" id="engRail" aria-pressed="false" title="Show the settings rail (scenario files, units)">Settings rail</button>
+      <button type="button" id="engRail" aria-pressed="false" title="Show the shared environment beside the map: terrain, water column, seabed, noise, XBT cast">Environment</button>
       <span id="engSim" class="hint" role="status"></span>
     </div>
     <div id="engTimeWrap"><canvas id="engTime" aria-label="Time bar: click or drag to jump; ticks are events (taller ticks are key events)"></canvas><div id="engTimeTip" role="tooltip" hidden></div></div>

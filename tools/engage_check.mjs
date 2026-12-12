@@ -116,7 +116,7 @@ await p.evaluate(() => window.__sonarTDA.eng.pause());
 // ---- scenario file round trip ----
 await p.fill('#engSeed', '9'); await p.dispatchEvent('#engSeed', 'change'); await p.check('#engTruth'); await p.selectOption('#engSpeed', '300'); await waitSim();
 await p.click('#engRail'); await p.evaluate(() => { const d = document.querySelector('#controls details.sec'); if (d) d.open = true; });
-await p.click('#scnCopy'); await p.waitForTimeout(300);
+await p.click('#fileMenu > summary'); await p.click('#scnCopy'); await p.waitForTimeout(300);
 const text = await p.evaluate(() => navigator.clipboard.readText().catch(() => document.getElementById('scnText').value));
 let doc = null; try { doc = JSON.parse(text); } catch (e) { /* ignore */ }
 chk('scenario file (v8) carries the engagement section', doc && doc.version >= 8 && doc.state.engagement && doc.state.engagement.seed === 9 && doc.state.engagement.view.truth === true && doc.state.engagement.view.speed === 300);

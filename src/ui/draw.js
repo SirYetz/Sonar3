@@ -50,13 +50,13 @@ function ramp(stops, t) {
   return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
 }
 export const LAYERS = {
-  tl:  { label: 'Transmission loss', unit: 'dB', lo: 40, hi: 120, map: 'seq', reverse: true },
-  pd1: { label: '1-way PD (passive)', unit: '%', lo: 0, hi: 100, map: 'seq', scale: 100 },
-  pd2: { label: '2-way PD (active)', unit: '%', lo: 0, hi: 100, map: 'seq', scale: 100 },
-  se1: { label: '1-way signal excess', unit: 'dB', lo: -40, hi: 40, map: 'div' },
-  se2: { label: '2-way signal excess', unit: 'dB', lo: -40, hi: 40, map: 'div' },
-  cs:  { label: 'Sound speed', unit: 'm/s', lo: 1480, hi: 1540, map: 'seq' },
-  dcs: { label: 'Sound speed change', unit: 'm/s', lo: -10, hi: 10, map: 'div2' },
+  tl:  { short: 'TL', label: 'Transmission loss', unit: 'dB', lo: 40, hi: 120, map: 'seq', reverse: true },
+  pd1: { short: 'PD passive', label: '1-way PD (passive)', unit: '%', lo: 0, hi: 100, map: 'seq', scale: 100 },
+  pd2: { short: 'PD active', label: '2-way PD (active)', unit: '%', lo: 0, hi: 100, map: 'seq', scale: 100 },
+  se1: { short: 'SE passive', label: '1-way signal excess', unit: 'dB', lo: -40, hi: 40, map: 'div' },
+  se2: { short: 'SE active', label: '2-way signal excess', unit: 'dB', lo: -40, hi: 40, map: 'div' },
+  cs:  { short: 'Sound speed', label: 'Sound speed', unit: 'm/s', lo: 1480, hi: 1540, map: 'seq' },
+  dcs: { short: 'Δ speed', label: 'Sound speed change', unit: 'm/s', lo: -10, hi: 10, map: 'div2' },
 };
 const colorOf = (L, v) => ramp(stopsOf(L.map), (L.reverse ? 1 - (v - L.lo) / (L.hi - L.lo) : (v - L.lo) / (L.hi - L.lo)));
 
@@ -467,7 +467,8 @@ export function drawLevels(cv, row, o) { // o: { rmax, hasRev }
   ctx.font = '600 11px ' + css('--mono'); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   let lx = x0 + 8;
   [['echo', css('--c2')], ['noise (after DI)', css('--muted')], ...(o.hasRev ? [['reverb', css('--ray2')]] : [])].forEach(([t, c]) => { ctx.fillStyle = css('--legendbg'); const tw = ctx.measureText(t).width; ctx.fillRect(lx - 4, y0 + 5, tw + 28, 17); ctx.fillStyle = c; ctx.fillRect(lx, y0 + 12.5, 14, 2.5); ctx.fillStyle = css('--fg2'); ctx.fillText(t, lx + 18, y0 + 14); lx += tw + 36; });
-  if (o.hasRev) { ctx.fillStyle = css('--muted'); ctx.font = '11px ' + css('--mono'); ctx.textAlign = 'right'; ctx.fillText('dotted: surface, bottom, volume', x1 - 6, y0 + 14); }
+  // v90: the dotted-line note sits on its own row under the legend (it used to print over the 'reverb' entry on narrow charts)
+  if (o.hasRev) { ctx.font = '11px ' + css('--mono'); ctx.textAlign = 'left'; const t = 'reverb dotted: surface, bottom, volume', tw = ctx.measureText(t).width; ctx.fillStyle = css('--legendbg'); ctx.fillRect(x0 + 4, y0 + 24, tw + 8, 15); ctx.fillStyle = css('--muted'); ctx.fillText(t, x0 + 8, y0 + 32); }
 }
 
 // ---------------- range (x) vs depth (y), depth axis aligned with the main plot ----------------

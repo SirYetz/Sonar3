@@ -20,11 +20,11 @@ const info = p => G(p, 'info');
   await p.goto(url); await p.waitForTimeout(2500);
   await p.evaluate(() => { const S = window.__sonarTDA.state; S.view.quality = 'draft'; S.view.planN = 36; });
   chk('no first-launch prompt for an automated browser without #guideprompt', !(await info(p)).prompt);
-  chk('Guide button in the header', await p.isVisible('header #gdBtn'));
+  chk('Guide button in the header', (await p.isVisible('header #helpMenu')) && (await p.locator('header #gdBtn').count()) === 1);
   const hdr = await p.evaluate(() => Math.round(document.querySelector('header').getBoundingClientRect().height));
   chk('header still one line at 1366', hdr <= 46, hdr);
   // panel
-  await p.click('#gdBtn'); await p.waitForTimeout(300);
+  await p.click('#helpMenu > summary'); await p.click('#gdBtn'); await p.waitForTimeout(300);
   let s = await p.evaluate(() => ({ vis: !document.getElementById('gdPanel').hidden, role: document.getElementById('gdPanel').getAttribute('role'), focus: document.activeElement && document.activeElement.id, toc: document.querySelectorAll('#gdNav li[data-ch]').length, secs: document.querySelectorAll('#gdArticle .gdSec').length }));
   chk('guide opens as a dialog with focus in the search box', s.vis && s.role === 'dialog' && s.focus === 'gdSearch', JSON.stringify(s));
   chk('table of contents lists the chapters and the content has sections', s.toc >= 11 && s.secs >= 60, `${s.toc} chapters, ${s.secs} sections`);
@@ -39,8 +39,8 @@ const info = p => G(p, 'info');
   await p.fill('#gdSearch', ''); await p.waitForTimeout(300);
   chk('clearing the search shows every section again', await p.evaluate(() => !document.querySelector('#gdArticle .gdSec[hidden]') && !document.querySelector('#gdArticle mark')));
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
-  s = await p.evaluate(() => ({ hid: document.getElementById('gdPanel').hidden, f: document.activeElement && document.activeElement.id }));
-  chk('Escape closes the guide and returns focus to the Guide button', s.hid && s.f === 'gdBtn', JSON.stringify(s));
+  s = await p.evaluate(() => ({ hid: document.getElementById('gdPanel').hidden, f: document.activeElement && (document.activeElement.id || (document.activeElement.closest('.hdrMenu') || {}).id) }));
+  chk('Escape closes the guide and returns focus to the Help menu it came from (v90)', s.hid && s.f === 'helpMenu', JSON.stringify(s));
   // deep link
   const inView = (p, link) => p.evaluate(l => { const e = document.querySelector(`#gdArticle .gdSec[data-link="${l}"]`), c = document.getElementById('gdContent'); if (!e || document.getElementById('gdPanel').hidden) return null; const d = e.getBoundingClientRect().top - c.getBoundingClientRect().top; return Math.round(d); }, link);
   await p.evaluate(() => window.__sonarTDA.guide('engagement.rightclick')); await p.waitForTimeout(300);
@@ -74,7 +74,7 @@ const info = p => G(p, 'info');
   await p.click('#engTabs button[data-t="brief"]');
   await p.click('#viewSwitch button[data-v="section"]'); await p.waitForTimeout(800);
   // download (fallback path: a normal browser download)
-  await p.click('#gdBtn'); await p.waitForTimeout(200);
+  await p.click('#helpMenu > summary'); await p.click('#gdBtn'); await p.waitForTimeout(200);
   const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 10000 }).catch(() => null), p.click('#gdDl')]);
   await p.waitForTimeout(300);
   const ld = (await info(p)).lastDownload;
@@ -83,7 +83,7 @@ const info = p => G(p, 'info');
   chk('downloaded guide is a standalone page with every chapter, the key as an image and no script', /^<!doctype html>/.test(html) && ['Getting started', 'Section view', 'Scenario view', 'Engagement', 'Glossary', 'Troubleshooting'].every(w => html.includes(w)) && /<img[^>]+src="data:image\/png/.test(html) && !/<script/i.test(html) && !/data-gdlink/.test(html), (html.length / 1024).toFixed(0) + ' KB');
   await p.click('#gdClose');
   // print stylesheet: emulate print with the panel open
-  await p.click('#gdBtn'); await p.evaluate(() => document.body.classList.add('gdPrint')); await p.emulateMedia({ media: 'print' });
+  await p.click('#helpMenu > summary'); await p.click('#gdBtn'); await p.evaluate(() => document.body.classList.add('gdPrint')); await p.emulateMedia({ media: 'print' });
   s = await p.evaluate(() => ({ hdr: getComputedStyle(document.querySelector('header')).display, nav: getComputedStyle(document.getElementById('gdNav')).display, pos: getComputedStyle(document.getElementById('gdPanel')).position }));
   chk('print stylesheet prints only the guide (no app, no contents rail, static panel)', s.hdr === 'none' && s.nav === 'none' && s.pos === 'static', JSON.stringify(s));
   await p.emulateMedia({ media: 'screen' }); await p.evaluate(() => document.body.classList.remove('gdPrint')); await p.keyboard.press('Escape');
@@ -156,7 +156,7 @@ const info = p => G(p, 'info');
   const p = await ctx.newPage(), errs = errsOf(p);
   await p.goto(url + '#guideprompt'); await p.waitForTimeout(2600);
   const shown = await p.isVisible('#gdPrompt'); if (shown) await p.click('#gdPrompt [data-p="no"]');
-  await p.click('#gdBtn'); await p.waitForTimeout(200);
+  await p.click('#helpMenu > summary'); await p.click('#gdBtn'); await p.waitForTimeout(200);
   chk('storage blocked: prompt shown once, guide opens, no errors', shown && !(await info(p)).prompt && (await info(p)).open && !errs.filter(e => !/blocked/.test(e)).length, errs.join(' | ').slice(0, 200));
   await ctx.close();
 }
@@ -166,7 +166,7 @@ for (const [name, w, h, scheme] of [['wide_light', 1500, 950, 'light'], ['wide_d
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, colorScheme: scheme });
   const p = await ctx.newPage(), errs = errsOf(p);
   await p.goto(url); await p.waitForTimeout(2500); await p.evaluate(() => { window.__sonarTDA.state.view.quality = 'draft'; });
-  await p.click('#gdBtn'); await p.waitForTimeout(300); await p.screenshot({ path: `${shots}/guide_${name}.png` });
+  await p.click('#helpMenu > summary'); await p.click('#gdBtn'); await p.waitForTimeout(300); await p.screenshot({ path: `${shots}/guide_${name}.png` });
   if (name === 'phone') {
     const sw = await p.evaluate(() => ({ sw: document.getElementById('gdPanel').scrollWidth, cw: document.getElementById('gdPanel').clientWidth }));
     chk('phone: guide fills the screen with no horizontal scroll', sw.sw <= sw.cw + 1, JSON.stringify(sw));

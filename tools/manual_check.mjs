@@ -15,8 +15,8 @@ for (const file of ['sonar-tda-offline.html', 'sonar-tda-section.html']) {
   p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
   await p.goto(`file://${new URL('../dist/' + file, import.meta.url).pathname}`); await p.waitForTimeout(2500);
   await p.evaluate(() => { const s = document.getElementById('splash'); if (s) s.remove(); });
-  chk(`${tag}: Manual button in the header`, await p.locator('#mnBtn').isVisible());
-  await p.click('#mnBtn'); await p.waitForTimeout(800);
+  chk(`${tag}: Manual button in the header`, (await p.locator('#helpMenu').isVisible()) && (await p.locator('#mnBtn').count()) === 1);
+  await p.click('#helpMenu > summary'); await p.click('#mnBtn'); await p.waitForTimeout(800);
   const info = await p.evaluate(() => ({ open: window.__sonarTDA.manual.isOpen, lessons: document.querySelectorAll('#mnBody section[data-l]').length, ex: document.querySelectorAll('#mnBody .ex').length, nav: document.querySelectorAll('#mnNav [data-go]').length }));
   chk(`${tag}: the reader opens with 20 lessons, 17 exercises and the contents`, info.open && info.lessons === 20 && info.ex === 17 && info.nav === 21, J(info));
   const figs = await p.evaluate(() => [...document.querySelectorAll('#mnBody canvas[data-fig]')].map(c => { const g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data; let ink = 0; for (let i = 0; i < d.length; i += 16) if (d[i] < 200) ink++; return { id: c.dataset.fig, done: !!c.dataset.done, ink }; }));
@@ -33,7 +33,7 @@ for (const file of ['sonar-tda-offline.html', 'sonar-tda-section.html']) {
   await p.click('#mnBody [data-load="x12.b"]'); await p.waitForTimeout(1500);
   const st = await p.evaluate(() => ({ rad: window.__sonarTDA.state.target.radiated, q: window.__sonarTDA.state.view.quality, open: window.__sonarTDA.manual.isOpen, sec: document.querySelector('#viewSwitch [data-v="section"]') ? document.querySelector('#viewSwitch [data-v="section"]').getAttribute('aria-pressed') : 'true' }));
   chk(`${tag}: Load B sets up the exercise (quiet target, Draft) on the Section view`, st.rad === 110 && st.q === 'draft' && !st.open && st.sec === 'true', J(st));
-  await p.click('#mnBtn'); await p.waitForTimeout(300);
+  await p.click('#helpMenu > summary'); await p.click('#mnBtn'); await p.waitForTimeout(300);
   chk(`${tag}: Restore my scenario is offered`, await p.locator('#mnRestore').isVisible());
   await p.click('#mnRestore'); await p.waitForTimeout(1200);
   chk(`${tag}: Restore puts the user's scenario back`, (await p.evaluate(() => window.__sonarTDA.state.target.radiated)) === 133 && !(await p.locator('#mnRestore').isVisible()));

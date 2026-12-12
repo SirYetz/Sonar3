@@ -18,7 +18,7 @@ const P1 = { id: 'own', name: 'Own', side: 'blue', kind: 'surface', x: 0, y: 0, 
   const s = await p.evaluate(() => { const S = window.__sonarTDA.state; return { y: S.platforms[0].y, start: S._clockStart && S._clockStart[0].y }; }); chk('clock start positions are remembered (saved scenarios use them)', s.y > 100 && s.start === 0); await p.close(); }
 // 4: reset during run, leave plan during run, rapid view switching
 { const p = await mk(); await p.click('#viewSwitch button[data-v="scenario"]'); await p.waitForTimeout(3000); await p.selectOption('#clkRate', '1800'); await p.click('#clkPlay'); await p.waitForTimeout(1500);
-  await p.click('#reset'); await p.waitForTimeout(800); await p.click('#viewSwitch button[data-v="section"]'); await p.waitForTimeout(1200); await p.click('#viewSwitch button[data-v="scenario"]'); await p.waitForTimeout(1500);
+  await p.click('#fileMenu > summary'); await p.click('#reset'); await p.click('#reset'); await p.waitForTimeout(800); await p.click('#viewSwitch button[data-v="section"]'); await p.waitForTimeout(1200); await p.click('#viewSwitch button[data-v="scenario"]'); await p.waitForTimeout(1500);
   const st = await p.evaluate(() => ({ running: window.__sonarTDA.state._clock && window.__sonarTDA.state._clock.running, btn: document.getElementById('clkPlay').textContent }));
   chk('Reset to defaults mid-run, then view switching: no errors, clock stopped', p.errs.length === 0 && st.running === false, p.errs.join('|')); await p.close(); }
 // 5: clear record while a sample is computing (stall check)

@@ -53,7 +53,7 @@ chk('standalone: compute works and the single-frequency field is bit-identical t
 await selfChk(p, 'standalone');
 await p.screenshot({ path: SHOTS + 'standalone_1366.png' });
 // guide limited to Section chapters
-await p.click('#gdBtn'); await p.waitForTimeout(500);
+await p.click('#helpMenu > summary'); await p.click('#gdBtn'); await p.waitForTimeout(500);
 const chs = await p.evaluate(() => [...document.querySelectorAll('#gdNav li[data-ch]')].map(e => e.dataset.ch));
 chk('standalone guide: Section chapters only (no Planner / Engagement), with Classification and display', chs.includes('section') && chs.includes('display') && !chs.includes('planner') && !chs.includes('engagement'), chs.join());
 await p.keyboard.press('Escape'); await p.waitForTimeout(300);
@@ -95,17 +95,17 @@ const pix = async () => p.evaluate(() => { if (!window.__sonarTDA.spans.length) 
   const col = getComputedStyle(document.documentElement).getPropertyValue(s.tone === 'cold' ? '--cold' : '--warm').trim(); return { d: [...d], col }; });
 const near = (d, hex) => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return c.every((v, i) => Math.abs(v - d[i]) < 40); };
 if (process.env.DBG) console.log('before', await p.evaluate(() => [window.__sonarTDA.state._secBearing, JSON.stringify(window.__sonarTDA.state.platforms.map(q => [q.id, Math.round(q.x), Math.round(q.y)])), window.__sonarTDA.state.sensorId, window.__sonarTDA.state.targetId, window.__sonarTDA.secBearing(), document.getElementById('status').textContent, window.__sonarTDA.spans.length]));
-await p.click('#themeSwitch button[data-theme="light"]'); await p.waitForTimeout(400);
+await p.click('#setMenu > summary'); await p.click('#themeSwitch button[data-theme="light"]'); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
 if (process.env.DBG) console.log('after', await p.evaluate(() => [window.__sonarTDA.state._secBearing, JSON.stringify(window.__sonarTDA.state.platforms.map(q => [q.id, Math.round(q.x), Math.round(q.y)])), window.__sonarTDA.state.sensorId, window.__sonarTDA.state.targetId, window.__sonarTDA.secBearing(), document.getElementById('status').textContent, window.__sonarTDA.spans.length]));
 let px = await pix(); chk('fronts: labelled band visible at the top of the plot (light)', near(px.d, px.col), JSON.stringify(px));
 await p.evaluate(() => document.querySelector('#tabs button:nth-child(7)').click()); await p.waitForTimeout(400);
 await p.locator('#plotRow').screenshot({ path: SHOTS + 'section_front_light_dcs.png' });
 await p.evaluate(() => document.querySelector('#tabs button:nth-child(1)').click()); await p.waitForTimeout(300);
 await p.locator('#plotRow').screenshot({ path: SHOTS + 'section_front_light.png' });
-await p.uncheck('#showFeat'); await p.waitForTimeout(300); px = await pix(); chk('fronts: "Show fronts & eddies" off hides the band', !near(px.d, px.col)); await p.check('#showFeat'); await p.waitForTimeout(300);
+await p.click('#secShow > summary'); await p.uncheck('#showFeat'); await p.waitForTimeout(300); px = await pix(); chk('fronts: "Show fronts & eddies" off hides the band', !near(px.d, px.col)); await p.check('#showFeat'); await p.click('#secShow > summary'); await p.waitForTimeout(300);
 
 // 5. Dark mode
-await p.click('#themeSwitch button[data-theme="dark"]'); await p.waitForTimeout(500);
+await p.click('#setMenu > summary'); await p.click('#themeSwitch button[data-theme="dark"]'); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
 const dk = await p.evaluate(() => { const g = document.getElementById('main').getContext('2d'), dpr = window.devicePixelRatio || 1, d = g.getImageData(Math.round(60 * dpr), Math.round(4 * dpr), 1, 1).data; return { th: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, px: [...d], ls: localStorage.getItem('sonarTDA.theme') }; });
 chk('dark mode: page and canvas dark, choice stored', dk.th === 'dark' && /rgb\(10, 19, 23\)/.test(dk.bg) && dk.ls === 'dark', JSON.stringify(dk));
 px = await pix(); chk('fronts: labelled band visible at the top of the plot (dark)', near(px.d, px.col), JSON.stringify(px));
@@ -162,11 +162,11 @@ await p.context().close();
 // 8. Splash with the credit (automated browsers skip it unless #splash), dismissed after about 3 s; dark mode remembered after reload
 const q = await open(SEC, 1366, 768, '#splash');
 const spl = await q.evaluate(() => { const e = document.getElementById('splash'); return { shown: !!e && !e.hidden, text: e ? e.textContent : '' }; });
-chk('splash: shown with the credit, version and disclaimer', spl.shown && /Created by Laurence Covell/.test(spl.text) && /v89/.test(spl.text) && /placeholder/.test(spl.text), spl.text.slice(0, 120));
+chk('splash: shown with the credit, version and disclaimer', spl.shown && /Created by Laurence Covell/.test(spl.text) && /v90/.test(spl.text) && /placeholder/.test(spl.text), spl.text.slice(0, 120));
 await q.screenshot({ path: SHOTS + 'splash.png' });
 await q.waitForTimeout(3600);
 chk('splash: closes by itself after about 3 s', await q.evaluate(() => document.getElementById('splash').hidden));
-await q.click('#aboutBtn'); await q.waitForTimeout(200); chk('About reopens the splash; a key closes it', await q.evaluate(() => !document.getElementById('splash').hidden)); await q.keyboard.press('Escape'); await q.waitForTimeout(500);
+await q.click('#helpMenu > summary'); await q.click('#aboutBtn'); await q.waitForTimeout(200); chk('About reopens the splash; a key closes it', await q.evaluate(() => !document.getElementById('splash').hidden)); await q.keyboard.press('Escape'); await q.waitForTimeout(500);
 chk('About: closed by a key', await q.evaluate(() => document.getElementById('splash').hidden));
 chk('no page errors after reload', !q.errs.length, q.errs.slice(0, 3).join(' | '));
 await q.context().close();
@@ -177,7 +177,7 @@ await q.context().close();
 const SHOTS64 = process.env.SHOTS64 || SHOTS.replace(/v62s\/?$/, 'v64/');
 fs.mkdirSync(SHOTS64, { recursive: true });
 const v = await open(SEC, 1366, 900);
-await v.click('#themeHost button[data-theme="dark"]'); await v.waitForTimeout(300);
+await v.click('#setMenu > summary'); await v.click('#themeHost button[data-theme="dark"]'); await v.waitForTimeout(300);
 await until(v, () => window.__sonarTDA.sfx.spread().state === 'done', 60000);
 const sp64 = await v.evaluate(() => ({ s: window.__sonarTDA.sfx.spread(), c1: (document.querySelector('.card.c1 .sfSpread') || {}).textContent || '', why: (document.querySelector('.card.c1 .sfSpreadWhy') || {}).textContent || '' }));
 chk('v64 spread: 1-way card shows "likely x kyd (lo–hi)" with the one-line explanation', /^likely \d+\.\d+ kyd \(\d+\.\d+–\d+\.\d+\)$/.test(sp64.c1) && /layer depth ±20 m, target depth ±\d+ m and FOM ±1 dB/.test(sp64.why) && sp64.s.calc.c1.lo <= sp64.s.calc.c1.likely && sp64.s.calc.c1.likely <= sp64.s.calc.c1.hi, JSON.stringify(sp64));

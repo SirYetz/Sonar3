@@ -83,7 +83,7 @@ await box.screenshot({ path: SHOT + 'map_light_sld.png' });
 await p.evaluate(() => { delete document.documentElement.dataset.theme; }); await p.selectOption('#ofBg', 'none');
 
 // ---- scenario round trip via a browser slot
-await p.evaluate(() => { document.getElementById('scnName').closest('details').open = true; }); await p.fill('#scnName', 'ocean-check'); await p.click('#scnSave');
+await p.evaluate(() => { document.getElementById('scnName').closest('details').open = true; }); await p.fill('#scnName', 'ocean-check'); await p.click('#fileMenu > summary'); await p.click('#scnSave');
 const before = await feats();
 await p.click(`.ofItem[data-id="${eid}"] [data-act="del"]`);
 chk('Remove deletes a feature from the list and the map', (await feats()).length === 1 && (await p.$$('.ofItem')).length === 1);

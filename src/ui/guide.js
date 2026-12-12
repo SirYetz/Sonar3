@@ -191,7 +191,8 @@ export function createGuide(ctx) {
   }
   function close() {
     if (!G.open) return; G.open = false; $('gdShade').hidden = true; $('gdPanel').hidden = true; document.body.classList.remove('gdOpen');
-    const o = G.opener; G.opener = null; if (o && o.isConnected && typeof o.focus === 'function') o.focus();
+    // v90: an opener inside a closed header menu (Help > Guide) is hidden: focus goes back to that menu's button instead
+    let o = G.opener; G.opener = null; const dm = o && o.closest ? o.closest('.hdrMenu') : null; if (dm && !dm.open) o = dm.querySelector('summary'); if (o && o.isConnected && typeof o.focus === 'function') o.focus();
   }
   document.addEventListener('keydown', e => {
     if (G.tour) return;
@@ -207,7 +208,7 @@ export function createGuide(ctx) {
     // canvases -> images (the file has no script); links -> in-page anchors; tour buttons only work in the app
     const live = $('gdArticle').querySelectorAll('canvas'); art.querySelectorAll('canvas').forEach((c, i) => { const img = document.createElement('img'); try { img.src = live[i].toDataURL('image/png'); } catch (e) { /* tainted or unsupported */ } img.alt = c.getAttribute('aria-label') || ''; img.style.width = live[i].style.width; c.replaceWith(img); });
     art.querySelectorAll('[data-gdlink]').forEach(a => { const [c, s] = a.dataset.gdlink.split('.'); a.setAttribute('href', '#gd-' + c + (s ? '-' + s : '')); a.removeAttribute('data-gdlink'); });
-    art.querySelectorAll('.gdTours').forEach(t => { const p = document.createElement('p'); p.className = 'gdNote'; p.textContent = 'The interactive tours run inside the app: open it and press Guide, then a tour.'; t.replaceWith(p); });
+    art.querySelectorAll('.gdTours').forEach(t => { const p = document.createElement('p'); p.className = 'gdNote'; p.textContent = 'The interactive tours run inside the app: open it and choose Help, then Guide, then a tour.'; t.replaceWith(p); });
     art.querySelectorAll('[tabindex]').forEach(x => x.removeAttribute('tabindex'));
     const toc = `<nav><h2>Contents</h2><ol>${GD_CHAPTERS.map(ch => `<li><a href="#gd-${ch.id}">${gdEsc(ch.title)}</a></li>`).join('')}</ol></nav>`;
     const root = document.querySelector('style') ? [...document.querySelectorAll('style')].map(s => s.textContent).join('\n').match(/:root\s*\{[^}]*\}|@media \(prefers-color-scheme: light\)\s*\{\s*:root[^{]*\{[^}]*\}\s*\}/g) : null;
@@ -402,7 +403,7 @@ ${GD_ARTICLE_CSS}
   function prompt() {
     if (seen() || $('gdPrompt')) return false;
     const p = document.createElement('div'); p.id = 'gdPrompt'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-labelledby', 'gdPromptT');
-    p.innerHTML = `<button type="button" class="gdX" data-p="no" aria-label="Dismiss">×</button><b id="gdPromptT">New to Sonar TDA?</b>Take the two-minute <i>First look</i> tour, or open the guide. You can always find both under <b style="display:inline;font:inherit;text-transform:none;letter-spacing:0">Guide</b> in the header.
+    p.innerHTML = `<button type="button" class="gdX" data-p="no" aria-label="Dismiss">×</button><b id="gdPromptT">New to Sonar TDA?</b>Take the two-minute <i>First look</i> tour, or open the guide. You can always find both under <b style="display:inline;font:inherit;text-transform:none;letter-spacing:0">Help</b>, then Guide, in the header.
       <div class="gdBtns"><button type="button" class="gdNext" data-p="tour">Start the tour</button><button type="button" data-p="guide">Open the guide</button><button type="button" data-p="no">Not now</button></div>`;
     document.body.appendChild(p);
     p.addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; markSeen(); p.remove(); if (b.dataset.p === 'tour') startTour('first'); else if (b.dataset.p === 'guide') open('start.overview'); });

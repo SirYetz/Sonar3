@@ -26,4 +26,4 @@ v89 delivered the verifiability workstream (Check the model, Show the working); 
 
 PARKED (user, 2026-12-11): the colleague's bigger additions (merchant traffic, several sensors per unit, helicopters and weapon loads, launch/fire rules, doctrine consistency). See HANDOVER.md, "PARKED". Current round is fixes and adjustments only.
 
-NEXT SESSION (after v89, 2026-12-12): the field-test round is closed (full suite run, all resolved, see LOG v89). Verifiability delivered (Check the model, Show the working). Next: new field-test feedback first; parked colleague features (HANDOVER PARKED) only when the user asks. Home test file generator: tools/make_hometest_nc.py.
+NEXT SESSION (after v90, 2026-12-12): housekeeping done (header File/Demos/Help/settings menus, per-view left column, compact Section toolbar, Guide/tours/help updated, tools/uiref_check.mjs keeps them in step); full suite clean. Next: new field-test feedback first; D+ (shorter Section page) declined for now; parked colleague features (HANDOVER PARKED) only when the user asks.

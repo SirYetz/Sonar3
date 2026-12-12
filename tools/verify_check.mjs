@@ -17,7 +17,7 @@ for (const build of ['sonar-tda-section.html', 'sonar-tda-offline.html']) {
   await p.evaluate(() => { document.getElementById('splash')?.remove(); window.__sonarTDA.state.view.quality = 'draft'; });
   await p.waitForFunction(() => /Updated/.test(document.getElementById('status').textContent), null, { timeout: 120000 });
   // Check the model
-  await p.click('#ckBtn'); await p.waitForTimeout(600);
+  await p.click('#helpMenu > summary'); await p.click('#ckBtn'); await p.waitForTimeout(600);
   let s = await p.evaluate(() => ({ open: !document.getElementById('ckmOv').hidden, cases: document.querySelectorAll('#ckmBody .ckmCase').length, pass: document.querySelectorAll('#ckmBody .ckmCase h3 .ckmPill.ok').length, fail: document.querySelectorAll('#ckmBody .ckmPill.bad').length, sum: document.querySelector('#ckmBody .ckmSum').textContent }));
   chk(`${tag}: Check the model opens from the header; 6 live cases + the self-check, all PASS`, s.open && s.cases === 7 && s.pass === 7 && s.fail === 0, J(s));
   if (shots) await p.screenshot({ path: `${shots}/ck_${sh}_live.png` });
