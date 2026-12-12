@@ -7,6 +7,7 @@
 import { PLATFORM_CLASSES, DYN_KN } from './dynamics.js';
 import { OCEAN_PRESETS } from '../physics/presets.js';
 import { unitSonars, sonarName } from './sensors.js';
+import { cleanLoadout, applyLoadout } from './loadout.js';
 import { engValidateScenario, ENG_NM } from './engageScenarios.js';
 
 // Sonar preset of a unit -> engagement sensor (ENG_SENSORS key). A warship always also has its hull sonar (as the built-in escorts do).
@@ -59,6 +60,11 @@ export function efsThreatGoal(T, p) {
 }
 const EFS_THREAT_WORDS = { attack: 'closes a protected ship to attack (red doctrine)', barrier: "tries to cross the Planner's line", goal: 'transits to its goal', area: "the Planner's search area", escape: "tries to escape from the Planner's datum" };
 const efsDefaultCls = { surface: 'frigate', submarine: 'submarineDiesel', helicopter: 'helicopter', fixedwing: 'mpa' };
+/** v93: the class default load a unit plays with in Play it out { cls, weapons, decoys, buoys, enduranceS } (the unit's class, else the kind's generic one); null for buoys. */
+export function efsDefaultLoad(p) {
+  const cls = p.cls && PLATFORM_CLASSES[p.cls] && PLATFORM_CLASSES[p.cls].kind === p.kind ? p.cls : efsDefaultCls[p.kind];
+  return cls && EFS_LOADS[cls] ? { cls, ...EFS_LOADS[cls] } : cls ? { cls, weapons: {}, decoys: 0 } : null;
+}
 
 /**
  * state: the app state (platforms, ocean, area, bathy, noise, planner). opts: { name, seedless }. Returns { scenario (raw, for engCreateWorld and
@@ -85,7 +91,7 @@ export function efsScenarioFromState(state, opts = {}) {
     let cls = p.cls && PLATFORM_CLASSES[p.cls] && PLATFORM_CLASSES[p.cls].kind === p.kind ? p.cls : efsDefaultCls[p.kind];
     if (!cls) { warnings.push(`${nm}: unit kind ${p.kind} not supported; left out`); continue; }
     if (!p.cls) warnings.push(`${nm}: no class set; treated as a generic ${PLATFORM_CLASSES[cls].label.replace(/ \(generic\)/, '').toLowerCase()}`);
-    const L = EFS_LOADS[cls] || { weapons: {}, decoys: 0 }, course = Number.isFinite(p.order && p.order.course) ? p.order.course : p.course, speedMs = Number.isFinite(p.order && p.order.speed) ? p.order.speed : p.speed;
+    const L = applyLoadout(EFS_LOADS[cls] || { weapons: {}, decoys: 0 }, cleanLoadout(p.loadout, p.kind, cls)), course = Number.isFinite(p.order && p.order.course) ? p.order.course : p.course, speedMs = Number.isFinite(p.order && p.order.speed) ? p.order.speed : p.speed;
     const d = { id: p.id, name: String(nm).slice(0, 32), side: p.side, cls, x: p.x, y: p.y, course: efsNorm(course || 0), speedKn: Math.round(efsKn(speedMs) * 10) / 10, weapons: { ...L.weapons }, decoys: L.decoys, sensors: [] };
     /* v92: every sonar the unit carries (unitSonars), not only the one in use; a towed array or VDS keeps the depth and frequency set on the unit */
     const SN = unitSonars(p), own = {};
@@ -131,8 +137,11 @@ export function efsScenarioFromState(state, opts = {}) {
     } else if (p.kind === 'helicopter') {
       d.role = 'helo'; d.sensors = ['dip']; d.buoys = { ...L.buoys }; d.enduranceS = L.enduranceS;
       const homes = blueShips.filter(q => q.cls !== 'merchant'), pool = homes.length ? homes : blueShips;
-      const home = pool.slice().sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
-      if (home) { d.home = home.id; d.readyAtS = EFS_HELO_READY_S[Math.min(heloN, EFS_HELO_READY_S.length - 1)]; heloN++; const r = Math.hypot(home.x - p.x, home.y - p.y); if (r > 5 * ENG_NM) warnings.push(`${nm}: based on the nearest ship, ${home.name || home.id} (${(r / ENG_NM).toFixed(0)} nm away); it starts on deck there`); }
+      /* v93: the ship chosen in Scenario > Units (p.home), else the nearest warship */
+      const chosen = typeof p.home === 'string' ? blueShips.find(q => q.id === p.home) : null;
+      if (typeof p.home === 'string' && !chosen) warnings.push(`${nm}: its ship ${p.home} is not a blue ship in the scenario; based on the nearest instead`);
+      const home = chosen || pool.slice().sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+      if (home) { d.home = home.id; d.readyAtS = Number.isFinite(p.readyMin) ? Math.max(0, Math.min(600, p.readyMin)) * 60 : EFS_HELO_READY_S[Math.min(heloN, EFS_HELO_READY_S.length - 1)]; heloN++; const r = Math.hypot(home.x - p.x, home.y - p.y); if (r > 5 * ENG_NM) warnings.push(`${nm}: based on ${chosen ? '' : 'the nearest ship, '} ${home.name || home.id} (${(r / ENG_NM).toFixed(0)} nm away); it starts on deck there`); }
       else warnings.push(`${nm}: no blue ship to operate from; it flies from its start point`);
       if (Array.isArray(p.waypoints) && p.waypoints.length) warnings.push(`${nm}: helicopters fly the blue doctrine (dip, buoys, attack), not their planned dips`);
       if (p.heloPlan && Array.isArray(p.heloPlan.points) && p.heloPlan.points.length) d.plan = { sensors: {}, helo: { pattern: 'dip-line', intervalMin: p.heloPlan.intervalMin || 20, points: p.heloPlan.points } };

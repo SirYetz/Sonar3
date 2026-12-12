@@ -1382,3 +1382,10 @@ The user asked to keep this round to fixes and adjustments. These come back afte
 - Play it out (engageFromScenario): every sonar maps to a sensor; towed/VDS carry the unit's depth and frequency through plan.sensors; a submarine with a towed array gets 'towed'.
 - Guide updated. Tests: tests/multisonar.test.mjs (24), tools/multisonar_check.mjs (browser, both builds), sensors/scenario/engagefromscenario/guide tests, uiref, feedback87, review, demo, castimport checks pass.
 - Published v92: full 1797038851-5ba9, section 1797038853-daa3.
+
+## v93 — loads and helicopters in the unit editor (2026-12-12)
+- sim/loadout.js (new): LOAD_FIELDS, loadFieldsFor(kind, cls), cleanLoadout, cleanBasing (helicopter home + readyMin), heloDecks, applyLoadout.
+- Scenario > Units: Load block (LWT/HWT, decoys, passive/active buoys, endurance by kind; placeholders = class default; Use class default). Warship: Add a helicopter (based on it) + list of helicopters based there. Helicopter: Based on (ship or nearest warship), Ready after (min).
+- Scenario files keep p.loadout / p.home / p.readyMin (optional, no version change). engageFromScenario: applyLoadout over EFS_LOADS, chosen home (warning if missing), readyMin → readyAtS; efsDefaultLoad exported.
+- Guide updated. Tests: tests/loadout.test.mjs (16), tools/loadout_check.mjs (browser), plus engagefromscenario/scenario/multisonar/guide/uiref/feedback87/demo.
+- Published v93: full 1797039313-b8ac, section 1797039315-8c77.

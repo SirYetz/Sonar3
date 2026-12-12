@@ -491,6 +491,13 @@ button.linkBtn { background:none; border:0; color:var(--accent); text-decoration
         <div class="ppGrid"><label>Depth <span class="ofin"><input type="number" id="psDepth"> m</span></label><label>Frequency <span class="ofin"><input type="number" id="psF"> Hz</span></label><label>Bandwidth <span class="ofin"><input type="number" id="psB"> Hz</span></label><label>Directivity <span class="ofin"><input type="number" id="psDI"> dB</span></label><label>Source level <span class="ofin"><input type="number" id="psSL"> dB</span></label><label>Vertical beam <span class="ofin"><input type="number" id="psBeamV"> °</span></label><label>Tilt (+ down) <span class="ofin"><input type="number" id="psTilt"> °</span></label></div>
         <div class="hint" id="psHint">Source level 0 = passive only.</div>
       </div>
+      <div id="planLoads" hidden>
+        <div class="ppRow"><b>Load</b> <span class="hint" id="plDefault"></span><button type="button" id="plReset" class="linkBtn" title="Clear the numbers typed here: the unit plays with its class default load">Use class default</button></div>
+        <div class="ppGrid" id="plGrid"></div>
+        <div class="ppRow" id="plHeloRow" hidden><label title="The ship this helicopter operates from in Play it out: it starts on that deck, refuels and rearms there">Based on <select id="plHome"></select></label><label title="Minutes after the start before it is ready to launch; empty = the engagement's usual order (10, 30, 40, 50 min)">Ready after <span class="ofin"><input type="number" id="plReady" min="0" max="600" step="5" style="width:64px" placeholder="auto"> min</span></label></div>
+        <div class="ppRow" id="plShipRow" hidden><span class="hint" id="plHelos"></span><button type="button" id="plAddHelo" title="Add a helicopter based on this ship (it starts on the deck)">Add a helicopter</button></div>
+        <div class="hint">Used when the scenario is played out (Engagement &gt; My scenario). Numbers are placeholders: set your own.</div>
+      </div>
       <div id="pfNote" class="hint" style="min-height:2.8em;margin:0 2px"></div>
           </div>
           <div class="tabpanel" data-t="buoy" hidden>

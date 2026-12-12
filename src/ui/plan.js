@@ -2,6 +2,8 @@
 import { toDisp, unitLabel } from '../common/units.js';
 import { noiseLevels } from '../physics/detection.js';
 import { computeFieldJob } from '../physics/job.js';
+import { LOAD_FIELDS, loadFieldsFor, cleanLoadout, cleanBasing, heloDecks } from '../sim/loadout.js';
+import { efsDefaultLoad } from '../sim/engageFromScenario.js';
 import { terrainDepth, terrainIsLand, pairRangeBearing, latLonOf, localOf, NM_M, FT_M, MAX_PLATFORMS, newPlatform, canRemove, canAdd, withKind, platformProblems, moveUnit } from '../sim/area.js';
 import { recordTrails, fmtClock, freshClock } from '../sim/clock.js';
 import { saveGeneratedFile } from './save.js';
@@ -726,7 +728,7 @@ export function createPlanView({ state, $, makeConfig, makePd, cssv, onStatus, o
     /* v78 real position of the unit (only when the area has one) */
     { const geo = !!state.area.geo; $('pfPosL').hidden = !geo; if (geo) { const q = latLonOf(state.area, p); if (document.activeElement !== $('pfLat')) $('pfLat').value = wmFmt(q.lat, true); if (document.activeElement !== $('pfLon')) $('pfLon').value = wmFmt(q.lon, false); } }
     $('pfDel').disabled = !canRemove(L, P.sel); $('pfAdd').disabled = !canAdd(L); $('pfUp').disabled = P.sel <= 0; $('pfDown').disabled = P.sel >= L.length - 1;
-    syncSensorUI();
+    syncSensorUI(); syncLoadUI();
     const probs = platformProblems(state.area, p), nw = (p.waypoints || []).length; $('pfWp').setAttribute('aria-pressed', String(!!P.wpMode)); $('pfWp').textContent = P.wpMode ? 'Done adding' : 'Add waypoints'; $('plan').style.cursor = P.wpMode ? 'copy' : 'crosshair';
     $('pfNote').textContent = classNote(p) + (P.wpMode ? 'Click the map to add waypoints for ' + p.name + '. ' : '') + (nw ? nw + ' waypoint' + (nw > 1 ? 's' : '') + ' left. ' : '') + (probs.length ? 'Check: ' + probs.join('; ') : (p.id === state.sensorId ? 'Sensor unit: the Section view and the coverage overlay use its sonar.' : contactList(state.platforms, state.sensorId, state.targetId).some(k => k.index === P.sel) ? (p.id === state.targetId ? 'Target unit: the Section view looks toward it; ' : '') + 'recorded in the detection chart as a contact (uses the Target group settings).' : 'Not a detection contact of the sensor unit (only the target unit and other-side surface ships or submarines are).'));
   }
@@ -754,6 +756,34 @@ export function createPlanView({ state, $, makeConfig, makePd, cssv, onStatus, o
       rs.innerHTML = L.map(p => `<option value="${htmlEsc(p.id)}">${htmlEsc(p.name)}${p.sonar ? '' : ' (no sonar yet)'}</option>`).join('');
       rt.innerHTML = '<option value="">None: a chosen bearing</option>' + L.filter(p => p.id !== state.sensorId).map(p => `<option value="${htmlEsc(p.id)}">${htmlEsc(p.name)}</option>`).join(''); rs.dataset.sig = sig; }
     rs.value = state.sensorId || ''; rt.value = state.targetId || '';
+  }
+  // v93: the unit's load and (helicopters) the ship it is based on, for Play it out (sim/loadout.js); empty fields = the class default
+  const loadDefault = (p, k) => { const D = efsDefaultLoad(p); if (!D) return ''; if (k === 'lwt' || k === 'hwt') return (D.weapons || {})[k] || 0; if (k === 'decoys') return D.decoys || 0; if (k === 'buoyP' || k === 'buoyA') return (D.buoys || {})[k] || 0; if (k === 'enduranceH') return D.enduranceS ? D.enduranceS / 3600 : ''; return ''; };
+  function syncLoadUI() {
+    const p = state.platforms[P.sel], box = $('planLoads'); if (!p || !box) return;
+    if (p.loadout) { const c = cleanLoadout(p.loadout, p.kind, p.cls); if (c) p.loadout = c; else delete p.loadout; } cleanBasing(p); /* after a kind or class change */
+    const F = loadFieldsFor(p.kind, p.cls); box.hidden = !F.length || p.side === 'neutral'; if (box.hidden) return;
+    const g = $('plGrid'), sig = p.id + '|' + p.kind + '|' + (p.cls || '') + '|' + F.join();
+    if (g.dataset.sig !== sig) { g.innerHTML = F.map(k => { const L = LOAD_FIELDS[k]; return `<label title="${esc(L.label)}: empty = the class default">${esc(L.short)} <span class="ofin"><input type="number" data-load="${k}" min="${L.min}" max="${L.max}" step="${L.step}" style="width:60px">${L.unit ? ' ' + L.unit : ''}</span></label>`; }).join(''); g.dataset.sig = sig; }
+    for (const inp of g.querySelectorAll('input[data-load]')) { const k = inp.dataset.load, v = p.loadout && p.loadout[k]; inp.placeholder = String(loadDefault(p, k)); if (document.activeElement !== inp) inp.value = v === undefined ? '' : v; }
+    const D = efsDefaultLoad(p); $('plDefault').textContent = D ? `(class default: ${(PLATFORM_CLASSES[D.cls] || {}).label || D.cls})` : ''; $('plReset').hidden = !p.loadout;
+    const helo = p.kind === 'helicopter'; $('plHeloRow').hidden = !helo;
+    if (helo) {
+      const decks = heloDecks(state.platforms, p.side), hs = $('plHome'), hsig = decks.map(q => q.id + q.name).join('|') + '|' + p.side;
+      if (hs.dataset.sig !== hsig) { hs.innerHTML = '<option value="">Nearest warship</option>' + decks.map(q => `<option value="${esc(q.id)}">${esc(q.name)}</option>`).join(''); hs.dataset.sig = hsig; }
+      hs.value = p.home && decks.some(q => q.id === p.home) ? p.home : ''; if (document.activeElement !== $('plReady')) $('plReady').value = Number.isFinite(p.readyMin) ? p.readyMin : '';
+    }
+    const ship = p.kind === 'surface' && p.cls !== 'merchant'; $('plShipRow').hidden = !ship;
+    if (ship) { const hs = state.platforms.filter(q => q.kind === 'helicopter' && q.side === p.side && q.home === p.id); $('plHelos').textContent = hs.length ? `Helicopters based here: ${hs.map(q => q.name + (Number.isFinite(q.readyMin) ? ` (ready ${q.readyMin} min)` : '')).join(', ')}.` : 'No helicopter is set to this ship (a helicopter with "Nearest warship" may still use it).'; $('plAddHelo').disabled = !canAdd(state.platforms); }
+  }
+  function setupLoads(lock) {
+    $('plGrid').addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.load, p = state.platforms[P.sel]; if (!k || !p) return; const lo = { ...(p.loadout || {}) }; if (e.target.value === '') delete lo[k]; else if (Number.isFinite(+e.target.value)) lo[k] = +e.target.value; else return; const c = cleanLoadout(lo, p.kind, p.cls); if (c) p.loadout = c; else delete p.loadout; $('plReset').hidden = !p.loadout; });
+    $('plGrid').addEventListener('change', () => syncLoadUI());
+    $('plReset').addEventListener('click', () => { const p = state.platforms[P.sel]; if (p) delete p.loadout; syncLoadUI(); });
+    $('plHome').addEventListener('change', e => { const p = state.platforms[P.sel]; if (!p) return; if (e.target.value) p.home = e.target.value; else delete p.home; cleanBasing(p); syncLoadUI(); });
+    $('plReady').addEventListener('input', e => { const p = state.platforms[P.sel]; if (!p) return; if (e.target.value === '') delete p.readyMin; else p.readyMin = +e.target.value; cleanBasing(p); });
+    $('plAddHelo').addEventListener('click', () => { const s = state.platforms[P.sel]; if (!s || lock() || !canAdd(state.platforms)) return; const h = newPlatform(state.platforms, 'helicopter'); const n = state.platforms.filter(q => q.kind === 'helicopter' && q.home === s.id).length;
+      Object.assign(h, { side: s.side, x: s.x, y: s.y, course: s.course, speed: 0, home: s.id, name: `${s.name} helo${n ? ' ' + (n + 1) : ''}`.slice(0, 40) }); state.platforms.push(h); P.sel = state.platforms.length - 1; syncClockUI(); draw(); onStatus(`${h.name} added, based on ${s.name}. Set its load and ready time below.`, false); });
   }
   // v92: the sonar shown in the editor (P.sonEdit, an index into unitSonars) is not necessarily the one in use (sonarSelOf)
   const edSonar = p => { const L = unitSonars(p); if (!L.length) return null; if (!(P.sonEditOf === p.id && P.sonEdit < L.length)) { P.sonEditOf = p.id; P.sonEdit = sonarSelOf(p); } return L[P.sonEdit]; };
@@ -884,7 +914,7 @@ export function createPlanView({ state, $, makeConfig, makePd, cssv, onStatus, o
   }
   function setupPlat() {
     const lock = () => { if (C().t > 0) { onStatus('Press Reset time before adding, removing or routing platforms.', false); return true; } return false; };
-    setupSensor(lock);
+    setupSensor(lock); setupLoads(lock);
     $('pfWp').addEventListener('click', () => { if (!P.wpMode && lock()) return; P.wpMode = !P.wpMode; syncPlatUI(); });
     $('pfWpUndo').addEventListener('click', () => { if (lock()) return; const p = state.platforms[P.sel]; if (p.waypoints && p.waypoints.length) { p.waypoints.pop(); if (!p.waypoints.length) delete p.waypoints; } syncPlatUI(); draw(); });
     $('pfWpClear').addEventListener('click', () => { if (lock()) return; delete state.platforms[P.sel].waypoints; syncPlatUI(); draw(); });
