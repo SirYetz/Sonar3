@@ -2,6 +2,7 @@
 // sound-speed profile (draggable points mode). Pure helpers first (Node-testable), DOM below. Nothing is uploaded; files are read on this computer only.
 import { parseSSP, toNodes } from '../data/ssp.js';
 import { nciLatLonShort } from './ncimport.js';
+import { jjvvReport } from '../data/jjvv.js';
 
 /** Decode pasted or loaded text: { ok, profile, others, text } (profile = the first usable cast; others = how many more were in the text). */
 export function ciDecode(text, opts = {}) {
@@ -33,10 +34,11 @@ export function ciSummary(profile) {
 }
 
 const CI_CSS = `#ciBox{display:flex;flex-direction:column;gap:7px}#ciBox textarea{min-height:76px;font:12px var(--mono)}#ciOut{font-size:12px;display:flex;flex-direction:column;gap:5px}
-#ciOut ul{margin:2px 0 0;padding-left:16px}#ciOut li.warn{color:var(--fg)}#ciOut li.error{color:var(--tgt);font-weight:600}#ciOut .ciHead{font:600 12px var(--mono)}`;
+#ciOut ul{margin:2px 0 0;padding-left:16px}#ciOut li.warn{color:var(--fg)}#ciOut li.error{color:var(--tgt);font-weight:600}#ciOut .ciHead{font:600 12px var(--mono)}
+#ciChk{font-size:12px;display:flex;flex-direction:column;gap:5px}#ciChk pre{max-height:240px;overflow:auto;font:11px/1.35 var(--mono);white-space:pre-wrap;margin:0;padding:6px;border:1px solid var(--line);border-radius:4px}`;
 /** DOM: a collapsible group at the end of the controls. ctx = { state, $, getMaxDepth, onApplied, onStatus }. */
 export function createCastImport(ctx) {
-  const { state, $ } = ctx; let cur = null;
+  const { state, $ } = ctx; let cur = null, lastName = '';
   const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   function show(r) {
     cur = r.ok ? r.profile : null; const out = $('ciOut');
@@ -45,19 +47,34 @@ export function createCastImport(ctx) {
     out.innerHTML = `<div class="ciHead">${esc(s.head)}</div><div>${esc(s.body)}</div><ul>${r.profile.qc.map(q => `<li class="${q.level}">${esc(q.text)}</li>`).join('')}${r.others > 0 ? `<li class="warn">${r.others} more cast${r.others === 1 ? '' : 's'} in the text: only the first is used.</li>` : ''}</ul>`;
     $('ciUse').disabled = false;
   }
-  function read(text, fileName) { show(ciDecode(text, { fileName })); }
+  function read(text, fileName) { lastName = fileName || ''; show(ciDecode(text, { fileName })); }
   function setup() {
     const host = $('controls'); if (!host || $('ciBox')) return;
     if (!$('ciStyle')) { const st = document.createElement('style'); st.id = 'ciStyle'; st.textContent = CI_CSS; document.head.appendChild(st); }
     const d = document.createElement('details'); d.className = 'sec'; d.id = 'ciSec'; d.dataset.rail = 'xbt';
     d.innerHTML = `<summary>Import a cast (XBT)</summary><div class="secbody" id="ciBox">
       <textarea id="ciText" spellcheck="false" aria-label="Pasted cast: a JJVV BATHY message, or CSV or CNV text" placeholder="Paste a JJVV (BATHY) message, or CSV / CNV text"></textarea>
-      <div class="btnrow"><button type="button" id="ciRead">Read</button><button type="button" id="ciOpen">Open file…</button><input type="file" id="ciFile" accept=".txt,.csv,.cnv,.svp,.edf,.asc,.dat,text/*" hidden><button type="button" id="ciUse" disabled>Use this profile</button></div>
-      <div id="ciOut" aria-live="polite"><span class="hint">JJVV decoding is unverified against real messages: check the decoded levels before relying on them. Read on this computer only; nothing is uploaded.</span></div></div>`;
+      <div class="btnrow"><button type="button" id="ciRead">Read</button><button type="button" id="ciOpen">Open file…</button><input type="file" id="ciFile" accept=".txt,.csv,.cnv,.svp,.edf,.asc,.dat,text/*" hidden><button type="button" id="ciUse" disabled>Use this profile</button><button type="button" id="ciCheck" title="A report on how the text was read, to send back if a real message does not decode right">Check the text…</button></div>
+      <div id="ciOut" aria-live="polite"><span class="hint">JJVV decoding is unverified against real messages: check the decoded levels before relying on them. Read on this computer only; nothing is uploaded.</span></div><div id="ciChk" hidden></div></div>`;
     host.appendChild(d);
     $('ciRead').addEventListener('click', () => read($('ciText').value, ''));
+    $('ciText').addEventListener('input', () => { const b = $('ciChk'); if (b) b.hidden = true; });
     $('ciOpen').addEventListener('click', () => $('ciFile').click());
     $('ciFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; f.text().then(t => { $('ciText').value = t.slice(0, 200000); read(t, f.name); }); });
+    $('ciCheck').addEventListener('click', () => {
+      const text = $('ciText').value, box = $('ciChk');
+      if (!text.trim()) { box.hidden = false; box.innerHTML = '<span class="hint">Paste a message or open a file first.</span>'; return; }
+      const sh = jjvvReport(text, { fileName: lastName, mode: 'shapes' });
+      box.hidden = false;
+      box.innerHTML = `<div><b>How this text was read.</b> If the decoded levels don't match the instrument display, copy a report and send it back: the reader can be fixed from it. "No values" keeps only the layout (every measured digit becomes d); "full" includes the text.</div><pre id="ciChkText"></pre>
+        <div class="btnrow"><button type="button" id="ciCopyS">Copy report (no values)</button><button type="button" id="ciCopyF">Copy full report</button><button type="button" id="ciSaveF">Save full report</button></div><span id="ciChkMsg" class="hint" aria-live="polite"></span>`;
+      $('ciChkText').textContent = sh.text;
+      const json = mode => { const r = jjvvReport(text, { fileName: lastName, mode }); return r.text + '\n\n--- data for the reader (JSON) ---\n' + JSON.stringify(r.report); };
+      const copy = (mode, label) => { const t = json(mode); const done = ok => { $('ciChkMsg').textContent = ok ? `${label} copied.` : 'Copy not allowed here: use Save full report.'; }; try { navigator.clipboard.writeText(t).then(() => done(true), () => done(false)); } catch { done(false); } };
+      $('ciCopyS').addEventListener('click', () => copy('shapes', 'Report (no values)'));
+      $('ciCopyF').addEventListener('click', () => copy('full', 'Full report'));
+      $('ciSaveF').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json('full')], { type: 'text/plain' })); a.download = 'cast-check.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); $('ciChkMsg').textContent = 'Saved cast-check.txt.'; });
+    });
     $('ciUse').addEventListener('click', () => {
       if (!cur) return; const r = ciApply(state, cur, ctx.getMaxDepth ? ctx.getMaxDepth() : 0);
       if (!r.ok) { $('ciOut').innerHTML = `<ul><li class="error">${esc(r.text)}</li></ul>`; return; }

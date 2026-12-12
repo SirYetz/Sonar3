@@ -26,4 +26,21 @@ ok('looksLikeJJVV: yes for a message, no for CSV', looksLikeJJVV(A) && !looksLik
   const r = ciApply(st, d.profile, 3000); ok('ciApply: points mode, nodes to the water depth, gridded ocean off, provenance set', r.ok && st.ocean.mode === 'points' && st.ocean.nodes.length >= 3 && st.ocean.nodes[st.ocean.nodes.length - 1].z === 3000 && st.area.oceanGrid.enabled === false && st.area.oceanSource.lat === 35.1 && /JJVV/.test(st.area.oceanSource.file), JSON.stringify(r).slice(0, 200));
   ok('ciApply: notes say the profile was extended below the probe depth', r.notes.some(n => /ends at 700 m/.test(n)), r.notes.join('|'));
   ok('ciDecode: an unreadable text is not ok', !ciDecode('JJVV 01011 1200/ 99200 11000 88822 abc =').ok && !ciDecode('').ok); }
+
+// v91: FM 63 layout D and the check report
+{
+  const { decodeJJVV: dj, splitJJVV: sj, jjvvReport } = await import('../src/data/jjvv.js');
+  const msg = 'JJVV 27116 0840/ 99351 31512 88887 04205 00215 10210 20190 50160 99901 00140 50120 99902 00105 99999 GBTT =';
+  const d = dj(sj(msg)[0]);
+  ok('layout D chosen when 8888/999hh groups are present', d.layout === 'D');
+  ok('999hh sets the hundreds', JSON.stringify(d.points.map(p => p.z)) === '[0,10,20,50,100,150,200]');
+  ok('8888k instrument and recorder codes read', d.probe === 42 && d.recorder === 5 && d.k1 === 7);
+  ok('section 4 (99999 call sign) not read as data', !d.qc.some(q => /non-numeric/.test(q.text)));
+  const r = jjvvReport(msg, { fileName: 'a.txt' });
+  ok('shapes report carries no measured values', !JSON.stringify(r.report).includes('215') && !/21\.5/.test(r.text));
+  ok('report lists every layout', ['A', 'B', 'C', 'D'].every(L => r.report.msgs[0].layouts[L]));
+  const f = jjvvReport(msg, { mode: 'full' });
+  ok('full report carries the text and levels', f.report.text.includes('00215') && f.report.msgs[0].points.length === 7);
+  ok('non-JJVV text says so', /No JJVV marker/.test(jjvvReport('depth,temp\n0,20').text));
+}
 if (fails) process.exit(1);

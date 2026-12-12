@@ -24,6 +24,10 @@ Three layouts are tried and the most plausible (most levels with strictly increa
 - A probe stops at a few hundred metres: `toNodes` extends below the last level at constant temperature to the water depth and says so (the preview/status note).
 - The SSP source label on exports comes from `area.oceanSource` (file = the message name, e.g. `JJVV 27/11 0840Z`, position from the message, method `cast`). A cast without a position records 0,0 with the note "no position in the cast".
 
+## v91: layout D and the Check the text report
+- **D** (FM 63 as recalled more carefully): one 5-digit group per level `zzTTT`, zz = metres within the current hundred, a `999hh` group sets the hundreds; section 2 is `8888k` followed by a 5-digit instrument/recorder group; `99999` + call sign (section 4) ends the data. D wins whenever 8888 or 999hh groups are present.
+- **Check the text…** (cast group): `jjvvReport(text, { mode })` in jjvv.js. `shapes` (default, safe to share): token shapes with every measured digit as `d` (markers, Qc and the first digit of each group kept), line endings, unusual characters, per-message layout results (levels, deepest, errors) and QC. `full`: the text plus each layout's decoded levels. Copy either, or save the full one as cast-check.txt. Paste a report back into the chat to fix the reader.
+
 ## To do when real messages arrive
 1. Compare the decoded levels with the source instrument display; fix the layout list (drop the wrong layouts, keep the right one, or make it the only one).
 2. Probe/recorder code tables (shown as numbers only now). 3. Year/decade from the file date if wanted. 4. Fill the export date-time group and place from the cast (not done: the export labels stay the user's own). 5. EDF/CSV XBT files are still separate (delimited reader exists).

@@ -1,6 +1,7 @@
 // Browser check (v66): paste a JJVV message into the Section view's "Import a cast (XBT)" group, read it, use it, and see the profile and the SSP source label
 // change. Runs on the Section-only standalone and the full page. Usage: node tools/castimport_check.mjs [section.html] [full.html]
 import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 let pw; try { pw = createRequire('/usr/lib/node_modules/')('playwright'); } catch { pw = createRequire('/opt/node22/lib/node_modules/')('playwright'); }
 const here = p => new URL(p, import.meta.url).pathname;
 const FILES = [process.argv[2] || here('../dist/sonar-tda-section.html'), process.argv[3] || here('../dist/sonar-tda-offline.html')];
@@ -28,6 +29,12 @@ for (const file of FILES) {
   chk(`${tag}: Profile editing is now points mode`, modeVal === 'points' || modeVal === 'n/a', modeVal);
   await p.fill('#ciText', 'JJVV 01011 1200/ 99200 11000 88822 abc ='); await p.click('#ciRead');
   chk(`${tag}: a bad message gives an error and disables Use`, await p.evaluate(() => document.getElementById('ciUse').disabled && /Could not|did not|No depth|plausible|Fewer|error/i.test(document.getElementById('ciOut').innerText)), await p.evaluate(() => document.getElementById('ciOut').innerText.slice(0, 100)));
+  await p.fill('#ciText', MSG); await p.click('#ciCheck');
+  const rep = await p.evaluate(() => { const b = document.getElementById('ciChk'); return { vis: !b.hidden, t: (document.getElementById('ciChkText') || {}).textContent || '', btn: !!document.getElementById('ciCopyS') && !!document.getElementById('ciSaveF') }; });
+  chk(`${tag}: Check the text shows a report with every layout and copy/save buttons`, rep.vis && rep.btn && /layout D/.test(rep.t) && /shapes only/.test(rep.t) && !/185/.test(rep.t), rep.t.slice(0, 120));
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#ciSaveF')]);
+  const dtxt = require('node:fs').readFileSync(await dl.path(), 'utf8');
+  chk(`${tag}: Save full report includes the text and the JSON data`, /20050 172/.test(dtxt) && /"mode":"full"/.test(dtxt));
   chk(`${tag}: no page errors`, errs.length === 0, errs.slice(0, 2).join(' | '));
   await ctx.close();
 }

@@ -1367,3 +1367,9 @@ The user asked to keep this round to fixes and adjustments. These come back afte
   confirmed; demo_check and section_standalone_check updated for the Demos menu and the theme switch in the settings menu. All rerun and pass;
   uiref_check 17, guide_check 54, layout_check 37, guide.test 136. Build guard: an imported module missing from the build list now fails the build.
 - Published v90: full app 1797034680-abab, Section-only 1797034681-ddb8.
+
+## v91 — JJVV "Check the text" report (2026-12-12)
+- jjvv.js: layout D (FM 63 zzTTT with 999hh hundreds, 8888k section 2 + instrument/recorder group, 99999 ends data); preferred when those groups appear. jjvvReport(text,{mode:'shapes'|'full'}) — shapes hides every measured digit; full carries text + per-layout levels.
+- castimport.js: "Check the text…" button → report panel, Copy report (no values), Copy full report, Save full report (cast-check.txt). Guide article and docs/JJVV.md updated.
+- Tests: jjvv.test 29/29, ssp.test clean, castimport_check all pass (both builds), guide.test 136/136, uiref_check pass.
+- Published v91: full 1797037607-d625, section 1797037609-23b8.
