@@ -36,13 +36,13 @@ for (const d of DEMO_SCENARIOS) {
 { const st = stateOf(DEMO_SCENARIOS.find(d => d.key === 'convoy').build()), r = efsScenarioFromState(st), S = engValidateScenario(r.scenario).scenario;
   ok('convoy demo: the Planner HVU is the engagement HVU, red wins only by sinking it', S.convoy && S.convoy.hvu === 'hvu' && S.victory.red === 'hvuSunk');
   ok('convoy demo: merchant carries no sonar', S.platforms.find(p => p.id === 'hvu').sensors.length === 0);
-  // planned buoys (kind buoy) go into the water at T+0; waypoints of blue ships become routes; a neutral unit is left out with a warning
+  // planned buoys (kind buoy) go into the water at T+0; waypoints of blue ships become routes; v95: a neutral ship is merchant traffic (stopped: a warning)
   const st2 = clone(st); st2.platforms.push({ id: 'pl_b1', name: 'Buoy 1', side: 'blue', kind: 'buoy', x: 5 * ENG_NM, y: 0, z: 90, course: 0, speed: 0, sonar: sonarFromPreset('buoy') }, { id: 'n1', name: 'Fisher', side: 'neutral', kind: 'surface', x: 0, y: 0, z: 0, course: 0, speed: 0 });
   st2.platforms.find(p => p.id === 'dd2').waypoints = [{ x: 10 * ENG_NM, y: 0, speed: 8 }];
   const r2 = efsScenarioFromState(st2), W = engCreateWorld(r2.scenario, 5, { physics: 'fast', snapEvery: Infinity });
   ok('planned buoy is in the water at T+0, owned by the helicopter', W.buoys.length === 1 && W.buoys[0].type === 'buoyP' && W.byId[W.buoys[0].owner].kind === 'helicopter');
   ok('blue waypoints become the route', W.byId.dd2.waypoints.length === 1 && W.byId.dd2.waypoints[0].x === 10 * ENG_NM);
-  ok('neutral unit left out with a warning', !W.byId.n1 && r2.warnings.some(w => /neutral/.test(w)));
+  ok('neutral ship becomes merchant traffic (v95)', W.byId.n1 && W.byId.n1.side === 'neutral' && W.byId.n1.cls === 'merchant' && !W.byId.n1.sensors.length && r2.warnings.some(w => /neutral ship stopped/.test(w)));
   const empty = efsScenarioFromState({ ...st, platforms: st.platforms.filter(p => p.side === 'blue') });
   ok('no red unit: an error the UI can show', empty.errors.some(e => /no red/.test(e)));
   // deterministic: same seed, same story

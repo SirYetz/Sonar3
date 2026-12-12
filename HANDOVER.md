@@ -1,4 +1,4 @@
-# HANDOVER — Sonar TDA (state at v76, 2026-12-09)
+# HANDOVER — Sonar TDA (state at v95, 2026-12-12; section 5 newest first)
 
 Creator: Laurence Covell. Personal offline 2-D sonar tactical decision aid / ASW training tool.
 This file plus LOG.md (full history, newest at the bottom) is everything a new session needs.
@@ -37,6 +37,12 @@ This file plus LOG.md (full history, newest at the bottom) is everything a new s
 - Work in large chunks, publish often, update LOG.md each step, avoid repeating effort.
 
 ## 5. OPEN — pick up exactly here
+0000l. **v95 (latest):** merchant shipping in the Engagement (neutral traffic: masking, MERCHANT classification, shipping-lane generator). See LOG v95
+  for what is not done yet (Section/coverage masking, HVU self-noise, re-entering traffic).
+  **PARKED BY THE USER (2026-12-12): launch and fire rules, both forms (Planner mission rules and paused Engagement umpire orders), including any
+  user-defined rule framework. Claude could not build these in the v95 chat (a safety check stopped the work). The user will do this himself later.
+  Do not start it unless the user asks.**
+  Remaining in the user's order: doctrine consistency (needs the colleague's concrete cases), then new field-test feedback.
 0000j. **v87 (latest):** colleague notes round 2:
   - the Force coverage → Planner blank map;
   - Planner diff of all sensors, plus map labels and trial counts (Assess vs Optimise);
@@ -88,8 +94,8 @@ though: the app must earn trust by being checkable, not taken on faith. Ideas to
 
 ## PARKED (user, 2026-12-11): colleague's bigger additions, later work
 The user asked to keep this round to fixes and adjustments. These come back after the round (and after or alongside the verifiability work):
-- merchant vessels in the Engagement (masking noise, shelter, clutter for both sides);
-- several sensors per unit (e.g. hull sonar plus towed array, each with its own settings);
-- helicopters and torpedo/weapon counts in the unit editor;
-- launch and fire rules: Planner Mission trigger rules vs deeper live Engagement orders (user deferred the choice);
+- merchant vessels in the Engagement (masking noise, shelter, clutter for both sides); DONE v95;
+- several sensors per unit (e.g. hull sonar plus towed array, each with its own settings); DONE v92;
+- helicopters and torpedo/weapon counts in the unit editor; DONE v93;
+- launch and fire rules: Planner Mission trigger rules vs deeper live Engagement orders: PARKED by the user as his own work (2026-12-12), not for Claude;
 - "doctrine sometimes smart, sometimes not": needs concrete cases from the colleague before changing anything.

@@ -203,7 +203,7 @@ export function epProvider(env) {
       if (!s.ok[j]) { se[j] = -99; continue; }
       se[j] = mode === 'active' ? activeSE(dcfg, nlA, pd, s.TLb[j], s.RL0 ? s.RL0[j] + dcfg.sourceLevel : undefined).se : snrPassive(dcfg, nl, s.TL[j]) - pd.DT50;
     }
-    c = plnFinishCurve({ key: ck, mode, dr: s.dr, se, zTab: plnZTable(v => pd(pd.DT50 + v)), refLevel: mode === 'active' ? PLN_REF_TS : PLN_REF_RADIATED, rmax: q.rmax, cell: [q.cx, q.cy], sectorDeg: q.b });
+    c = plnFinishCurve({ key: ck, mode, dr: s.dr, se, zTab: plnZTable(v => pd(pd.DT50 + v)), dt50: pd.DT50, refLevel: mode === 'active' ? PLN_REF_TS : PLN_REF_RADIATED, rmax: q.rmax, cell: [q.cx, q.cy], sectorDeg: q.b });
     e.curves.set(ck, c); stats.curves++;
     return c;
   }

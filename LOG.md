@@ -1397,3 +1397,39 @@ The user asked to keep this round to fixes and adjustments. These come back afte
 - Guide: "How the red submarine uses the water". Tests: tests/redlayer.test.mjs (15), all engage* tests, planner tests, engage_check, demo_check, uiref pass.
 - Not yet: the blue side doesn't choose VDS/towed depth from the layer automatically; imported gridded water uses the base profile for the layer.
 - Published v94: full 1797040773-2da5, section 1797040775-3b61.
+
+## v95 — merchant shipping in the Engagement (2026-12-12)
+- User (new chat): continue Sonar3 after v94. Launch/fire rules (both forms) were next; Claude could not build them in this chat (a safety check
+  stopped the work on weapon-release logic, including a user-defined rule framework). User: PARK launch/fire rules as his own later work and move on
+  with the rest. Nothing for them was written or changed.
+- Next item, merchant shipping (the colleague's ask: masking noise, shelter, clutter for both sides), built:
+  - Scenario units with side Neutral (surface) now play in Play it out as merchant traffic (engageFromScenario; they were left out before): course
+    and speed or waypoints, class merchant by default, no sensors, weapons or decoys. engValidateScenario: side 'neutral' (surface only; a neutral
+    submarine/aircraft is left out with a warning), role 'traffic', never the HVU.
+  - Masking (engageSense esInterferers / esMaskDB / esBeamRejectDB, esPairSE maskDB): INR of each merchant at each sensor from the pair's own curve
+    (INR = se_passive - procGain + DT50; curves now carry dt50), so full physics carries the propagation; fallback spreading+absorption for pruned
+    pairs. Beam rejection min(DI + ES_SIDELOBE_DB (10), 12 (off/halfBeam)^2), halfBeam = 180/10^(DI/20); near-omni (DI <= 3) rejects at most DI;
+    towed arrays: mirror bearing about the heading is in the beam. Mask = 10 log10(1 + sum), subtracted from passive and active SE (active treated
+    as noise-limited: an upper bound where reverberation dominates). A target never masks itself. Levels cached per sensor per 60 s slot (ES_INTER_S).
+  - Clutter: both sides sense merchants. Blue: a report above hintSE from a merchant carries the 'merchant' hint, and the contact moves to blue's
+    SURFACE picture (pictures.blue.surface, state 'surface', cls 'merchant', label MERCHANT): tracked, drawn, dropped after lostAfterS quiet, never
+    in pictures.blue.contacts, so doctrine/tactics/orders never act on it (no doctrine code changed). Weak merchant reports stay POSSUB clutter.
+    Red already tells merchants by signature and cannot tell a neutral from its HVU (existing red logic, unchanged).
+  - Umpire stats (first contact/probable/certain) ignore neutral-fed contacts (esNeutralTruth). torpfield already excludes neutrals as targets.
+  - Plot: neutral ships green, shown with truth off (radar picture), trails; MERCHANT contacts as a dashed neutral MER frame / open square; Map key.
+  - Scenario > Units: NEW "Merchant shipping lane" box (sim/traffic.js laneUnits/cleanLane): name, heading, offset, ships, spacing, speed, two-way;
+    Add lane / Remove lane; ships carry p.lane (kept in scenario files, optional, no version change).
+- Cost: full physics, convoy seed 17, 4 merchants near the route: 11 s -> 38 s (fields toward each merchant; loud ships are never pruned).
+  Fast acoustics barely changes.
+- Not done: the Section view / Scenario coverage / Engagement check card don't include merchant masking (Play it out only); the HVU merchant's own
+  noise does not mask blue's sensors (would change every demo; offer later); merchants don't leave/re-enter (they steam on).
+- Tests: NEW tests/merchants.test.mjs (41: validation, beam/mask maths, endfire, determinism, surface picture, stats, lanes, Play it out mapping);
+  engagefromscenario.test neutral expectation updated (53). NEW tools/traffic_check.mjs (10, full app). Guide: Scenario > Units lane bullet and
+  Engagement > Merchant shipping; guide.test 136, uiref_check pass. Built-in demos unchanged (no traffic in them; engage.test 73 pass).
+- v95 full suite (end of the round; 84 test files + 57 browser checks): every unit test passed first time. Checks rerun alone and passed:
+  demo, engage, engage_menu, milsym (a second Playwright install in this fresh workspace pointed at a missing browser build; removed);
+  feedback88 and userfile (they need the 178 MB replica /tmp/userlayout_big.nc: `pip install netCDF4` then tools/make_userlayout_fixture.py --big);
+  section_standalone (its splash test pinned "v90"; now any vNN). Some checks drop nci_*.png / ocean_map_dark.png screenshots in the repo
+  root: delete them before committing.
+
+- Published v95: full app 1797075397-e5ad, Section-only 1797075398-030a (index.html only; data files unchanged). Pushed to GitHub.

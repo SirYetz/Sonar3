@@ -20,6 +20,7 @@ import { runLab, summariseRuns, defaultLab, LAB_LIMITS, SWEEP_PARAMS, sweepValue
 import { deployDecoy, decoyActive, evasionOrder, cleanDecoy, DECOY_DEFAULTS } from '../sim/countermeasure.js';
 import { layPattern, BUOY_PATTERNS, MAX_BUOYS } from '../sim/buoys.js';
 import { BFD_PURPOSES, bfdLookup, bfdRanges, bfdRuleSpacing, bfdSweep, bfdDropPlan, bfdDropWords, bfdGeoFromBox, bfdGeoAbout, bfdLayout } from '../sim/buoyfield.js';
+import { laneUnits, cleanLane } from '../sim/traffic.js';
 import { pairList, sensorList, sonarFromPreset, cleanSonar, SONAR_LIMITS, userSide, SENSOR_PRESET_FOR_KIND, unitSonars, sonarSelOf, useUnitSonar, addUnitSonar, removeUnitSonar, sonarName, syncUnitSonars, UNIT_MAX_SONARS } from '../sim/sensors.js';
 import { contactList } from '../sim/detlog.js';
 import { SONAR_PRESETS } from '../physics/presets.js';
@@ -929,6 +930,24 @@ export function createPlanView({ state, $, makeConfig, makePd, cssv, onStatus, o
     });
     $('bfClear').addEventListener('click', () => { if (lock()) return; const before = state.platforms.length; for (let i = state.platforms.length - 1; i >= 0 && state.platforms.length > 1; i--) if (state.platforms[i].field) state.platforms.splice(i, 1); P.sel = Math.min(P.sel, state.platforms.length - 1); $('bfNote').textContent = `${before - state.platforms.length} removed.`; if (onRoles) onRoles('units'); syncClockUI(); draw(); drawDet(); });
     $('pfAdd').addEventListener('click', () => { if (lock() || !canAdd(state.platforms)) return; state.platforms.push(newPlatform(state.platforms)); P.sel = state.platforms.length - 1; syncClockUI(); draw(); });
+    /* v95: a merchant shipping lane (sim/traffic.js): neutral merchants for Play it out's traffic */
+    const trfLane = () => ({ name: $('trfName').value, headingDeg: +$('trfHdg').value, offsetNm: +$('trfOff').value, n: +$('trfN').value, spacingNm: +$('trfSp').value, speedKn: +$('trfKn').value, twoWay: $('trfTwo').checked });
+    $('trfAdd').addEventListener('click', () => {
+      if (lock()) return;
+      const R = laneUnits(state.platforms, trfLane(), state.area.sizeM / 2);
+      if (!R.placed) { $('trfNote').textContent = `No room: a scenario holds at most ${MAX_PLATFORMS} units.`; return; }
+      state.platforms.push(...R.units); P.sel = state.platforms.length - 1;
+      $('trfNote').textContent = `${R.placed} merchant${R.placed > 1 ? 's' : ''} added on ${R.lane.name}${R.placed < R.wanted ? ` (stopped at the limit of ${MAX_PLATFORMS} units)` : ''}${R.outside ? `; ${R.outside} start${R.outside > 1 ? '' : 's'} outside the map box` : ''}.`;
+      if (onRoles) onRoles('units'); syncClockUI(); draw(); drawDet();
+    });
+    $('trfDel').addEventListener('click', () => {
+      if (lock()) return;
+      const nm = cleanLane(trfLane()).name, before = state.platforms.length;
+      for (let i = state.platforms.length - 1; i >= 0 && state.platforms.length > 1; i--) if (state.platforms[i].lane === nm && state.platforms[i].side === 'neutral') state.platforms.splice(i, 1);
+      P.sel = Math.min(P.sel, state.platforms.length - 1);
+      $('trfNote').textContent = before === state.platforms.length ? `No ships of ${nm} to remove.` : `${before - state.platforms.length} ship${before - state.platforms.length > 1 ? 's' : ''} of ${nm} removed.`;
+      if (onRoles) onRoles('units'); syncClockUI(); draw(); drawDet();
+    });
     $('pfDel').addEventListener('click', () => deleteUnit(P.sel));
     $('pfUp').addEventListener('click', () => { if (lock()) return; P.sel = moveUnit(state.platforms, P.sel, -1); syncClockUI(); draw(); });
     $('pfDown').addEventListener('click', () => { if (lock()) return; P.sel = moveUnit(state.platforms, P.sel, 1); syncClockUI(); draw(); });

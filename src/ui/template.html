@@ -323,7 +323,7 @@ ul.engCauses { list-style:none; margin:0; padding:0; font-size:12px; } .engCause
 #engLegend { border:1px solid var(--line); border-radius:8px; background:var(--panel); } #engLegend > summary { padding:7px 10px; font-size:13px; }
 ul.engKey { margin:0; padding:0 12px 10px; list-style:none; display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:5px 18px; font-size:12px; color:var(--fg2); }
 .engKey i.k { display:inline-block; width:14px; height:10px; margin:0 6px 0 2px; vertical-align:middle; border-radius:2px; }
-.k.ship { background:var(--c1); clip-path:polygon(0 50%,30% 0,100% 0,100% 100%,30% 100%); } .k.helo { border:2px solid var(--c1); border-radius:50% !important; width:10px !important; }
+.k.ship { background:var(--c1); clip-path:polygon(0 50%,30% 0,100% 0,100% 100%,30% 100%); } .k.merch { background:var(--pa3); clip-path:polygon(0 50%,30% 0,100% 0,100% 100%,30% 100%); } .k.merc { border:1.5px dashed var(--pa3); } .k.helo { border:2px solid var(--c1); border-radius:50% !important; width:10px !important; }
 .k.buoyp { border:1.5px solid var(--c1); border-radius:50% !important; width:9px !important; height:9px !important; } .k.buoya { background:var(--c1); transform:rotate(45deg); width:8px !important; height:8px !important; }
 .k.poss { border-bottom:3px solid var(--sonar); } .k.prob { border-bottom:3px solid var(--c2); } .k.cert { border-bottom:3px solid var(--tgt); } .k.datum { border:1.5px dashed var(--sonar); border-radius:50% !important; }
 .k.torpb { height:3px !important; background:var(--accent); } .k.torpr { height:3px !important; background:var(--tgt); } .k.sau { border-top:2px dashed var(--accent); height:0 !important; } .k.zz { border-top:2px dotted var(--c1); height:0 !important; opacity:.6; }
@@ -498,6 +498,11 @@ button.linkBtn { background:none; border:0; color:var(--accent); text-decoration
         <div class="ppRow" id="plShipRow" hidden><span class="hint" id="plHelos"></span><button type="button" id="plAddHelo" title="Add a helicopter based on this ship (it starts on the deck)">Add a helicopter</button></div>
         <div class="hint">Used when the scenario is played out (Engagement &gt; My scenario). Numbers are placeholders: set your own.</div>
       </div>
+      <details id="trfBox" class="trfBox"><summary title="Neutral merchant ships on a lane: their noise masks both sides' sonars in Play it out, and both sides must tell them from a submarine"><b>Merchant shipping lane</b></summary>
+        <div class="ppGrid"><label>Name <input type="text" id="trfName" maxlength="20" value="Lane A"></label><label>Heading <span class="ofin"><input type="number" id="trfHdg" min="0" max="359" step="5" value="90"> °</span></label><label title="Where the lane passes the map centre: nm to the right of its heading (negative = left)">Offset <span class="ofin"><input type="number" id="trfOff" min="-100" max="100" step="1" value="10"> nm</span></label><label>Ships <input type="number" id="trfN" min="1" max="12" step="1" value="4"></label><label>Spacing <span class="ofin"><input type="number" id="trfSp" min="1" max="30" step="1" value="6"> nm</span></label><label>Speed <span class="ofin"><input type="number" id="trfKn" min="0" max="20" step="1" value="12"> kn</span></label></div>
+        <div class="ppRow"><label title="Every other ship steams the reciprocal course, 1 nm to the side"><input type="checkbox" id="trfTwo"> Two-way</label><button type="button" id="trfAdd" title="Add the lane's ships as neutral merchant units (needs the clock at T+0)">Add lane</button><button type="button" id="trfDel" title="Remove every ship of the lane with this name">Remove lane</button></div>
+        <div class="hint" id="trfNote">Merchants are neutral surface units of the generic merchant class; edit or remove any of them like any other unit.</div>
+      </details>
       <div id="pfNote" class="hint" style="min-height:2.8em;margin:0 2px"></div>
           </div>
           <div class="tabpanel" data-t="buoy" hidden>

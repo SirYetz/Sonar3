@@ -106,7 +106,7 @@ export function plnAnalyticProvider(o = {}) {
       const r = (j + 0.5) * dr / vk, T = tl(r, sonar.f, mode === 'active' ? Infinity : r0);
       se[j] = mode === 'active' ? (sonar.SL || 0) - 2 * T + PLN_REF_TS - NLeff - pd.DT50 - (o.activeDTextra ?? 15) : PLN_REF_RADIATED - T - NLeff - pd.DT50;
     }
-    c = { key, mode, dr, se, zTab: plnZTable(s => pd(pd.DT50 + s)), refLevel: mode === 'active' ? PLN_REF_TS : PLN_REF_RADIATED, rmax };
+    c = { key, mode, dr, se, zTab: plnZTable(s => pd(pd.DT50 + s)), dt50: pd.DT50, refLevel: mode === 'active' ? PLN_REF_TS : PLN_REF_RADIATED, rmax };
     cache.set(key, plnFinishCurve(c)); return c;
   }
   return { name: 'analytic', get, prepare: async () => {}, cache, ready: () => true };
@@ -134,7 +134,7 @@ export function plnChainProvider(env) {
         if (!s.ok[j]) { se[j] = -99; continue; }
         se[j] = mode === 'active' ? activeSE(dcfg, nl, pd, s.TLb[j], s.RL0 ? s.RL0[j] + dcfg.sourceLevel : undefined).se : snrPassive(dcfg, nl, s.TL[j]) - pd.DT50;
       }
-      cache.set(key, plnFinishCurve({ key, mode, dr: s.dr, se, zTab: plnZTable(x => pd(pd.DT50 + x)), refLevel: mode === 'active' ? PLN_REF_TS : PLN_REF_RADIATED, rmax }));
+      cache.set(key, plnFinishCurve({ key, mode, dr: s.dr, se, zTab: plnZTable(x => pd(pd.DT50 + x)), dt50: pd.DT50, refLevel: mode === 'active' ? PLN_REF_TS : PLN_REF_RADIATED, rmax }));
     }
   }
   function get(sonar, zt, variant) { const c = cache.get(keyOf(sonar, zt, variant)); if (!c) throw new Error('plnChainProvider: curve not prepared for ' + keyOf(sonar, zt, variant)); return c; }

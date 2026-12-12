@@ -84,7 +84,17 @@ export function efsScenarioFromState(state, opts = {}) {
   const TH = !opts.noThreats && state && state.planner && typeof state.planner === 'object' && Array.isArray(state.planner.threats) ? state.planner.threats.slice(0, 3) : null;
   for (const p of P) {
     const nm = p.name || p.id;
-    if (p.side === 'neutral') { warnings.push(`${nm}: neutral units are not modelled in engagements; left out`); continue; }
+    /* v95: neutral ships are merchant traffic: they steer their course (or waypoints), mask both sides' sonars with their noise and must be classified */
+    if (p.side === 'neutral') {
+      if (p.kind !== 'surface') { warnings.push(`${nm}: only neutral ships (merchant traffic) are modelled in engagements; left out`); continue; }
+      const ncls = p.cls && PLATFORM_CLASSES[p.cls] && PLATFORM_CLASSES[p.cls].kind === 'surface' ? p.cls : 'merchant', NL = EFS_LOADS[ncls] || {};
+      const ncrs = Number.isFinite(p.order && p.order.course) ? p.order.course : p.course, nsp = Number.isFinite(p.order && p.order.speed) ? p.order.speed : p.speed;
+      const dn = { id: p.id, name: String(nm).slice(0, 32), side: 'neutral', role: 'traffic', cls: ncls, x: p.x, y: p.y, course: efsNorm(ncrs || 0), speedKn: Math.round(efsKn(nsp) * 10) / 10, sensors: [], weapons: {}, decoys: 0 };
+      if (NL.radiatedDB) { dn.radiatedDB = NL.radiatedDB; dn.radiatedRefKn = NL.radiatedRefKn; }
+      if (Array.isArray(p.waypoints) && p.waypoints.length) dn.waypoints = p.waypoints.slice(0, 32).map(w => ({ x: w.x, y: w.y, ...(Number.isFinite(w.speed) ? { speedKn: efsKn(w.speed) } : {}) }));
+      if (!(dn.speedKn > 0) && !dn.waypoints) warnings.push(`${nm}: neutral ship stopped (speed 0); it lies still and still makes noise`);
+      out.push(dn); continue;
+    }
     if (p.kind === 'buoy') continue;
     if (p.side === 'red' && p.kind !== 'submarine') { warnings.push(`${nm}: red ${p.kind === 'surface' ? 'ships' : 'aircraft'} have no red doctrine yet; left out`); continue; }
     if (p.side === 'blue' && p.kind === 'submarine') { warnings.push(`${nm}: blue submarines have no blue doctrine yet; left out`); continue; }
@@ -182,10 +192,10 @@ export function efsScenarioFromState(state, opts = {}) {
   if (T.type && !['flat', 'slope', 'shelf', 'seamount', 'grid'].includes(T.type)) warnings.push(`terrain type "${T.type}" is not supported by engagements yet; flat ${Math.round(T.depth || 4000)} m used`);
   const ocean = {}; for (const k of ['surfaceTemp', 'mixedLayerDepth', 'mlGradient', 'thermoclineThickness', 'deepTemp', 'deepGradient', 'surfaceSalinity', 'deepSalinity', 'pH']) if (Number.isFinite(O[k])) ocean[k] = O[k];
   if (Array.isArray(O.features)) ocean.features = O.features;
-  const nB = out.filter(q => q.side === 'blue').length, nR = out.filter(q => q.side === 'red').length;
+  const nB = out.filter(q => q.side === 'blue').length, nR = out.filter(q => q.side === 'red').length, nN = out.filter(q => q.side === 'neutral').length;
   const scenario = {
     id: 'mine', name: String(opts.name || 'My scenario').slice(0, 80),
-    description: `The Scenario tab's own units (${nB} blue, ${nR} red), ocean, terrain and map fronts/eddies, played out with the default doctrine.`,
+    description: `The Scenario tab's own units (${nB} blue, ${nR} red${nN ? `, ${nN} neutral merchant${nN > 1 ? 's' : ''}` : ''}), ocean, terrain and map fronts/eddies, played out with the default doctrine.`,
     durationS: EFS_DURATION_S, platforms: out, convoy, buoyField,
     ocean, ...(preset ? { oceanPreset: preset } : {}),
     area: { sizeM: A.sizeM, lat0: A.lat0, lon0: A.lon0, terrain: { ...T, type: ['flat', 'slope', 'shelf', 'seamount', 'grid'].includes(T.type) ? T.type : 'flat' }, features: A.features || [], ...(A.oceanGrid && A.oceanGrid.enabled !== false ? { oceanGrid: A.oceanGrid } : {}) },

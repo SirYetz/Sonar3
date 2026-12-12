@@ -39,7 +39,7 @@ export const esFmtT = t => { const s = Math.max(0, Math.round(t)), h = Math.floo
 export const esKyd = m => `${(m / ENG_KYD).toFixed(1)} kyd`;
 export const esNmTxt = m => `${(m / ENG_NM).toFixed(1)} nm`;
 export const esBrgTxt = b => String(Math.round(esNorm360(b)) % 360).padStart(3, '0');
-export const ES_CLASS_LABEL = { possible: 'POSSUB LOW', probable: 'POSSUB HIGH', certain: 'PROBSUB', lost: 'LOST' };
+export const ES_CLASS_LABEL = { possible: 'POSSUB LOW', probable: 'POSSUB HIGH', certain: 'PROBSUB', lost: 'LOST', merchant: 'MERCHANT' };
 // "passive towed array", "active dipping sonar", "passive sonobuoy" (no doubled mode word), "intercept receiver".
 const esModeLabel = m => (m.mode === 'intercept' || m.sensorLabel.startsWith(m.mode) ? m.sensorLabel : `${m.mode} ${m.sensorLabel}`);
 const ES_RECENT_MAX = 120;
@@ -109,13 +109,15 @@ export function esPairTerms(world, sensorPlat, def, zs, sx, sy, target, mode) {
   return { r, brg, sonar, TS: adj.cfg.targetTS, SL: adj.cfg.sourceLevel, radiated: adj.cfg.targetNoiseSL - (target.cls ? esRadSpectrumDB(def.f) : 0), procGain: def.procGainDB || 0,
     selfNoise: adj.cfg.noiseOffset, layer: esCrosses(world, zs, target.z || 0) ? world.env.layerLossDB : 0 };
 }
-export function esPairSE(world, sensorPlat, def, zs, sx, sy, target, mode) {
+export function esPairSE(world, sensorPlat, def, zs, sx, sy, target, mode, maskDB = 0) {
   const T = esPairTerms(world, sensorPlat, def, zs, sx, sy, target, mode), { r, brg, sonar } = T, P = world.provider;
   // the non-propagation terms first (target level vs speed / cavitation / spectrum, processing gain, self-noise, baffles; fast model: layer)
   const pen = T.selfNoise, layer = T.layer;
   let delta;
   if (mode === 'active') delta = (T.TS - PLN_REF_TS) + (T.SL - (def.SL || 0)) - pen - 2 * layer;
   else { const L = T.radiated; if (!Number.isFinite(L)) return null; delta = (L - PLN_REF_RADIATED) + T.procGain - pen - layer; }
+  /* v95: masking by merchant traffic (esMaskDB): the extra noise in the beam pointed at this target */
+  if (maskDB > 0) delta -= maskDB;
   // full physics: a pair that cannot reach the detection cut-off even with a conservative lower bound on the transmission loss needs no field (the
   // result is the same: esLook makes no draw below the cut-off); otherwise the curve of the radial from the sensor's cell along the bearing to the
   // target (engagePhysics.js). Fast: one curve everywhere.
@@ -168,10 +170,10 @@ function esMeasure(world, g, o) {
   const rGuess = rTrue * Math.exp(g.bias + 0.1 * rng.normal());
   if (o.mode === 'active') {
     const sr = rangeSigmaM(rTrue), r = Math.max(10, rTrue + rng.normal(0, sr)), b = bTrue + rng.normal(0, sb), dz = esDepthEstimate(o.def, rTrue, o.tz, rng);
-    return { t: world.t, kind: 'fix', mode: 'active', truthId: o.truthId, sensorId: o.sensorId, sensorName: o.sensorName, sensorLabel: o.def.label, sensorKey: o.sensorKey || null, platId: o.platId || null, sx: o.sx, sy: o.sy, bearing: b, sb, range: r, sr, z: { x: o.sx + r * Math.sin(b), y: o.sy + r * Math.cos(b) }, R: fixCov(r, b, sr, sb), rGuess: r, se: o.se, hint: o.hint || null, depthEst: dz ? dz.z : null, depthSd: dz ? dz.sd : null };
+    return { mask: o.mask || 0, t: world.t, kind: 'fix', mode: 'active', truthId: o.truthId, sensorId: o.sensorId, sensorName: o.sensorName, sensorLabel: o.def.label, sensorKey: o.sensorKey || null, platId: o.platId || null, sx: o.sx, sy: o.sy, bearing: b, sb, range: r, sr, z: { x: o.sx + r * Math.sin(b), y: o.sy + r * Math.cos(b) }, R: fixCov(r, b, sr, sb), rGuess: r, se: o.se, hint: o.hint || null, depthEst: dz ? dz.z : null, depthSd: dz ? dz.sd : null };
   }
   const b = bTrue + rng.normal(0, sb);
-  return { t: world.t, kind: 'bearing', mode: 'passive', truthId: o.truthId, sensorId: o.sensorId, sensorName: o.sensorName, sensorLabel: o.def.label, sensorKey: o.sensorKey || null, platId: o.platId || null, sx: o.sx, sy: o.sy, bearing: b, sb, rGuess, rSd: 0.25 * rGuess, se: o.se, hint: o.hint || null };
+  return { mask: o.mask || 0, t: world.t, kind: 'bearing', mode: 'passive', truthId: o.truthId, sensorId: o.sensorId, sensorName: o.sensorName, sensorLabel: o.def.label, sensorKey: o.sensorKey || null, platId: o.platId || null, sx: o.sx, sy: o.sy, bearing: b, sb, rGuess, rSd: 0.25 * rGuess, se: o.se, hint: o.hint || null };
 }
 
 // Sensor definition of a platform's sensor k: the ENG_SENSORS entry, or (planner overlay p.plan.sensors[k]) a copy with the planned depth and
@@ -212,12 +214,73 @@ export function esSensorUnits(world, side) {
   return out;
 }
 
+// ---- v95: merchant shipping masks the sonars of both sides ----
+// A merchant is a loud broadband source. Its noise reaches a sensor along the same propagation path as any target's (the pair's own curve:
+// se = Lref - TL - NLeff - DT50, so the interference-to-noise ratio after the beamformer is INR = se_passive - processing gain + DT50, with the
+// merchant's level at its speed, the sensor's self-noise and baffles included). The beam steered at a target passes an interferer near that
+// bearing in full and rejects one outside the main lobe: rejection = min(cap, 12 (off / halfBeam)^2) dB, halfBeam = 180 / 10^(DI/20) deg
+// (a DI 15 towed array about 32 deg, DI 22 hull about 14 deg), cap = DI + ES_SIDELOBE_DB (sidelobes below the isotropic average) for a directional
+// array, falling to DI for a near-omni sensor (DI <= 3). A towed line array cannot tell left from right: an interferer mirrored about its heading
+// counts as in the beam. Masking = 10 log10(1 + sum 10^((INR_i - rejection_i) / 10)) dB, subtracted from the target's signal excess (passive and,
+// treating the echo as noise-limited, active: an upper bound where reverberation dominates). A target never masks itself. [placeholder: the
+// sidelobe and beam-shape numbers are generic]. Pairs the full model prunes (too weak to detect) fall back to spherical-cylindrical spreading +
+// absorption to estimate the interference.
+export const ES_SIDELOBE_DB = 10;
+export const esHalfBeamDeg = def => Math.min(180, 180 / Math.pow(10, (def.DI || 0) / 20));
+const esAbsOff = a => Math.abs((((a % 360) + 540) % 360) - 180);
+/** Beam rejection (dB >= 0) of an interferer at bearing bi by a sensor def steered at bearing brg, platform heading course (towed arrays: mirror). */
+export function esBeamRejectDB(def, course, brg, bi) {
+  let off = esAbsOff(bi - brg);
+  if (def.arrayType === 'towed') off = Math.min(off, esAbsOff(2 * course - bi - brg));
+  const DI = def.DI || 0, cap = DI + ES_SIDELOBE_DB * Math.min(1, Math.max(0, (DI - 3) / 7)), hb = esHalfBeamDeg(def);
+  return Math.min(cap, 12 * (off / hb) * (off / hb));
+}
+// The interference level changes slowly (a merchant moves about 0.2 nm a minute): each sensor's levels are worked out again every ES_INTER_S of
+// engagement time (and when its depth changes), the bearings every tick. Keyed by time, so the result does not depend on how a run is sliced.
+export const ES_INTER_S = 60;
+/** Interferers at sensor unit u: [{ id, brg, inr (dB re the sensor's noise after the beamformer, before beam rejection), r }]. */
+export function esInterferers(world, u, neutral) {
+  if (!world.interMemo) world.interMemo = new Map();
+  const slot = Math.floor(world.t / ES_INTER_S + 1e-9), zk = Math.round(u.zs), memo = world.interMemo.get(u.id);
+  if (memo && memo.slot === slot && memo.zk === zk && memo.n === neutral.length) {
+    const out = [];
+    for (const it of memo.list) { const tg = neutral.find(q => q.id === it.id); if (tg) out.push({ id: it.id, inr: it.inr, brg: esBearing(u.x, u.y, tg.x, tg.y), r: Math.hypot(tg.x - u.x, tg.y - u.y) }); }
+    return out;
+  }
+  const list = esInterferersNow(world, u, neutral);
+  world.interMemo.set(u.id, { slot, zk, n: neutral.length, list });
+  return list;
+}
+function esInterferersNow(world, u, neutral) {
+  const out = [];
+  for (const tg of neutral) {
+    const q = esPairSE(world, u.plat, u.def, u.zs, u.x, u.y, tg, 'passive'), brg = esBearing(u.x, u.y, tg.x, tg.y), r = Math.hypot(tg.x - u.x, tg.y - u.y);
+    let inr;
+    if (q) inr = q.se - (u.def.procGainDB || 0) + (Number.isFinite(q.curve.dt50) ? q.curve.dt50 : 0);
+    else {
+      if (r > 120000) continue;
+      const T = esPairTerms(world, u.plat, u.def, u.zs, u.x, u.y, tg, 'passive'); if (!Number.isFinite(T.radiated)) continue;
+      inr = T.radiated - esTLOneWay(r, u.def.f) - T.layer - (bandNoise(u.def.f, u.def.B, world.env.shipping, world.env.windMS, 0) - (u.def.DI || 0)) - T.selfNoise;
+    }
+    if (inr > -30) out.push({ id: tg.id, brg, inr, r });
+  }
+  return out;
+}
+/** Masking (dB >= 0) of a target at bearing brg by the interferers (excluding the target itself, exclId). */
+export function esMaskDB(def, course, brg, inter, exclId) {
+  let sum = 0;
+  for (const it of inter) { if (it.id === exclId) continue; sum += Math.pow(10, (it.inr - esBeamRejectDB(def, course, brg, it.brg)) / 10); }
+  return sum > 0 ? 10 * Math.log10(1 + sum) : 0;
+}
+
 /**
  * One sensing tick at world.t (dt = time since the last tick). Returns { blue: measurements[], red: measurements[] }; also fills world.tx (active
  * transmissions this tick) and world.alarms (torpedo hydrophone effect).
  */
 export function esSenseTick(world, dt) {
   const meas = { blue: [], red: [] }; world.tx = [];
+  /* v95: neutral merchant traffic: a target for both sides and a noise source that masks both sides' sonars */
+  const neutral = world.platforms.filter(p => p.side === 'neutral' && p.alive && p.inPlay).map(esTargetOf);
   for (const side of ['blue', 'red']) {
     const units = esSensorUnits(world, side), enemy = world.platforms.filter(p => p.side !== side && p.alive && p.inPlay && (p.kind === 'surface' || p.kind === 'submarine')).map(esTargetOf);
     const torps = world.torps.filter(q => q.side !== side && q.status !== 'hit' && q.status !== 'expired');
@@ -232,15 +295,17 @@ export function esSenseTick(world, dt) {
         world.stats[side].pings++; nPing++; np += u.def.pingS || 20;
       }
       if (u.canPing) world.nextPing.set(u.id, np);
-      const pingNow = nPing > 0;
+      const pingNow = nPing > 0, inter = neutral.length ? esInterferers(world, u, neutral) : null, hintSE = world.scenario.sense.hintSE;
       for (const tg of enemy) {
+        const mask = inter ? esMaskDB(u.def, u.plat.course || 0, esBearing(u.x, u.y, tg.x, tg.y), inter, tg.id) : 0, isN = world.byId[tg.id].side === 'neutral';
         if (u.def.passive) {
-          const q = esPairSE(world, u.plat, u.def, u.zs, u.x, u.y, tg, 'passive');
-          if (q) { const L = esLook(world, `${u.id}>${tg.id}>p`, q.m); if (L.hit) meas[side].push(esMeasure(world, L.g, { mode: 'passive', def: u.def, sx: u.x, sy: u.y, tx: tg.x, ty: tg.y, truthId: tg.id, sensorId: u.id, sensorName: u.name, sensorKey: u.key, platId: u.platId || (u.buoy ? u.buoy.id : null), se: q.se, hint: side === 'red' && q.se > world.scenario.sense.hintSE ? (world.byId[tg.id].cls === 'merchant' ? 'merchant' : world.byId[tg.id].hv ? 'high-value' : 'warship') : null })); }
+          const q = esPairSE(world, u.plat, u.def, u.zs, u.x, u.y, tg, 'passive', mask);
+          /* a strong contact shows its type: red tells merchants, protected ships and warships apart; blue tells a merchant (v95) from a possible submarine */
+          if (q) { const L = esLook(world, `${u.id}>${tg.id}>p`, q.m); if (L.hit) meas[side].push(esMeasure(world, L.g, { mode: 'passive', def: u.def, sx: u.x, sy: u.y, tx: tg.x, ty: tg.y, truthId: tg.id, sensorId: u.id, sensorName: u.name, sensorKey: u.key, platId: u.platId || (u.buoy ? u.buoy.id : null), se: q.se, mask, hint: q.se > hintSE ? (side === 'red' ? (world.byId[tg.id].cls === 'merchant' ? 'merchant' : world.byId[tg.id].hv ? 'high-value' : 'warship') : isN ? 'merchant' : null) : null })); }
         }
         if (pingNow) {
-          const q = esPairSE(world, u.plat, u.def, u.zs, u.x, u.y, tg, 'active');
-          if (q) { const L = esLook(world, `${u.id}>${tg.id}>a`, q.m); if (L.hit) meas[side].push(esMeasure(world, L.g, { mode: 'active', def: u.def, sx: u.x, sy: u.y, tx: tg.x, ty: tg.y, tz: tg.z, truthId: tg.id, sensorId: u.id, sensorName: u.name, sensorKey: u.key, platId: u.platId || (u.buoy ? u.buoy.id : null), se: q.se })); }
+          const q = esPairSE(world, u.plat, u.def, u.zs, u.x, u.y, tg, 'active', mask);
+          if (q) { const L = esLook(world, `${u.id}>${tg.id}>a`, q.m); if (L.hit) meas[side].push(esMeasure(world, L.g, { mode: 'active', def: u.def, sx: u.x, sy: u.y, tx: tg.x, ty: tg.y, tz: tg.z, truthId: tg.id, sensorId: u.id, sensorName: u.name, sensorKey: u.key, platId: u.platId || (u.buoy ? u.buoy.id : null), se: q.se, mask, hint: side === 'blue' && isN && q.se > hintSE ? 'merchant' : null })); }
         }
       }
       if (u.def.passive && !u.buoy) for (const tp of torps) {
@@ -394,14 +459,38 @@ function esFuseDepth(world, c, m) {
   const v0 = c.depthSd * c.depthSd + Math.pow(ES_DEPTH_RATE_MPS * Math.max(0, world.t - c.depthT), 2), v1 = m.depthSd * m.depthSd;
   c.depthEst = (c.depthEst * v1 + m.depthEst * v0) / (v0 + v1); c.depthSd = Math.sqrt(v0 * v1 / (v0 + v1)); c.depthT = world.t;
 }
+// v95: umpire truth: a contact fed by neutral traffic (statistics of "real" contacts leave it out; doctrine never reads this)
+export const esNeutralTruth = (world, id) => !!(world.byId[id] && world.byId[id].side === 'neutral');
+// v95: blue's surface picture (P.surface). A blue contact whose reports carry a merchant signature (a report above the hint level from a merchant)
+// leaves the submarine picture (P.contacts, the only list doctrine, tactics and orders read) and is kept as a MERCHANT surface contact: tracked,
+// shown on the plot, and dropped after the classification quiet time. Weaker merchant reports stay in the submarine picture as POSSUB clutter.
+function esToSurface(world, P, c, m) {
+  const i = P.contacts.indexOf(c); if (i >= 0) P.contacts.splice(i, 1);
+  c.state = 'surface'; c.cls = 'merchant'; c.classT = world.t; P.surface.push(c);
+  esEvent(world, 'blue', 'class', `${c.id} classified MERCHANT (surface ship signature on ${m.sensorName}'s ${m.sensorLabel}); off the submarine picture`, { contact: c.id, cls: 'merchant' });
+}
+function esSurfaceUpdate(world, c, list) {
+  predict(c.track, world.t, 1e-4);
+  for (const m of list) {
+    const r = esUpdate(c.track, m);
+    if (!r.accepted && (m.kind === 'fix' || c.track.misses >= 3)) c.track = esInitTrack(m);
+    c.recent.push({ t: world.t, s: m.sensorId, a: m.kind === 'fix', x: m.sx, y: m.sy, rg: m.rGuess }); c.nMeas++; c.holders[m.sensorName] = world.t; esFeed(world, c, m);
+  }
+  c.recent = c.recent.filter(e => world.t - e.t <= 600).slice(-ES_RECENT_MAX);
+  c.lastT = world.t; c.lastSensor = list[0].sensorName; c.lastLabel = list[0].sensorLabel;
+}
 /** Apply this tick's measurements to a side's picture: gated association (see ES_GATE_K), track update, events for new / regained contacts. */
 export function esPictureUpdate(world, side, ms) {
   const P = world.pictures[side], cl = world.scenario.doctrine[side].classify;
+  if (!P.surface) P.surface = [];
   const groups = new Map(); let bestG = null;
   for (const m of ms) { if (!groups.has(m.truthId)) groups.set(m.truthId, []); groups.get(m.truthId).push(m); }
   for (const [truthId, list] of groups) {
     list.sort((a, b) => (a.kind === 'fix' ? 0 : 1) - (b.kind === 'fix' ? 0 : 1));
     const first = list[0], mp = esMeasPoint(first);
+    /* v95: a merchant already classified (blue's surface picture) takes its own reports and never re-enters the submarine picture */
+    const sc = P.surface.find(q => q.truthId === truthId && q.track && (() => { const g = esTrackGate(world, q, mp); return g.d <= g.gate; })());
+    if (sc) { esSurfaceUpdate(world, sc, list); continue; }
     let c = P.contacts.filter(q => q.state === 'held' && q.truthId === truthId && q.track).sort((a, b) => b.lastT - a.lastT).find(q => { const g = esTrackGate(world, q, mp); return g.d <= g.gate; }) || null;
     if (!c) {
       let best = null, bs = Infinity; bestG = null;
@@ -412,7 +501,7 @@ export function esPictureUpdate(world, side, ms) {
       c = { id: esPrefix(side) + (++P.seq), side, truthId, isFalse: !!first.isFalse || /^false/.test(truthId), cls: 'possible', state: 'held', track: esInitTrack(first), born: world.t, lastT: world.t, recent: [], hint: null, datum: null, everProbable: false, intercept: first.mode === 'intercept', lastActiveT: -1e9, holders: {}, nMeas: 0 };
       P.contacts.push(c);
       world.stats[side].contacts++;
-      if (!c.isFalse && world.stats[side].firstContactT === null) world.stats[side].firstContactT = world.t;
+      if (!c.isFalse && !esNeutralTruth(world, truthId) && world.stats[side].firstContactT === null) world.stats[side].firstContactT = world.t;
       const sideTxt = side === 'blue' ? `gains POSSUB LOW ${c.id}` : `gains contact ${c.id}`;
       const extra = first.kind === 'fix' ? `, ${esKyd(first.range)}` : '';
       esEvent(world, side, 'contact', `${first.sensorName} ${sideTxt} bearing ${esBrgTxt(first.bearing / ES_DEG)}${extra} (${esModeLabel(first)})${first.hint && side === 'red' ? `, ${first.hint}-type` : ''}`, { contact: c.id });
@@ -428,7 +517,7 @@ export function esPictureUpdate(world, side, ms) {
       world.stats[side].regains++;
     }
     // umpire statistic: first time a real platform's own emissions (not clutter, not a reported or torpedo datum) entered the picture
-    if (!first.isFalse && world.byId[truthId] && world.stats[side].firstContactT === null) world.stats[side].firstContactT = world.t;
+    if (!first.isFalse && world.byId[truthId] && !esNeutralTruth(world, truthId) && world.stats[side].firstContactT === null) world.stats[side].firstContactT = world.t;
     predict(c.track, world.t, side === 'red' ? 4e-4 : 1e-4);
     for (const m of list) {
       const r = esUpdate(c.track, m);
@@ -440,6 +529,7 @@ export function esPictureUpdate(world, side, ms) {
     for (const m of [first]) if (m.hint) c.hint = c.hint || m.hint;
     if (list.some(m => m.kind === 'fix') || first.kind === 'fix') { c.lastActiveT = world.t; for (const m of [first, ...list]) if (m.kind === 'fix') esFuseDepth(world, c, m); }
     c.lastT = world.t; c.lastSensor = first.sensorName; c.lastLabel = first.sensorLabel;
+    if (side === 'blue' && c.hint === 'merchant' && c.state === 'held') { esToSurface(world, P, c, first); continue; }
     esClassify(world, side, c, cl);
   }
 }
@@ -522,8 +612,9 @@ function esClassify(world, side, c, cl) {
     const lbl = side === 'blue' ? ES_CLASS_LABEL[want] : want;
     esEvent(world, side, 'class', `${c.id} classified ${lbl} (${why})${side === 'red' && c.hint ? `, ${c.hint}-type` : ''}${was === 'possible' ? '' : ` from ${side === 'blue' ? ES_CLASS_LABEL[was] : was}`}`, { contact: c.id, cls: want });
     const st = world.stats[side];
-    if (!c.isFalse && want === 'probable' && st.firstProbableT === null) st.firstProbableT = world.t;
-    if (!c.isFalse && want === 'certain' && st.firstCertainT === null) st.firstCertainT = world.t;
+    const real = !c.isFalse && !esNeutralTruth(world, c.truthId);
+    if (real && want === 'probable' && st.firstProbableT === null) st.firstProbableT = world.t;
+    if (real && want === 'certain' && st.firstCertainT === null) st.firstCertainT = world.t;
     if (want !== 'possible') world.flags[side].probable = true;
     if (want === 'certain') world.flags[side].certain = true;
   }
@@ -532,6 +623,10 @@ function esClassify(world, side, c, cl) {
 /** Decay: certain -> probable -> possible -> lost (datum) -> dropped, one rung per quiet period. Also predicts held tracks not updated for 30 s to world.t. */
 export function esPictureDecay(world, side) {
   const P = world.pictures[side], cl = world.scenario.doctrine[side].classify;
+  if (P.surface && P.surface.length) for (const c of P.surface.slice()) {
+    if (world.t - c.track.t >= 30) predict(c.track, world.t, 1e-4);
+    if (world.t - c.lastT >= cl.lostAfterS) { c.state = 'dropped'; P.surface.splice(P.surface.indexOf(c), 1); esEvent(world, side, 'drop', `MERCHANT ${c.id} not heard for ${Math.round((world.t - c.lastT) / 60)} min; dropped`, { contact: c.id }); }
+  }
   for (const c of P.contacts) {
     if (c.state === 'dropped') continue;
     const quiet = world.t - c.lastT;
@@ -585,8 +680,8 @@ export function esRef(world, side, x, y) {
 /** Picture snapshot for replay / UI: [{ id, cls, label, state, x, y, major, minor, ellBrg, course, speed (m/s), datum: { x, y, r } | null, hint, isFalse (umpire) }]. */
 export function esPictureView(world, side) {
   const kn = world.scenario.doctrine[side].classify.datumSpeedKn;
-  return world.pictures[side].contacts.filter(c => c.state !== 'dropped').map(c => {
+  return world.pictures[side].contacts.filter(c => c.state !== 'dropped').concat(world.pictures[side].surface || []).map(c => {
     const e = c.track ? estimate(c.track) : { x: c.datum.x, y: c.datum.y, course: 0, speed: 0 }, el = c.track ? ellipse(c.track) : { major: c.datum.r0, minor: c.datum.r0, bearingDeg: 0 };
-    return { id: c.id, cls: c.cls, label: side === 'blue' ? ES_CLASS_LABEL[c.cls] : c.cls, state: c.state, x: e.x, y: e.y, major: c.track ? esTrackError(world, c) : el.major, minor: el.minor, ellBrg: el.bearingDeg, course: e.course, speed: e.speed, datum: c.datum ? { x: c.datum.x, y: c.datum.y, r: esDatumRadius(c, world.t, kn) } : null, hint: c.hint, isFalse: c.isFalse, truthId: c.truthId };
+    return { id: c.id, cls: c.cls, label: side === 'blue' ? (c.cls === 'merchant' ? 'MERCHANT' : ES_CLASS_LABEL[c.cls]) : c.cls, state: c.state, x: e.x, y: e.y, major: c.track ? esTrackError(world, c) : el.major, minor: el.minor, ellBrg: el.bearingDeg, course: e.course, speed: e.speed, datum: c.datum ? { x: c.datum.x, y: c.datum.y, r: esDatumRadius(c, world.t, kn) } : null, hint: c.hint, isFalse: c.isFalse, truthId: c.truthId };
   });
 }

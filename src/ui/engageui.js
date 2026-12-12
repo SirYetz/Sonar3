@@ -643,7 +643,7 @@ export function createEngageUI(ctx) {
 
   // ----- drawing -----
   const col = () => ({ bg: cssv('--plotbg') || '#0b171c', grid: cssv('--grid'), fg: cssv('--fg') || '#ddd', fg2: cssv('--fg2'), muted: cssv('--muted'), blue: cssv('--c1') || '#4cc9f0', red: cssv('--tgt') || '#ff6b81',
-    amber: cssv('--sonar') || '#ffd166', orange: cssv('--c2') || '#f4a259', accent: cssv('--accent') || '#5fd3b4', halo: cssv('--plotbg') || '#000', redpic: cssv('--pa5') || '#d55181', line: cssv('--line'), axis: cssv('--axis'), wbg: cssv('--legendbg') });
+    amber: cssv('--sonar') || '#ffd166', orange: cssv('--c2') || '#f4a259', accent: cssv('--accent') || '#5fd3b4', halo: cssv('--plotbg') || '#000', redpic: cssv('--pa5') || '#d55181', neutral: cssv('--pa3') || '#199e70', line: cssv('--line'), axis: cssv('--axis'), wbg: cssv('--legendbg') });
   function fit() {
     const dpr = window.devicePixelRatio || 1, { w, h } = size();
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
@@ -748,8 +748,9 @@ export function createEngageUI(ctx) {
     const trail = (id, mins, color, width, dash) => { const pts = []; for (let k = Math.max(0, i0 - mins * 6); k <= i0; k += 2) { const p = E.frames[k] && E.frames[k].platforms.find(q => q.id === id); if (p) pts.push(toPx(p.x, p.y)); } const cur = byId.get(id); if (cur) pts.push(toPx(cur.x, cur.y)); if (pts.length < 2) return; g.setLineDash(dash || []); g.strokeStyle = color; g.lineWidth = width; g.beginPath(); pts.forEach((p, k) => (k ? g.lineTo(...p) : g.moveTo(...p))); g.stroke(); g.setLineDash([]); };
     for (const p of f.platforms) if (p.side === 'blue' && p.kind === 'surface' && p.alive) trail(p.id, 12, alpha(C.blue, 0.28), 2);
     if (V.truth) for (const p of f.platforms) if (p.side === 'red') trail(p.id, 600, alpha(C.red, 0.75), 1.6, [6, 4]);
+    for (const p of f.platforms) if (p.side === 'neutral' && p.alive) trail(p.id, 12, alpha(C.neutral, 0.22), 1.5);
     // datums (growing circles) and blue's contact picture
-    const clsCol = c => (c.cls === 'certain' ? C.red : c.cls === 'probable' ? C.orange : c.cls === 'possible' ? C.amber : C.muted);
+    const clsCol = c => (c.cls === 'certain' ? C.red : c.cls === 'probable' ? C.orange : c.cls === 'possible' ? C.amber : c.cls === 'merchant' ? C.neutral : C.muted);
     // v70 detection lines: from each sensor that reported a held contact in the last EU_FEED_FRESH_S to the contact's estimated position (dashed passive,
     // solid active, dotted intercept), so it is plain which ship, helicopter or buoy holds it (and which Section view to open)
     if (V.detLines !== false) for (const c of f.blue) {
@@ -779,6 +780,12 @@ export function createEngageUI(ctx) {
       if (c.speed > 0.3) { const L = c.speed * 600 * s, a = c.course * Math.PI / 180, ex = x + L * Math.sin(a), ey = y - L * Math.cos(a); g.strokeStyle = K; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y); g.lineTo(ex, ey); g.stroke(); g.beginPath(); g.arc(ex, ey, 2, 0, 2 * Math.PI); g.fillStyle = K; g.fill(); }
       // hostile subsurface symbol: an open-topped half-diamond (or the APP-6A subsurface frame, affiliation from blue's ladder)
       let cr = 8;
+      /* v95: a contact blue has classified MERCHANT (surface picture): neutral surface frame or a small open square */
+      if (c.state === 'surface') {
+        if (MS) cr = drawMilSymbol(g, x, y, { affil: 'neutral', dim: 'surface', code: 'MER', size: msz * 0.85, stroke: K, dash: true, alpha: 0.9 }); else { g.strokeStyle = K; g.lineWidth = 1.6; g.strokeRect(x - 5, y - 5, 10, 10); cr = 7; }
+        syms.push([x, y, cr]); want(x, y, cr + 1, 2, [{ t: `MERCHANT ${c.id}`, color: K, font: '600 10px "IBM Plex Mono", monospace' }], true);
+        continue;
+      }
       if (MS) cr = drawMilSymbol(g, x, y, { affil: milsymPictureAffil(c.cls) || 'unknown', dim: 'subsurface', size: msz });
       else { g.strokeStyle = K; g.lineWidth = 2.4; g.beginPath(); g.moveTo(x - 8, y - 3); g.lineTo(x, y + 7); g.lineTo(x + 8, y - 3); g.stroke(); }
       const fr = euFreshFeeds(c, f.t), by = fr.length ? [{ t: `↳ ${euFeedName(fr[0])}${fr.length > 1 ? ` +${fr.length - 1}` : ''}`, color: C.muted, font: '500 10px "IBM Plex Sans", system-ui, sans-serif' }] : [];
@@ -834,9 +841,9 @@ export function createEngageUI(ctx) {
     const onDeck = new Map();
     for (const p of f.platforms) if (p.kind === 'helicopter' && !p.airborne && p.alive) { const hp = f.platforms.find(q => q.kind === 'surface' && q.side === p.side && Math.hypot(q.x - p.x, q.y - p.y) < 300); if (hp) onDeck.set(hp.id, (onDeck.get(hp.id) || []).concat([p])); }
     for (const p of f.platforms) {
-      const [x, y] = toPx(p.x, p.y), red = p.side === 'red';
+      const [x, y] = toPx(p.x, p.y), red = p.side === 'red', neu = p.side === 'neutral';
       if (red && !V.truth) continue;
-      const K = !p.alive ? C.muted : red ? C.red : C.blue;
+      const K = !p.alive ? C.muted : red ? C.red : neu ? C.neutral : C.blue;
       let lines = [];
       const msR = MS && !(p.kind === 'helicopter' && !p.airborne) ? drawMilSymbol(g, x, y, { affil: milsymAffil(p.side), dim: milsymDim(p.kind), code: milsymCode(p.cls, p.kind), size: p.role === 'hvu' ? msz * 1.15 : msz, course: p.alive ? p.course : null, speedKn: p.speed / EU_KN, ink: C.fg, alpha: p.alive ? 1 : 0.45 }) : 0;
       if (p.kind === 'surface') {
@@ -844,7 +851,7 @@ export function createEngageUI(ctx) {
         if (p.evading && p.alive) { g.strokeStyle = C.orange; g.lineWidth = 2; g.beginPath(); g.arc(x, y, MS ? msR + 7 : L * 0.75, 0, 2 * Math.PI); g.stroke(); }
         if (!MS) { shipPath(g, x, y, p.course, L); g.fillStyle = p.alive ? alpha(K, p.role === 'hvu' ? 0.9 : 0.75) : alpha(C.muted, 0.35); g.fill(); g.strokeStyle = p.alive ? C.halo : C.muted; g.lineWidth = 1; g.stroke(); }
         if (p.role === 'hvu' && p.alive) { g.strokeStyle = K; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, MS ? msR + 4 : 15, 0, 2 * Math.PI); g.stroke(); }
-        lines = [`${p.name}${p.role === 'hvu' ? '' : ' · ' + (EU_CLS[p.cls] || p.cls)}`];
+        lines = [`${p.name}${p.role === 'hvu' ? '' : ' · ' + (EU_CLS[p.cls] || p.cls)}${neu ? ' (neutral)' : ''}`];
         const deck = onDeck.get(p.id); if (deck) lines.push(deck.map(hh => `${hh.name} ${hh.state === 'launching' ? 'launching' : 'on deck'}`).join(', '));
         if (p.evading && p.alive) lines.push('EVADING');
         if (p.damaged && p.alive) lines.push('damaged');
@@ -1041,6 +1048,7 @@ export function createEngageUI(ctx) {
     <li><i class="k buoyp"></i>Passive sonobuoy <i class="k buoya"></i> active sonobuoy (fade with age)</li>
     <li><i class="k poss"></i>POSSUB LOW <i class="k prob"></i>POSSUB HIGH <i class="k cert"></i>PROBSUB with 95 % ellipse and 10-min vector</li>
     <li><i class="k datum"></i>Datum: last known position, circle grows at the submarine's best speed</li>
+    <li><i class="k merch"></i>Neutral merchant (always shown) <i class="k merc"></i>MERCHANT: a contact blue has classified as a merchant</li>
     <li><i class="k torpb"></i>Blue torpedo <i class="k torpr"></i>red torpedo (thick and glowing = homing)</li>
     <li><i class="k sau"></i>Search and attack unit link <i class="k zz"></i>HVU zig-zag plan</li>
     <li><i class="k truth"></i>Truth (umpire view) <i class="k redpic"></i>red's picture</li>

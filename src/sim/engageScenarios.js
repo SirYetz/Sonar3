@@ -99,14 +99,18 @@ export function engValidateScenario(src) {
     ids.add(id);
     const C = PLATFORM_CLASSES[p0.cls];
     if (!C) { errors.push(`platform ${id}: unknown class "${String(p0.cls).slice(0, 24)}"`); continue; }
-    const side = p0.side === 'red' ? 'red' : 'blue', role = ['hvu', 'escort', 'helo', 'mpa', 'sub'].includes(p0.role) ? p0.role : (C.kind === 'submarine' ? 'sub' : C.kind === 'helicopter' ? 'helo' : C.kind === 'fixedwing' ? 'mpa' : 'escort');
-    const sensors = (Array.isArray(p0.sensors) ? p0.sensors : []).filter(k => { const ok = !!ENG_SENSORS[k] || k === 'intercept'; if (!ok) warnings.push(`platform ${id}: unknown sensor "${String(k).slice(0, 24)}" ignored`); return ok; });
-    const weapons = {}; for (const [k, n] of Object.entries(p0.weapons || {})) { if (!ENG_WEAPONS[k]) { warnings.push(`platform ${id}: unknown weapon "${k}" ignored`); continue; } weapons[k] = Math.round(ecClamp(n, 0, 40, 0)); }
+    /* v95: neutral merchant shipping (side 'neutral', surface only): no doctrine, sensors or weapons; it steers its course or waypoints, makes noise
+       that masks both sides' sonars and is a contact both sides must classify (sim/engageSense.js) */
+    if (p0.side === 'neutral' && C.kind !== 'surface') { warnings.push(`platform ${id}: only surface ships can be neutral traffic; left out`); continue; }
+    const side = p0.side === 'red' ? 'red' : p0.side === 'neutral' ? 'neutral' : 'blue', role = side === 'neutral' ? 'traffic' : ['hvu', 'escort', 'helo', 'mpa', 'sub'].includes(p0.role) ? p0.role : (C.kind === 'submarine' ? 'sub' : C.kind === 'helicopter' ? 'helo' : C.kind === 'fixedwing' ? 'mpa' : 'escort');
+    if (side === 'neutral' && ((Array.isArray(p0.sensors) && p0.sensors.length) || Object.keys(p0.weapons || {}).length)) warnings.push(`platform ${id}: neutral traffic carries no sensors or weapons; removed`);
+    const sensors = (side === 'neutral' ? [] : Array.isArray(p0.sensors) ? p0.sensors : []).filter(k => { const ok = !!ENG_SENSORS[k] || k === 'intercept'; if (!ok) warnings.push(`platform ${id}: unknown sensor "${String(k).slice(0, 24)}" ignored`); return ok; });
+    const weapons = {}; for (const [k, n] of Object.entries(side === 'neutral' ? {} : p0.weapons || {})) { if (!ENG_WEAPONS[k]) { warnings.push(`platform ${id}: unknown weapon "${k}" ignored`); continue; } weapons[k] = Math.round(ecClamp(n, 0, 40, 0)); }
     const buoys = {}; for (const [k, n] of Object.entries(p0.buoys || {})) { if (!ENG_SENSORS[k] || !/^buoy/.test(k)) { warnings.push(`platform ${id}: unknown buoy type "${k}" ignored`); continue; } buoys[k] = Math.round(ecClamp(n, 0, 64, 0)); }
     if (Object.keys(buoys).length && C.kind !== 'helicopter' && C.kind !== 'fixedwing') { warnings.push(`platform ${id}: only aircraft carry sonobuoys; buoys removed`); for (const k of Object.keys(buoys)) delete buoys[k]; }
     const p = { id, name: String(p0.name || id).slice(0, 32), side, role, cls: p0.cls, kind: C.kind, x: ecFin(+p0.x, 0), y: ecFin(+p0.y, 0), course: ((ecFin(+p0.course, 0) % 360) + 360) % 360,
       speedKn: ecClamp(p0.speedKn, 0, C.maxSpeedKn, C.kind === 'submarine' ? 4 : 0), depthM: C.kind === 'submarine' ? ecClamp(p0.depthM, 0, C.maxDepthM || 300, 100) : 0,
-      sensors, weapons, buoys, decoys: Math.round(ecClamp(p0.decoys, 0, 20, 0)), radiatedDB: Number.isFinite(p0.radiatedDB) ? p0.radiatedDB : null, radiatedRefKn: Number.isFinite(p0.radiatedRefKn) ? ecClamp(p0.radiatedRefKn, 0.5, C.maxSpeedKn, 4) : null, tsDB: ecClamp(p0.tsDB, -30, 40, C.kind === 'submarine' ? 10 : 25),
+      sensors, weapons, buoys, decoys: side === 'neutral' ? 0 : Math.round(ecClamp(p0.decoys, 0, 20, 0)), radiatedDB: Number.isFinite(p0.radiatedDB) ? p0.radiatedDB : null, radiatedRefKn: Number.isFinite(p0.radiatedRefKn) ? ecClamp(p0.radiatedRefKn, 0.5, C.maxSpeedKn, 4) : null, tsDB: ecClamp(p0.tsDB, -30, 40, C.kind === 'submarine' ? 10 : 25),
       home: p0.home ? String(p0.home) : null, enduranceS: ecClamp(p0.enduranceS, 600, 12 * 3600, C.kind === 'helicopter' ? 3 * 3600 : 8 * 3600), readyAtS: ecClamp(p0.readyAtS, 0, 48 * 3600, 0),
       // v71: a ship the Planner or Scenario marks as protected; red recognises it as a high-value target (like a merchant)
       ...(p0.hv === true ? { hv: true } : {}),
@@ -118,7 +122,7 @@ export function engValidateScenario(src) {
   for (const p of plats) if (p.home && !plats.some(q => q.id === p.home && q.kind === 'surface' && q.side === p.side)) { warnings.push(`platform ${p.id}: home ship "${p.home}" not found; it flies from its start point`); p.home = null; }
   if (!plats.some(p => p.side === 'red')) errors.push('no red platform');
   if (!plats.some(p => p.side === 'blue' && p.kind === 'surface')) errors.push('no blue ship');
-  const cv = s.convoy && typeof s.convoy === 'object' ? s.convoy : {}, hvu = plats.find(p => p.id === cv.hvu) || plats.find(p => p.role === 'hvu') || null;
+  const cv = s.convoy && typeof s.convoy === 'object' ? s.convoy : {}, hvu = plats.find(p => p.id === cv.hvu && p.side === 'blue') || plats.find(p => p.role === 'hvu' && p.side === 'blue') || null;
   const zig = (Array.isArray(cv.zigzag) ? cv.zigzag : []).filter(z => z && Number.isFinite(z.deg) && z.min > 0).slice(0, 16).map(z => ({ deg: ecClamp(z.deg, -90, 90, 0), min: ecClamp(z.min, 1, 120, 10) }));
   const convoy = hvu ? { hvu: hvu.id, baseCourse: ((ecFin(+cv.baseCourse, hvu.course) % 360) + 360) % 360, speedKn: ecClamp(cv.speedKn, 0, 30, hvu.speedKn || 10), zigzag: zig } : null;
   const script = [];

@@ -27,3 +27,8 @@ v89 delivered the verifiability workstream (Check the model, Show the working); 
 PARKED (user, 2026-12-11): the colleague's bigger additions (merchant traffic, several sensors per unit, helicopters and weapon loads, launch/fire rules, doctrine consistency). See HANDOVER.md, "PARKED". Current round is fixes and adjustments only.
 
 NEXT SESSION (after v94, 2026-12-12): v91 JJVV Check the text report (waiting for a real message's report from the user); v92 several sonars per unit; v93 unit loads and helicopter basing; v94 red submarine chooses depth from the layer (barrier demo seed 10 -> 17). Remaining in the user's order: launch/fire rules (Planner mission rules vs live Engagement orders, umpire paused orders), merchant shipping in the Engagement, doctrine consistency (needs the colleague's examples). Run the full suite at the end of that round. Earlier (after v90): housekeeping done (header File/Demos/Help/settings menus, per-view left column, compact Section toolbar, Guide/tours/help updated, tools/uiref_check.mjs keeps them in step); full suite clean. Next: new field-test feedback first; D+ (shorter Section page) declined for now; parked colleague features (HANDOVER PARKED) only when the user asks.
+
+NEXT SESSION (after v95, 2026-12-12): v95 added merchant shipping to the Engagement (neutral traffic masks both sides' sonars and is classified
+MERCHANT; Scenario > Units > Merchant shipping lane). LAUNCH/FIRE RULES ARE PARKED by the user as his own later work (see HANDOVER 0000l): do not
+start them unless he asks. Next: doctrine consistency once the colleague's examples arrive; new field-test feedback first.
+

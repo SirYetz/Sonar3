@@ -321,7 +321,7 @@ ul.engCauses { list-style:none; margin:0; padding:0; font-size:12px; } .engCause
 #engLegend { border:1px solid var(--line); border-radius:8px; background:var(--panel); } #engLegend > summary { padding:7px 10px; font-size:13px; }
 ul.engKey { margin:0; padding:0 12px 10px; list-style:none; display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:5px 18px; font-size:12px; color:var(--fg2); }
 .engKey i.k { display:inline-block; width:14px; height:10px; margin:0 6px 0 2px; vertical-align:middle; border-radius:2px; }
-.k.ship { background:var(--c1); clip-path:polygon(0 50%,30% 0,100% 0,100% 100%,30% 100%); } .k.helo { border:2px solid var(--c1); border-radius:50% !important; width:10px !important; }
+.k.ship { background:var(--c1); clip-path:polygon(0 50%,30% 0,100% 0,100% 100%,30% 100%); } .k.merch { background:var(--pa3); clip-path:polygon(0 50%,30% 0,100% 0,100% 100%,30% 100%); } .k.merc { border:1.5px dashed var(--pa3); } .k.helo { border:2px solid var(--c1); border-radius:50% !important; width:10px !important; }
 .k.buoyp { border:1.5px solid var(--c1); border-radius:50% !important; width:9px !important; height:9px !important; } .k.buoya { background:var(--c1); transform:rotate(45deg); width:8px !important; height:8px !important; }
 .k.poss { border-bottom:3px solid var(--sonar); } .k.prob { border-bottom:3px solid var(--c2); } .k.cert { border-bottom:3px solid var(--tgt); } .k.datum { border:1.5px dashed var(--sonar); border-radius:50% !important; }
 .k.torpb { height:3px !important; background:var(--accent); } .k.torpr { height:3px !important; background:var(--tgt); } .k.sau { border-top:2px dashed var(--accent); height:0 !important; } .k.zz { border-top:2px dotted var(--c1); height:0 !important; opacity:.6; }
@@ -4231,16 +4231,64 @@ function sonarFromPreset(key) {
 function cleanSonar(s) {
   if (!s || typeof s !== 'object') return null; const d = sonarFromPreset(s.preset), out = { preset: SONAR_PRESETS[s.preset] ? s.preset : d.preset };
   for (const k of Object.keys(SONAR_LIMITS)) out[k] = Number.isFinite(s[k]) ? clamp(s[k], SONAR_LIMITS[k]) : d[k];
+  if (typeof s.name === 'string' && s.name.trim()) out.name = s.name.trim().slice(0, 32);
   return out;
 }
+// ---------- several sonars per unit (v92) ----------
+// A unit may carry up to UNIT_MAX_SONARS sonars (hull and towed array, say): p.sonars is the list and p.sonarSel the one IN USE, which is also p.sonar
+// (the same object). p.sonar stays the authoritative copy of the one in use (the Section edits it in place, and a JSON copy may separate the two), so
+// every reader goes through unitSonars(p). A unit with one sonar needs no list (p.sonars may be absent); a unit with none has neither.
+const UNIT_MAX_SONARS = 4;
+/** The unit's sonars, the one in use being p.sonar itself: [] when it has none. */
+function unitSonars(p) {
+  if (!p || !p.sonar || typeof p.sonar !== 'object') return [];
+  if (!Array.isArray(p.sonars) || p.sonars.length < 2) return [p.sonar];
+  const k = sonarSelOf(p); return p.sonars.map((s, i) => (i === k ? p.sonar : s));
+}
+const sonarSelOf = p => (Array.isArray(p.sonars) && p.sonars.length > 1 && Number.isInteger(p.sonarSel) ? Math.min(p.sonars.length - 1, Math.max(0, p.sonarSel)) : 0);
+/** Make p.sonars / p.sonarSel / p.sonar consistent (p.sonar wins for the one in use); a one-sonar unit drops the list. Mutates and returns p. */
+function syncUnitSonars(p) {
+  if (!p.sonar || typeof p.sonar !== 'object') { delete p.sonars; delete p.sonarSel; return p; }
+  const L = unitSonars(p);
+  if (L.length < 2) { delete p.sonars; delete p.sonarSel; return p; }
+  p.sonarSel = sonarSelOf(p); p.sonars = L; return p;
+}
+/** Use sonar i of the unit (the Section, coverage of the unit in use and the left Sonar group follow it). Returns the sonar now in use. */
+function useUnitSonar(p, i) {
+  const L = unitSonars(p); if (!L.length) return null;
+  const k = Math.min(L.length - 1, Math.max(0, i | 0));
+  if (L.length > 1) { p.sonars = L; p.sonarSel = k; }
+  p.sonar = L[k]; return p.sonar;
+}
+/** Add a sonar (from a preset) to the unit, up to UNIT_MAX_SONARS; it is not put in use. Returns its index, or -1. */
+function addUnitSonar(p, preset) {
+  const L = unitSonars(p); if (!L.length) { p.sonar = sonarFromPreset(preset); return 0; }
+  if (L.length >= UNIT_MAX_SONARS) return -1;
+  const sel = sonarSelOf(p); p.sonars = [...L, sonarFromPreset(preset)]; p.sonarSel = sel; return p.sonars.length - 1;
+}
+/** Remove sonar i (never the last one: untick Has sonar for that). The one in use moves to the first when it was removed. Returns true when removed. */
+function removeUnitSonar(p, i) {
+  const L = unitSonars(p); if (L.length < 2 || i < 0 || i >= L.length) return false;
+  const sel = sonarSelOf(p), rest = L.filter((_, j) => j !== i), nsel = i === sel ? 0 : sel > i ? sel - 1 : sel;
+  p.sonar = rest[nsel]; if (rest.length > 1) { p.sonars = rest; p.sonarSel = nsel; } else { delete p.sonars; delete p.sonarSel; }
+  return true;
+}
+/** Display name of a sonar: its own name, else the preset label. */
+function sonarName(s) { return (s && s.name) || (s && SONAR_PRESETS[s.preset] ? SONAR_PRESETS[s.preset].label : (s && s.preset) || 'sonar'); }
 // Every unit owns its sonar (a `sonar` object); none is special. The Section view and the coverage overlay use the SENSOR UNIT (state.sensorId) and
 // look toward the TARGET UNIT (state.targetId, or a chosen bearing when it is null): see resolveRoles.
 // Default sonar preset for a unit of each kind when it is made a sensor.
 const SENSOR_PRESET_FOR_KIND = { surface: 'hullLF', submarine: 'subBow', helicopter: 'dipping', fixedwing: 'buoy', buoy: 'buoy' };
-// [{id, name, index, platform, sonar}]: every unit that carries a sonar, the sensor unit (sensorId) first, the rest in list order.
+// [{id, unitId, name, index, platform, sonar, sonarIndex}]: every SONAR of every unit that carries one, the sensor unit (sensorId) first, the rest in list
+// order. The sonar in use keeps the unit's id (so one-sonar scenarios are exactly as before); a unit's other sonars get id 'unit:2', 'unit:3' (list
+// position + 1) and the sonar's name after the unit's. Coverage maps combine all of them (P = 1 - prod(1 - Pi)) and the detection log has a pair each.
 function sensorList(platforms, sensorId = null) {
-  const all = platforms.map((p, i) => ({ p, i })).filter(({ p }) => p.sonar && typeof p.sonar === 'object').map(({ p, i }) => ({ id: p.id, name: p.name, index: i, platform: p, sonar: p.sonar }));
-  const k = all.findIndex(s => s.id === sensorId); if (k > 0) all.unshift(...all.splice(k, 1));
+  const all = [];
+  platforms.forEach((p, i) => {
+    const L = unitSonars(p), sel = sonarSelOf(p), many = L.length > 1;
+    L.forEach((sn, k) => all.push({ id: k === sel ? p.id : `${p.id}:${k + 1}`, unitId: p.id, name: many ? `${p.name} ${sonarName(sn)}` : p.name, index: i, platform: p, sonar: sn, sonarIndex: k, inUse: k === sel }));
+  });
+  const first = all.filter(s => s.unitId === sensorId); if (first.length) { const rest = all.filter(s => s.unitId !== sensorId); return [...first.sort((a, b) => b.inUse - a.inUse), ...rest]; }
   return all;
 }
 // Contacts of one sensor: the target unit (targetId) whatever its side, plus every other-side surface ship or submarine; never the sensor itself.
@@ -4251,7 +4299,7 @@ function contactsOf(platforms, sensor, targetId = null) {
 // All sensor-contact pairs: [{id: 'sensorId>contactId', name, sensorId, sensorIndex, contactId, contactIndex}]. With one sensor the name is just the contact's.
 function pairList(platforms, sensorId = null, targetId = null) {
   const ss = sensorList(platforms, sensorId), out = [];
-  for (const s of ss) for (const c of contactsOf(platforms, s, targetId)) out.push({ id: s.id + '>' + c.id, name: ss.length > 1 ? `${s.name} > ${c.name}` : c.name, sensorId: s.id, sensorIndex: s.index, contactId: c.id, contactIndex: c.index });
+  for (const s of ss) for (const c of contactsOf(platforms, s, targetId)) out.push({ id: s.id + '>' + c.id, name: ss.length > 1 ? `${s.name} > ${c.name}` : c.name, sensorId: s.id, unitId: s.unitId, sensorIndex: s.index, sonar: s.sonar, sonarIndex: s.sonarIndex, contactId: c.id, contactIndex: c.index });
   return out;
 }
 // The side the user plays: the sensor unit's side, blue when that unit is neutral or missing.
@@ -4275,6 +4323,55 @@ function resolveRoles(platforms, sensorId, targetId, fallbackSonar = null) {
   return { sensorId: s.id, targetId: t ? t.id : null, notes };
 }
 
+// ===== sim/loadout =====
+// Unit loads and helicopter basing set in Scenario > Units (v93). Pure, DOM-free; used by the scenario file reader, the unit editor and the
+// conversion to a living engagement (sim/engageFromScenario.js), where a unit's own values replace its class default load.
+//   p.loadout   { lwt, hwt, decoys, buoyP, buoyA, enduranceH }: only the fields the user set; anything missing keeps the class default.
+//   p.home      a helicopter's ship (a blue/red surface unit id of the same side), or absent: the nearest warship of its side.
+//   p.readyMin  minutes after the start before a helicopter is ready to launch, or absent: the engagement's default order (10, 30, 40, 50 min).
+// Equipment numbers are generic placeholders; the limits below only keep values sane.
+const LOAD_FIELDS = {
+  lwt: { label: 'Lightweight torpedoes', short: 'LWT', min: 0, max: 40, step: 1 },
+  hwt: { label: 'Heavyweight torpedoes', short: 'HWT', min: 0, max: 40, step: 1 },
+  decoys: { label: 'Decoys', short: 'Decoys', min: 0, max: 20, step: 1 },
+  buoyP: { label: 'Passive sonobuoys', short: 'Passive buoys', min: 0, max: 64, step: 1 },
+  buoyA: { label: 'Active sonobuoys', short: 'Active buoys', min: 0, max: 64, step: 1 },
+  enduranceH: { label: 'Endurance', short: 'Endurance', unit: 'h', min: 0.5, max: 12, step: 0.5 },
+};
+/** The load fields that apply to a unit kind (and class: a merchant has decoys only). */
+function loadFieldsFor(kind, cls = '') {
+  if (kind === 'surface') return cls === 'merchant' ? ['decoys'] : ['lwt', 'decoys'];
+  if (kind === 'submarine') return ['hwt', 'decoys'];
+  if (kind === 'helicopter' || kind === 'fixedwing') return ['lwt', 'buoyP', 'buoyA', 'enduranceH'];
+  return [];
+}
+const lim = (k, v) => { const F = LOAD_FIELDS[k]; const x = Math.min(F.max, Math.max(F.min, +v)); return k === 'enduranceH' ? Math.round(x * 2) / 2 : Math.round(x); };
+/** A clean loadout for the kind (fields outside the kind dropped, values clamped), or null when nothing valid is left. */
+function cleanLoadout(o, kind, cls = '') {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const out = {}; for (const k of loadFieldsFor(kind, cls)) if (o[k] !== undefined && o[k] !== null && o[k] !== '' && Number.isFinite(+o[k])) out[k] = lim(k, o[k]);
+  return Object.keys(out).length ? out : null;
+}
+/** Clean the helicopter basing fields of a unit in place (other kinds lose them). Returns the unit. */
+function cleanBasing(p) {
+  if (p.kind !== 'helicopter') { delete p.home; delete p.readyMin; return p; }
+  if (typeof p.home !== 'string' || !p.home || p.home.length > 24) delete p.home;
+  if (p.readyMin === undefined || p.readyMin === null || !Number.isFinite(+p.readyMin)) delete p.readyMin; else p.readyMin = Math.round(Math.min(600, Math.max(0, +p.readyMin)));
+  return p;
+}
+/** Ships a helicopter of this side can be based on: same-side surface units that are not merchants. */
+function heloDecks(platforms, side) { return platforms.filter(q => q.kind === 'surface' && q.side === side && q.cls !== 'merchant'); }
+/** Apply a loadout on top of a class default { weapons, decoys, buoys, enduranceS }: returns a new object. */
+function applyLoadout(def, lo) {
+  const out = { ...def, weapons: { ...(def.weapons || {}) }, buoys: def.buoys ? { ...def.buoys } : undefined };
+  if (!lo) return out;
+  for (const k of ['lwt', 'hwt']) if (lo[k] !== undefined) { if (lo[k] > 0) out.weapons[k] = lo[k]; else delete out.weapons[k]; }
+  if (lo.decoys !== undefined) out.decoys = lo.decoys;
+  for (const k of ['buoyP', 'buoyA']) if (lo[k] !== undefined) { out.buoys = out.buoys || {}; out.buoys[k] = lo[k]; }
+  if (lo.enduranceH !== undefined) out.enduranceS = lo.enduranceH * 3600;
+  return out;
+}
+
 // ===== data/jjvv =====
 // WMO BATHY (FM 63, "JJVV") bathythermograph message reader. Pure, no DOM, imports nothing (ssp.js calls it and finishes the profile).
 // UNVERIFIED against real messages: written from the published code form as remembered (see docs/JJVV.md), tested on synthetic messages only.
@@ -4288,10 +4385,13 @@ function resolveRoles(platforms, sensorId, targetId, fallbackSonar = null) {
 //   A  two tokens per level: depth token (metres; a 5-digit token starting with 2 is the indicator + 4-digit depth) then a 3-digit temperature token
 //   B  one 6-digit token per level: zzz TTT (3-digit depth in metres, 3-digit temperature)
 //   C  one 5-digit token per level: zz TTT (2-digit depth index, depth = index * 10 m: 00 is the surface; 3-digit temperature)
+//   D  (v91, FM 63 as recalled more carefully) one 5-digit token per level zz TTT, zz = metres within the current hundred; a 999hh group sets the
+//      hundreds (99901: the following levels are 100-199 m); section 2 starts 8888k with a 5-digit instrument/recorder group after it. Preferred when
+//      8888 or 999hh groups are present (it is the only layout that reads them).
 // Temperature TTT is tenths of a degree C; a value of 500 or more means negative (500 + |tenths|); a 4-digit temperature token has a sign digit first
 // (0 positive, 1 negative). All of that is assumption: the result carries warnings saying so.
 const TLIM = [-2.5, 40], BAD = (v) => !Number.isFinite(v);
-const JJVV_LAYOUTS = ['A', 'B', 'C'];
+const JJVV_LAYOUTS = ['A', 'B', 'C', 'D'];
 
 function looksLikeJJVV(text) { return /(^|[\s=])JJVV(\s|$)/.test(String(text).slice(0, 4000)); }
 
@@ -4321,7 +4421,16 @@ function layoutC(toks) {
   for (const t of toks) { if (!/^\d{5}$/.test(t)) { bad++; continue; } const T = decodeTemp(t.slice(2)); if (BAD(T)) { bad++; continue; } pts.push({ z: +t.slice(0, 2) * 10, T }); }
   return { pts, bad };
 }
-const LAYOUT_FN = { A: layoutA, B: layoutB, C: layoutC };
+function layoutD(toks) {
+  const pts = []; let bad = 0, hund = 0;
+  for (const t of toks) {
+    if (!/^\d{5}$/.test(t)) { bad++; continue; }
+    if (t.startsWith('999')) { hund = +t.slice(3); continue; }
+    const T = decodeTemp(t.slice(2)); if (BAD(T)) { bad++; continue; } pts.push({ z: hund * 100 + +t.slice(0, 2), T });
+  }
+  return { pts, bad };
+}
+const LAYOUT_FN = { A: layoutA, B: layoutB, C: layoutC, D: layoutD };
 // Plausibility: levels kept while depth increases strictly and the temperature is in range; the score is the count of kept levels minus the malformed tokens.
 function scoreLayout(r) {
   const keep = []; let last = -1, drop = 0;
@@ -4369,23 +4478,68 @@ function decodeJJVV(tokens, opts = {}) {
     if (la > 90 || lo > 180) q('error', `Position ${g99} ${gQ} is out of range.`);
     else { p.lat = (Qc === 1 || Qc === 7 ? 1 : -1) * la; p.lon = (Qc === 1 || Qc === 3 ? 1 : -1) * lo; }
   }
-  const k = t[i] && /^888\d{2}$/.test(t[i]) ? t[i++] : null;
-  if (!k) q('warn', 'No 888k1k2 marker found: the data groups were taken to start after the position.');
-  else { p.probe = +k[3]; p.recorder = +k[4]; q('info', `Probe type code ${p.probe}, recorder type code ${p.recorder} (meaning not looked up).`); }
-  const data = t.slice(i).filter(x => /^\d+$/.test(x));
-  const rest = t.slice(i).filter(x => !/^\d+$/.test(x));
+  // section 2 marker: 8888k (v91, FM 63) then a 5-digit instrument/recorder group IxIxIxXRXR, or the older guess 888k1k2
+  let k = null;
+  if (t[i] && /^8888\d$/.test(t[i])) { k = t[i++]; p.marker = '8888'; p.k1 = +k[4]; if (t[i] && /^\d{5}$/.test(t[i]) && !t[i].startsWith('999')) { const g = t[i++]; p.probe = +g.slice(0, 3); p.recorder = +g.slice(3); } q('info', `Section 2: 8888${p.k1}${p.probe != null ? `, instrument code ${p.probe}, recorder code ${p.recorder}` : ''} (meanings not looked up).`); }
+  else if (t[i] && /^888\d{2}$/.test(t[i])) { k = t[i++]; p.marker = '888'; p.probe = +k[3]; p.recorder = +k[4]; q('info', `Probe type code ${p.probe}, recorder type code ${p.recorder} (meaning not looked up).`); }
+  if (!k) q('warn', 'No section 2 marker (8888k or 888k1k2) found: the data groups were taken to start after the position.');
+  // section 4 (99999 then the call sign) ends the data
+  let end = t.length; for (let j = i; j < t.length; j++) if (t[j] === '99999') { end = j; break; }
+  const data = t.slice(i, end).filter(x => /^\d+$/.test(x));
+  const rest = t.slice(i, end).filter(x => !/^\d+$/.test(x));
   if (rest.length) q('warn', `${rest.length} non-numeric group${rest.length === 1 ? '' : 's'} after the header ignored (${rest.slice(0, 3).join(' ')}).`);
   if (!data.length) { q('error', 'No depth/temperature groups found.'); return p; }
   const wanted = opts.layout && LAYOUT_FN[opts.layout] ? [opts.layout] : JJVV_LAYOUTS;
-  let best = null;
-  for (const L of wanted) { const r = scoreLayout(LAYOUT_FN[L](data)); if (!best || r.score > best.r.score) best = { L, r }; }
-  if (!best || best.r.keep.length < 2) { q('error', 'The data groups did not decode to a plausible profile in any layout (A, B or C).'); p.layout = best ? best.L : null; return p; }
+  let best = null; const hasD = p.marker === '8888' || data.some(x => /^999\d\d$/.test(x));
+  for (const L of wanted) { const r = scoreLayout(LAYOUT_FN[L](data)); if (L === 'D' && hasD) r.score += 1000; if (!best || r.score > best.r.score) best = { L, r }; }
+  if (!best || best.r.keep.length < 2) { q('error', 'The data groups did not decode to a plausible profile in any layout (A, B, C or D).'); p.layout = best ? best.L : null; return p; }
   p.layout = best.L; p.points = best.r.keep.map(x => ({ z: x.z, T: x.T }));
-  q('warn', `Depth/temperature groups decoded with layout ${best.L} (${{ A: 'depth and temperature as separate groups', B: 'one 6-digit group per level', C: 'one 5-digit group per level, depth in tens of metres' }[best.L]})${opts.layout ? ' as requested' : ', chosen as the most plausible of the three'}. The code layout is not verified against real messages: check the profile.`);
+  q('warn', `Depth/temperature groups decoded with layout ${best.L} (${{ A: 'depth and temperature as separate groups', B: 'one 6-digit group per level', C: 'one 5-digit group per level, depth in tens of metres', D: 'FM 63: zzTTT groups with 999hh hundreds markers' }[best.L]})${opts.layout ? ' as requested' : ', chosen as the most plausible of the four'}. The code layout is not verified against real messages: check the profile.`);
   if (best.r.drop) q('warn', `${best.r.drop} level${best.r.drop === 1 ? '' : 's'} dropped (depth not increasing or temperature out of range).`);
   p.assumed.temperatureOnly = true;
   q('info', 'Temperature only: salinity is not in a BATHY message, so 35 PSU is assumed for the sound speed. Levels are the significant points of the trace: the profile is interpolated between them.');
   return p;
+}
+
+/**
+ * v91 "Check a file" for casts: a report to send back when a real message does not read right, so the decoder can be fixed from it. Pure.
+ * mode 'shapes' (default): no measured values leave the computer: every digit becomes 'd' except the ones that carry the code's structure (the
+ * JJVV / 8888 / 888 / 99 / 999 / 99999 markers, the quadrant digit Qc and the first digit of each data group), plus line endings, characters and
+ * token lengths. mode 'full': the text and every layout's decoded levels as well (then tools/replay_jjvv.mjs re-runs the decoder on it).
+ * Returns { report (object, JSON-safe), text (plain summary) }.
+ */
+function jjvvReport(text, { fileName = '', mode = 'shapes', size = null } = {}) {
+  const raw = String(text), full = mode === 'full';
+  const lines = raw.split(/\r\n|\r|\n/), nonAscii = [...new Set([...raw].filter(c => c.charCodeAt(0) > 126 || (c.charCodeAt(0) < 32 && !'\r\n\t'.includes(c))).map(c => 'U+' + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')))];
+  const shape = tk => {
+    if (/^(JJVV|NNNN|ZCZC)$/.test(tk) || tk === '=' || tk === '99999') return tk;
+    if (/^8888\d$/.test(tk)) return '8888d'; if (/^888\d\d$/.test(tk)) return '888dd'; if (/^999\d\d$/.test(tk)) return '999dd'; if (/^99\d{3}$/.test(tk)) return '99ddd';
+    if (/^\d+\/?$/.test(tk)) return tk[0] + 'd'.repeat(tk.replace('/', '').length - 1) + (tk.endsWith('/') ? '/' : '');
+    return tk.replace(/[A-Za-z]/g, 'a').replace(/\d/g, 'd');
+  };
+  const msgs = splitJJVV(raw);
+  const report = {
+    kind: 'sonar-tda jjvv check', version: 1, mode, file: fileName || null, bytes: size ?? raw.length, chars: raw.length, lines: lines.length,
+    lineEndings: /\r\n/.test(raw) ? 'CRLF' : /\r/.test(raw) ? 'CR' : 'LF', tabs: /\t/.test(raw), bom: raw.charCodeAt(0) === 0xfeff, nonAscii,
+    looksLikeJJVV: looksLikeJJVV(raw), messages: msgs.length,
+    lineShapes: lines.slice(0, 60).map(l => l.trim().split(/\s+/).filter(Boolean).map(shape).join(' ')),
+    msgs: msgs.slice(0, 12).map((m, n) => {
+      const head = decodeJJVV(m, { fileName }), per = {};
+      for (const L of JJVV_LAYOUTS) { const d = decodeJJVV(m, { layout: L }), r = d.points || []; per[L] = { levels: r.length, maxDepthM: r.length ? r[r.length - 1].z : null, ...(full ? { points: r } : { depthsIncrease: r.every((p, i) => !i || p.z > r[i - 1].z) }), errors: d.qc.filter(q => q.level === 'error').map(q => q.text) }; }
+      return { n: n + 1, tokens: m.length, shapes: m.map(shape).join(' '), chosen: head.layout || null, marker: head.marker || null, k1: head.k1 ?? null, probe: head.probe ?? null, recorder: head.recorder ?? null,
+        hasPosition: Number.isFinite(head.lat), hasTime: !!head.time, qc: head.qc.map(q => `${q.level}: ${q.text}`), layouts: per,
+        ...(full ? { text: m.join(' '), position: Number.isFinite(head.lat) ? [head.lat, head.lon] : null, time: head.time || null, points: head.points } : {}) };
+    }),
+    ...(full ? { text: raw.slice(0, 200000) } : {}),
+  };
+  const L = [`Cast file check (${full ? 'full text and values' : 'shapes only: no measured values'})`, `File: ${fileName || '(pasted)'}, ${report.bytes} bytes, ${report.lines} lines, ${report.lineEndings}${report.tabs ? ', tabs' : ''}${report.bom ? ', byte-order mark' : ''}${nonAscii.length ? `, unusual characters ${nonAscii.slice(0, 6).join(' ')}` : ''}`,
+    report.looksLikeJJVV ? `${report.messages} JJVV message${report.messages === 1 ? '' : 's'}` : 'No JJVV marker found: this is not read as a BATHY message (CSV / CNV / SVP readers are tried instead).'];
+  for (const m of report.msgs) {
+    L.push('', `Message ${m.n}: ${m.tokens} groups; layout used ${m.chosen || 'none'}; section 2 marker ${m.marker || 'none'}${m.hasPosition ? '' : '; no position'}${m.hasTime ? '' : '; no time'}`, `  shape: ${m.shapes.slice(0, 300)}${m.shapes.length > 300 ? ' …' : ''}`);
+    for (const k of JJVV_LAYOUTS) { const r = m.layouts[k]; L.push(`  layout ${k}: ${r.levels} levels${r.maxDepthM != null ? ` to ${r.maxDepthM} m` : ''}${r.errors.length ? ` (${r.errors[0]})` : ''}`); }
+    for (const q of m.qc) L.push('  ' + q);
+  }
+  return { report, text: L.join('\n') };
 }
 
 // ===== data/ssp =====
@@ -10196,6 +10350,7 @@ function createOceanView(ctx) {
 // sound-speed profile (draggable points mode). Pure helpers first (Node-testable), DOM below. Nothing is uploaded; files are read on this computer only.
 
 
+
 /** Decode pasted or loaded text: { ok, profile, others, text } (profile = the first usable cast; others = how many more were in the text). */
 function ciDecode(text, opts = {}) {
   const r = parseSSP(String(text || ''), opts);
@@ -10226,10 +10381,11 @@ function ciSummary(profile) {
 }
 
 const CI_CSS = `#ciBox{display:flex;flex-direction:column;gap:7px}#ciBox textarea{min-height:76px;font:12px var(--mono)}#ciOut{font-size:12px;display:flex;flex-direction:column;gap:5px}
-#ciOut ul{margin:2px 0 0;padding-left:16px}#ciOut li.warn{color:var(--fg)}#ciOut li.error{color:var(--tgt);font-weight:600}#ciOut .ciHead{font:600 12px var(--mono)}`;
+#ciOut ul{margin:2px 0 0;padding-left:16px}#ciOut li.warn{color:var(--fg)}#ciOut li.error{color:var(--tgt);font-weight:600}#ciOut .ciHead{font:600 12px var(--mono)}
+#ciChk{font-size:12px;display:flex;flex-direction:column;gap:5px}#ciChk pre{max-height:240px;overflow:auto;font:11px/1.35 var(--mono);white-space:pre-wrap;margin:0;padding:6px;border:1px solid var(--line);border-radius:4px}`;
 /** DOM: a collapsible group at the end of the controls. ctx = { state, $, getMaxDepth, onApplied, onStatus }. */
 function createCastImport(ctx) {
-  const { state, $ } = ctx; let cur = null;
+  const { state, $ } = ctx; let cur = null, lastName = '';
   const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   function show(r) {
     cur = r.ok ? r.profile : null; const out = $('ciOut');
@@ -10238,19 +10394,34 @@ function createCastImport(ctx) {
     out.innerHTML = `<div class="ciHead">${esc(s.head)}</div><div>${esc(s.body)}</div><ul>${r.profile.qc.map(q => `<li class="${q.level}">${esc(q.text)}</li>`).join('')}${r.others > 0 ? `<li class="warn">${r.others} more cast${r.others === 1 ? '' : 's'} in the text: only the first is used.</li>` : ''}</ul>`;
     $('ciUse').disabled = false;
   }
-  function read(text, fileName) { show(ciDecode(text, { fileName })); }
+  function read(text, fileName) { lastName = fileName || ''; show(ciDecode(text, { fileName })); }
   function setup() {
     const host = $('controls'); if (!host || $('ciBox')) return;
     if (!$('ciStyle')) { const st = document.createElement('style'); st.id = 'ciStyle'; st.textContent = CI_CSS; document.head.appendChild(st); }
     const d = document.createElement('details'); d.className = 'sec'; d.id = 'ciSec'; d.dataset.rail = 'xbt';
     d.innerHTML = `<summary>Import a cast (XBT)</summary><div class="secbody" id="ciBox">
       <textarea id="ciText" spellcheck="false" aria-label="Pasted cast: a JJVV BATHY message, or CSV or CNV text" placeholder="Paste a JJVV (BATHY) message, or CSV / CNV text"></textarea>
-      <div class="btnrow"><button type="button" id="ciRead">Read</button><button type="button" id="ciOpen">Open file…</button><input type="file" id="ciFile" accept=".txt,.csv,.cnv,.svp,.edf,.asc,.dat,text/*" hidden><button type="button" id="ciUse" disabled>Use this profile</button></div>
-      <div id="ciOut" aria-live="polite"><span class="hint">JJVV decoding is unverified against real messages: check the decoded levels before relying on them. Read on this computer only; nothing is uploaded.</span></div></div>`;
+      <div class="btnrow"><button type="button" id="ciRead">Read</button><button type="button" id="ciOpen">Open file…</button><input type="file" id="ciFile" accept=".txt,.csv,.cnv,.svp,.edf,.asc,.dat,text/*" hidden><button type="button" id="ciUse" disabled>Use this profile</button><button type="button" id="ciCheck" title="A report on how the text was read, to send back if a real message does not decode right">Check the text…</button></div>
+      <div id="ciOut" aria-live="polite"><span class="hint">JJVV decoding is unverified against real messages: check the decoded levels before relying on them. Read on this computer only; nothing is uploaded.</span></div><div id="ciChk" hidden></div></div>`;
     host.appendChild(d);
     $('ciRead').addEventListener('click', () => read($('ciText').value, ''));
+    $('ciText').addEventListener('input', () => { const b = $('ciChk'); if (b) b.hidden = true; });
     $('ciOpen').addEventListener('click', () => $('ciFile').click());
     $('ciFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; f.text().then(t => { $('ciText').value = t.slice(0, 200000); read(t, f.name); }); });
+    $('ciCheck').addEventListener('click', () => {
+      const text = $('ciText').value, box = $('ciChk');
+      if (!text.trim()) { box.hidden = false; box.innerHTML = '<span class="hint">Paste a message or open a file first.</span>'; return; }
+      const sh = jjvvReport(text, { fileName: lastName, mode: 'shapes' });
+      box.hidden = false;
+      box.innerHTML = `<div><b>How this text was read.</b> If the decoded levels don't match the instrument display, copy a report and send it back: the reader can be fixed from it. "No values" keeps only the layout (every measured digit becomes d); "full" includes the text.</div><pre id="ciChkText"></pre>
+        <div class="btnrow"><button type="button" id="ciCopyS">Copy report (no values)</button><button type="button" id="ciCopyF">Copy full report</button><button type="button" id="ciSaveF">Save full report</button></div><span id="ciChkMsg" class="hint" aria-live="polite"></span>`;
+      $('ciChkText').textContent = sh.text;
+      const json = mode => { const r = jjvvReport(text, { fileName: lastName, mode }); return r.text + '\n\n--- data for the reader (JSON) ---\n' + JSON.stringify(r.report); };
+      const copy = (mode, label) => { const t = json(mode); const done = ok => { $('ciChkMsg').textContent = ok ? `${label} copied.` : 'Copy not allowed here: use Save full report.'; }; try { navigator.clipboard.writeText(t).then(() => done(true), () => done(false)); } catch { done(false); } };
+      $('ciCopyS').addEventListener('click', () => copy('shapes', 'Report (no values)'));
+      $('ciCopyF').addEventListener('click', () => copy('full', 'Full report'));
+      $('ciSaveF').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json('full')], { type: 'text/plain' })); a.download = 'cast-check.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); $('ciChkMsg').textContent = 'Saved cast-check.txt.'; });
+    });
     $('ciUse').addEventListener('click', () => {
       if (!cur) return; const r = ciApply(state, cur, ctx.getMaxDepth ? ctx.getMaxDepth() : 0);
       if (!r.ok) { $('ciOut').innerHTML = `<ul><li class="error">${esc(r.text)}</li></ul>`; return; }
@@ -10894,6 +11065,7 @@ function drawMilLegend(g, x, y, C = {}) {
 
 // ===== ui/scenario =====
 
+
 // Scenario files: versioned JSON snapshot of everything the user can set. DOM-free so it is testable in Node.
 
 
@@ -10989,10 +11161,15 @@ function parseScenario(text, defaults) {
     /* v<=8 files: platform 0 was the own ship (its sonar was the 'sonar' section, a sonar object on it was ignored) and platform 1 the primary contact */
     const legacy = doc.version <= 8;
     if (Array.isArray(sv) && sv.length >= (legacy ? 2 : 1) && sv.length <= 64 && sv.every(good) && new Set(sv.map(p => p.id)).size === sv.length)
-      return sv.map((p, i) => ({ id: p.id, name: typeof p.name === 'string' ? p.name.slice(0, 40) : p.id, side: p.side, kind: p.kind, x: p.x, y: p.y, z: p.z, course: p.course, speed: Math.max(0, Math.min(400, p.speed)), ...(p.field && (!legacy || i > 1) ? { field: true } : {}), ...(p.sonar && (!legacy || i > 0) ? { sonar: cleanSonar(p.sonar) } : {}), ...(() => { const d = cleanPlatformDynamics(p), { warnings: dw, ...dyn } = d; dw.forEach(w => warnings.push(`Platform ${String(p.id).slice(0, 24)}: ${w}`)); return dyn; })() }));   /* class, order and waypoints (with optional hold and dip) validated by sim/dynamics.js */
+      return sv.map((p, i) => ({ id: p.id, name: typeof p.name === 'string' ? p.name.slice(0, 40) : p.id, side: p.side, kind: p.kind, x: p.x, y: p.y, z: p.z, course: p.course, speed: Math.max(0, Math.min(400, p.speed)), ...(p.field && (!legacy || i > 1) ? { field: true } : {}), ...(p.side === 'neutral' && typeof p.lane === 'string' && p.lane ? { lane: p.lane.slice(0, 20) } : {}), ...(p.sonar && (!legacy || i > 0) ? { sonar: cleanSonar(p.sonar) } : {}), ...(() => { const lo = cleanLoadout(p.loadout, p.kind, p.cls); return lo ? { loadout: lo } : {}; })(), ...(p.kind === 'helicopter' ? cleanBasing({ kind: p.kind, home: p.home, readyMin: p.readyMin }) : {}), ...(p.sonar && !legacy && Array.isArray(p.sonars) && p.sonars.length > 1 && p.sonars.length <= UNIT_MAX_SONARS && p.sonars.every(q => q && typeof q === 'object' && !Array.isArray(q)) ? { sonars: p.sonars.map(cleanSonar), sonarSel: Number.isInteger(p.sonarSel) ? p.sonarSel : 0 } : {}), ...(() => { const d = cleanPlatformDynamics(p), { warnings: dw, ...dyn } = d; dw.forEach(w => warnings.push(`Platform ${String(p.id).slice(0, 24)}: ${w}`)); return dyn; })() }));   /* class, order and waypoints (with optional hold and dip) validated by sim/dynamics.js */
     warnings.push(`Ignored invalid platform list (needs ${legacy ? 'at least 2 platforms in a version ' + doc.version + ' file' : 'at least 1 unit'}, unique ids, known kind/side, finite numbers, at most 64; waypoints at most 32 each)`); return null;
   };
-  if (doc.state.platforms !== undefined) { const pl = checkPlatforms(doc.state.platforms); if (pl) state.platforms = pl; }
+  if (doc.state.platforms !== undefined) {
+    const pl = checkPlatforms(doc.state.platforms);
+    if (pl) { state.platforms = pl; for (const q of pl) syncUnitSonars(q); }
+    /* v92 (optional, additive, no version change): several sonars per unit, p.sonars (2..UNIT_MAX_SONARS) and p.sonarSel; p.sonar is the one in use */
+    if (pl && Array.isArray(doc.state.platforms)) doc.state.platforms.forEach((q, i) => { if (q && q.sonars !== undefined && pl[i] && !pl[i].sonars && !(Array.isArray(q.sonars) && q.sonars.length < 2)) warnings.push(`Ignored invalid sonar list of ${pl[i].name} (2 to ${UNIT_MAX_SONARS} sonars, the unit must have a sonar)`); });
+  }
   /* The Section-only build (build.mjs --section) leaves out the lab, Planner and Engagement modules: their sections are then carried through as plain data */
   const scRaw = v => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : null);
   if (doc.state.lab !== undefined) { if (typeof cleanLab === 'function') { const r = cleanLab(doc.state.lab); state.lab = r.lab; warnings.push(...r.warnings); } else state.lab = scRaw(doc.state.lab); }
@@ -11984,7 +12161,7 @@ const GD_CHAPTERS = [
 <li><b>Directivity index</b> (dB): array gain against noise.</li>
 <li><b>Vertical beamwidth</b> and <b>Beam tilt</b> (active): rays outside the vertical beam do not reach the target or scatter; 360° means no vertical limit.</li>
 <li><b>Source level</b> (dB re 1 µPa at 1 m): ping strength, which sets 2-way range. A preset with source level 0 is passive only.</li></ul>
-<p>The same fields are in the Scenario tab under the unit (Sonar of this unit) for any unit with <b>Has sonar</b> ticked.</p>` },
+<p>The same fields are in Scenario &gt; Units under the unit for any unit with <b>Has sonar</b> ticked. A unit can carry up to four sonars (a hull sonar and a towed array, say): when the sensor unit has more than one, <b>Sonar in use</b> at the top of this group picks the one the Section shows.</p>` },
     { id: 'target', title: 'Target', kw: 'target strength radiated noise preset depth', html: `
 <p>The <b>Target</b> group: a <b>Preset</b> (quiet, typical or older submarine, merchant ship, whale, moored mine, fish school, custom), the <b>Target depth</b> that the readouts and PD layers use, the <b>Target strength</b> (dB, how strongly it returns an echo, sets 2-way range) and the <b>Radiated noise</b> (dB re 1 µPa at 1 m in band, what it emits, sets 1-way range). When the target unit is a submarine, its depth on the map is this target depth.</p>` },
     { id: 'detection', title: 'Detection settings', kw: 'pfa false alarm integration time dt threshold sigma uncertainty reverberation pulse scattering layer', html: `
@@ -11995,7 +12172,7 @@ const GD_CHAPTERS = [
 <p>The <b>Active reverberation</b> group switches reverberation on or off and sets pulse length, horizontal beamwidth, volume scattering strength, an optional deep scattering layer, and the echo-to-reverberation ratio needed for 50 % PD. Processing gain does not help against reverberation, which is why the active card reports where it takes over.</p>` },
     { id: 'environment', title: 'Environment controls', kw: 'water column preset mixed layer thermocline salinity layers noise shipping wind seabed bottom type range dependence front eddy', html: `
 <ul><li><b>Water column</b>: an ocean <b>Preset</b> (mid-latitude summer, mid-latitude winter with a surface duct, tropical, isothermal, warm shallow shelf, Arctic), then either <i>Sliders</i> (surface temperature, mixed layer depth and gradient, thermocline thickness, deep temperature and gradient, salinities, and up to three warm or cold layers) or <i>Draggable points</i> on the profile plots. An imported NetCDF profile appears here as "Imported profile"; choose a preset to go back.</li>
-<li><b>Import a cast (XBT)</b>: paste a WMO BATHY <b>JJVV</b> message (or CSV, CNV or SVP text, or open a file), press <i>Read</i>, check the decoded position, time and levels and the warnings under them, then <i>Use this profile</i>. It becomes the draggable-points profile, extended to the water depth, and is named in the sound-speed-source label on exports. BATHY has temperature only, so salinity is assumed at 35 PSU; the JJVV group layout is not yet verified against real messages, so compare the decoded levels with your instrument.</li>
+<li><b>Import a cast (XBT)</b>: paste a WMO BATHY <b>JJVV</b> message (or CSV, CNV or SVP text, or open a file), press <i>Read</i>, check the decoded position, time and levels and the warnings under them, then <i>Use this profile</i>. It becomes the draggable-points profile, extended to the water depth, and is named in the sound-speed-source label on exports. BATHY has temperature only, so salinity is assumed at 35 PSU; the JJVV group layout is not yet verified against real messages, so compare the decoded levels with your instrument. If they don't match, press <i>Check the text…</i>: it shows how every group was read and which layout was chosen, and <i>Copy report (no values)</i> or <i>Save full report</i> gives a report to send back so the reader can be corrected.</li>
 <li><b>Background noise</b>: shipping density, wind speed (which also roughens the sea surface) and extra own-ship or flow noise.</li>
 <li><b>Seabed type</b>: rock, gravel, coarse sand, fine sand, silt, clay; a backscatter offset; extra loss per bounce for what the model leaves out.</li>
 <li><b>Terrain &amp; map area</b>: the one terrain the whole app uses; see <a href="#" data-gdlink="scenario.terrain">Terrain</a>.</li>
@@ -12020,7 +12197,10 @@ const GD_CHAPTERS = [
 <ul><li><b>Sensor unit</b>: whose sonar the Section view, the left Sonar group and the coverage overlay use. A unit without a sonar is given a default one for its kind when chosen.</li>
 <li><b>Target unit</b>: where the Section looks; <i>None</i> means a bearing you choose by double-clicking the map.</li>
 <li>To add a unit: <b>Add</b> (near the map centre, up to 64 units). <b>Remove</b> removes the selected one (one unit is always kept); the arrows reorder the list.</li>
-<li>Per unit: <b>Name</b>, <b>Side</b> (blue, red, neutral), <b>Kind</b> (surface ship, submarine, helicopter, fixed-wing aircraft, sonobuoy), <b>Class</b>, <b>Course</b>, <b>Speed</b> (kn), <b>Depth</b> (m) or altitude (ft) for aircraft, and <b>Has sonar</b>, which opens <i>Sonar of this unit</i>.</li>
+<li>Per unit: <b>Name</b>, <b>Side</b> (blue, red, neutral), <b>Kind</b> (surface ship, submarine, helicopter, fixed-wing aircraft, sonobuoy), <b>Class</b>, <b>Course</b>, <b>Speed</b> (kn), <b>Depth</b> (m) or altitude (ft) for aircraft, and <b>Has sonar</b>, which opens the unit's sonars.</li>
+<li><b>Load</b> (ships, submarines and aircraft): the weapons, decoys, sonobuoys and endurance the unit takes into <i>Play it out</i>. Each box shows the class default in grey; type a number to set your own, clear it to go back, or press <b>Use class default</b>. On a warship, <b>Add a helicopter</b> adds one based on that ship. A helicopter has <b>Based on</b> (its ship, or the nearest warship) and <b>Ready after</b> (minutes before it can launch; empty keeps the usual 10, 30, 40, 50 min order).</li>
+<li><b>Several sonars per unit</b>: <b>Add sonar</b> gives the unit another one (up to four; a ship or submarine gets a towed array to start with). The <b>Sonars</b> list picks which one the fields below edit: its <b>Type</b>, <b>Name</b>, depth, frequency and the rest, so a towed array can sit below the layer while the hull sonar stays near the surface. <b>Use in Section</b> makes it the one the Section view shows. Every sonar detects on its own: the force coverage map combines them all, the detection log has a line for each, and in Play it out each becomes one of the unit's sensors, a towed array or VDS keeping the depth and frequency you set. <b>Remove</b> takes one off (the last one goes with <i>Has sonar</i>).</li>
+<li><b>Merchant shipping lane</b> (under the unit fields) lays out neutral traffic in one go: a <b>Name</b>, the lane's <b>Heading</b>, its <b>Offset</b> from the map centre (nm to the right of the heading, negative to the left), the number of <b>Ships</b>, their <b>Spacing</b> and <b>Speed</b>, and <b>Two-way</b> (every other ship on the reciprocal, 1 nm to the side). <b>Add lane</b> adds them as neutral units of the generic merchant class (spacing and speed vary a little ship by ship); edit any of them like any other unit. <b>Remove lane</b> removes every ship of the lane with that name. See <a href="#" data-gdlink="engagement.merchants">Merchant shipping</a> for what they do in Play it out.</li>
 <li><b>Class</b> gives turning circle, acceleration, depth rate, self-noise and radiated noise against speed: generic frigate, destroyer, patrol vessel, merchant, diesel-electric and nuclear submarine, dipping helicopter, maritime patrol aircraft, sonobuoy. <i>None</i> moves instantly as ordered. The map previews the turn of a classed unit.</li></ul>` },
     { id: 'menu', title: 'Right-click menu on the map', kw: 'context menu use as sensor target open section edit delete', html: `
 <p>Right-click a unit on the map for: <b>Use as sensor</b>, <b>Use as target</b>, <b>Open section from here</b> (makes it the sensor and opens the Section), <b>Edit</b> (selects it in the Units tab) and <b>Delete</b>. Arrow keys move through the menu and <kbd>Esc</kbd> closes it.</p>` },
@@ -12181,6 +12361,11 @@ const GD_CHAPTERS = [
 <li>Each quiet period drops one rung. A contact that falls off the ladder is <b>LOST</b>: a <b>datum</b> (last known position) is kept with a circle growing at the submarine's assumed best speed, until it is dropped. A new detection inside the datum circle regains the contact.</li></ul>` },
     { id: 'false', title: 'False contacts', kw: 'false contact clutter non-sub', html: `
 <p>Sensors also produce false contacts. Blue cannot tell them from real ones: they are drawn and classified the same way and can draw weapons. They can reach POSSUB HIGH but never PROBSUB, because PROBSUB needs a moving, well-fixed target. Show truth reveals which were false.</p>` },
+    { id: 'merchants', title: 'Merchant shipping', kw: 'merchant shipping traffic neutral lane masking noise clutter classify merchant surface', html: `
+<p>Neutral surface ships in the Scenario tab (made one by one, or with <b>Merchant shipping lane</b> in Scenario &gt; Units) take part in <i>Play it out</i> as <b>merchant traffic</b>. They steer their course and speed, or their waypoints, and carry no sensors or weapons. They are drawn in green, with or without <b>Show truth</b> (as if seen on radar), and the briefing lists them.</p>
+<p><b>Masking.</b> A merchant is loud, and its noise reaches each sonar of both sides along the same propagation path the model uses for any target, at the ship's speed. The beam pointed at a target lets a merchant on nearly the same bearing through in full and rejects one outside the main lobe (by the sonar's directivity plus a sidelobe margin); a towed array cannot tell left from right, so a merchant on the mirror bearing about its heading counts as in the beam. The extra noise lowers the signal excess of every detection on that bearing, passive and active (active is treated as noise-limited, so where reverberation dominates the effect is overstated). A submarine close to a merchant's bearing is harder to hear, and so is a frigate to the submarine.</p>
+<p><b>Clutter.</b> Both sides hear merchants and must classify them. A strong report shows a merchant's signature: blue then classifies the contact <b>MERCHANT</b> and takes it off the submarine picture (it stays on the plot as a green surface contact and is dropped when no longer heard), so doctrine, your tactics and orders never act on it. Weak, distant merchant reports carry no signature and stay in the picture as POSSUB LOW contacts until they fade, like other clutter. Red tells merchants from warships the same way, and cannot tell a neutral merchant from a merchant it is hunting.</p>
+<p>Torpedoes never home on neutral ships. Merchants do not count in the umpire's first-contact times. Each merchant adds propagation work in Full physics (a 4-hour run with four merchants took about three to four times as long here), so use Fast acoustics for quick looks and batches. All levels and beam numbers are generic placeholders.</p>` },
     { id: 'log', title: 'Event log and filters', kw: 'event log filter blue red umpire key events toast', html: `
 <p>The <b>Event log</b> lists what happened with the time; click a time to jump there. Filters: <b>Blue</b>, <b>Red</b>, <b>Umpire</b> (events that carry hidden truth such as true ranges) and <b>Key events only</b>. Start, hit, kill and outcome lines always show. Pop-up messages over the map follow the same filters, so with truth off nothing spoils the picture.</p>` },
     { id: 'summary', title: 'Summary', kw: 'summary outcome what decided it', html: `
@@ -12206,7 +12391,8 @@ const GD_CHAPTERS = [
 <p>The <b>Tactics</b> tab edits blue's or red's tactics. They sit on top of the default doctrine: anything your rules do not cover is left to it, and your paused orders still override them for the units they name (torpedo evasion still comes first).</p>
 <p><b>Priorities</b> rank the side's objectives (blue: protect the HVU, protect every ship, kill the submarine, hold the barrier, stay quiet; red: sink the HVU, survive, sink any ship, stay undetected). An objective ranked above the HVU objective moves doctrine's dials, fully when it is first and less further down; below the HVU objective it changes nothing, so the default ranking is the default doctrine. The dials it moves are listed in words under the list (for example "SAU confirmation time 5 min → 1.5 min (Kill the submarine)").</p>
 <p><b>Your rules</b> read <i>When … if … then …</i>: an event (a new contact, POSSUB HIGH, PROBSUB, a lost contact, a buoy contact, a torpedo alarm, while held, or a set time; for red a target first held, counter-detection, a torpedo heard), up to three conditions (range or bearing from the HVU, classification, platforms reporting, SAU formed; for red range to the target, intercept range, torpedoes left, damaged) and an action (form an SAU, helicopter dip or buoy ring, attack, close, open from it, main body turns away, sonar active, passive or EMCON silent, stay on the screen; for red fire, counter-fire, evade, go deep, slow, break off). They are checked in order every step and an earlier rule wins; each action is logged as <i>(your tactic: name)</i>. Possible conflicts (a rule that can never act, contradicting sonar modes, a unit not in the scenario) are flagged under the rule but never refused.</p>
-<p>The <b>built-in rules</b> write the default doctrine out in words with its numbers editable; a changed number is outlined, and <b>Reset all to default</b> undoes them. The <b>Library</b> holds starter sets and your own (kept in this browser; <b>Export library</b> to keep them elsewhere); <b>Copy into this scenario</b> puts a copy into the scenario, saved with its file. On a branch forked at T+x the rules you edit apply from T+x, so fork at the start, give branch B another set and use <b>Compare over 20 seeds</b> to test one rule set against the other.</p>` },
+<p>The <b>built-in rules</b> write the default doctrine out in words with its numbers editable; a changed number is outlined, and <b>Reset all to default</b> undoes them. The <b>Library</b> holds starter sets and your own (kept in this browser; <b>Export library</b> to keep them elsewhere); <b>Copy into this scenario</b> puts a copy into the scenario, saved with its file. On a branch forked at T+x the rules you edit apply from T+x, so fork at the start, give branch B another set and use <b>Compare over 20 seeds</b> to test one rule set against the other.</p>
+<p><b>How the red submarine uses the water.</b> It reads the sonic layer depth off the engagement's sound-speed profile. It approaches quietly <i>under</i> the layer (at least 30 m or half the layer depth below it, deeper than the set depth when the layer is deep), keeps its patrol depth clear of the layer rather than straddling it, and when it evades it puts the layer between itself and the sensor: deep under a ship's hull sonar, and against a dipping sonar either well below the dome or, without room, up into the layer. In shallow water with no room under the layer it stays low, 30 m off the seabed. The event log says which depth it chose and why. Turn <i>Read the water</i> off in the red <b>Approach</b> rule to compare with fixed depths.</p>` },
   ] },
 
   { id: 'symbols', title: 'Military symbols', sections: [
@@ -14831,7 +15017,7 @@ const BRAND = {
   tagline: 'Sonar tactical decision aid',
   credit: 'Created by Laurence Covell',
   logo: null,
-  version: 'v90',
+  version: 'v95',
   disclaimer: 'All platform, sonar and weapon numbers are generic placeholders for study and experiment, not operational predictions.',
 };
 // Filled in by build.mjs (the day the page was built); '' when run unbundled.
@@ -15729,6 +15915,7 @@ const plan = (APP_FULL ? createPlanView : sstPlanStub)({ state, $, makeConfig, m
 function setRole(kind, id) {
   const P = state.platforms; let txt = '';
   if (kind === 'sensor') { const u = P.find(p => p.id === id); if (!u) return; if (!u.sonar) { u.sonar = sonarFromPreset(SENSOR_PRESET_FOR_KIND[u.kind]); txt = ` It was given a default ${u.kind === 'helicopter' ? 'dipping sonar' : 'sonar'}; edit it in the Units tab or the Sonar group.`; } state.sensorId = u.id; if (state.targetId === u.id) state.targetId = null; txt = `Sensor unit: ${u.name}.` + txt; }
+  else if (kind === 'sonar') { const u = secSensor(); if (!u || unitSonars(u).length < 2) return; useUnitSonar(u, +id); state.sonar = u.sonar; sfxClamp = null; txt = `${u.name} now uses its ${sonarName(u.sonar)} in the Section and the Sonar group.`; }
   else if (kind === 'target') { state.targetId = id && id !== state.sensorId && P.some(p => p.id === id) ? id : null; const t = secTarget(); if (t && t.kind === 'submarine') state.target.depth = Math.max(1, Math.round(t.z)); if (t) state._secBearing = null; txt = t ? `Target unit: ${t.name}.` : 'No target unit: the Section uses a chosen bearing.'; }
   if (kind !== 'targetDepth') { const notes = aliasSonar(); if (notes.length) txt = (txt ? txt + ' ' : '') + notes.join('; ') + '.'; }
   cache = {}; sweep = null; syncBounds(); syncBanner(); controls.refresh(); plan.roleUI();
@@ -15760,7 +15947,11 @@ function syncBanner() {
   $('secBannerText').innerHTML = `<b>Sensor</b> ${appEsc(o.name)} (${appEsc((SONAR_PRESETS[state.sonar.preset] || { label: state.sonar.preset }).label)}, ${Math.round(state.sonar.depth)} m) · <b>looking</b> ${Math.round(secBearing())}° true${fixed ? ' (chosen bearing)' : tg ? ' toward <b>target</b> ' + appEsc(tg.name) : ''}. Change either in Scenario &gt; Units, or right-click a unit on the map. The terrain is the map terrain${nciSeabedLabel(state) ? ' (' + appEsc(nciSeabedLabel(state).replace(/^Seabed: g/, 'g')) + ')' : ''}${nciOceanLabel(state) ? `. <b>${appEsc(nciOceanLabel(state))}</b>` : ''}${nf ? `; the water follows the ${nf} front${nf > 1 ? 's/eddies' : '/eddy'} on the map (Scenario, Ocean tab)` : ''}.`;
   if (!APP_FULL) { $('secBannerText').innerHTML = $('secBannerText').innerHTML.replace('Change either in Scenario &gt; Units, or right-click a unit on the map.', 'Change either in Sensor and target (left).').replace(/ on the map \(Scenario, Ocean tab\)/, ' (from the scenario file)'); $('secToPlan').hidden = true; }
   $('secBack').hidden = !fixed || !tg; $('secBack').textContent = tg ? `Look toward ${tg.name} again` : 'Follow the target again';
-  const so = $('sonarOwner'); if (so) so.innerHTML = `The sonar of the <b>sensor unit, ${appEsc(o.name)}</b>. Every unit has its own sonar: choose the sensor unit in ${APP_FULL ? 'Scenario &gt; Units' : 'Sensor and target'}.`;
+  const so = $('sonarOwner'), L = unitSonars(o);
+  if (so) so.innerHTML = `The sonar of the <b>sensor unit, ${appEsc(o.name)}</b>${L.length > 1 ? `, which carries ${L.length}: choose which one below` : ''}. Every unit has its own sonar${APP_FULL ? 's' : ''}: choose the sensor unit in ${APP_FULL ? 'Scenario &gt; Units' : 'Sensor and target'}.`;
+  /* v92: a unit with several sonars (hull and towed array, say): the one the Section uses */
+  const row = $('secSonarRow'), sel = $('secSonarSel');
+  if (row && sel) { row.hidden = L.length < 2; const sig = L.map(sonarName).join('\u0001'); if (sel.dataset.sig !== sig) { sel.innerHTML = L.map((x, i) => `<option value="${i}">${appEsc(sonarName(x))}</option>`).join(''); sel.dataset.sig = sig; } sel.value = String(sonarSelOf(o)); }
 }
 const appEsc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const VIEW_HINTS = { ocean: 'Ocean data: look into an ocean file: fields by depth and time, the water column at any point, ship and submarine for a section.', section: 'Section: range-depth view of what the sensor unit\'s sonar hears toward the target unit.', scenario: 'Scenario: build the situation: units, sensors, ocean, coverage. Right-click a unit for more.', planner: 'Planner: let the solver propose plans for your forces, then apply one to the scenario.', engage: 'Engagement: watch a living engagement play out.' };
@@ -16672,7 +16863,9 @@ function init() {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => result && render());
   $('hover').textContent = hoverText(null);
   setupScenarioPanel(syncTabs, syncSide);
-  { const b = $('c_sonar_preset'), body = b && b.closest('.secbody'); if (body) { const d = document.createElement('div'); d.id = 'sonarOwner'; d.className = 'hint'; body.prepend(d); } }
+  { const b = $('c_sonar_preset'), body = b && b.closest('.secbody'); if (body) { const d = document.createElement('div'); d.id = 'sonarOwner'; d.className = 'hint'; body.prepend(d);
+    const r = document.createElement('label'); r.id = 'secSonarRow'; r.hidden = true; r.title = 'This unit carries more than one sonar: the Section, the Sonar group and the coverage of the unit in use follow this choice. Add or remove sonars in Scenario > Units.';
+    r.innerHTML = '<span>Sonar in use</span> <select id="secSonarSel" aria-label="Sonar of the sensor unit in use"></select>'; d.after(r); $('secSonarSel').addEventListener('change', e => setRole('sonar', e.target.value)); } }
   setupFreqBox();
   syncBanner(); if ($('viewHint')) $('viewHint').textContent = VIEW_HINTS.section;
   recompute();

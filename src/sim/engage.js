@@ -263,7 +263,7 @@ function engFrameLoads(p) {
   return o;
 }
 function engFrameContacts(world, side) {
-  const byId = new Map(world.pictures[side].contacts.map(c => [c.id, c]));
+  const byId = new Map(world.pictures[side].contacts.concat(world.pictures[side].surface || []).map(c => [c.id, c]));
   return esPictureView(world, side).map(v => { const c = byId.get(v.id); return c ? { ...v, born: c.born, lastT: c.lastT, nMeas: c.nMeas, holders: { ...c.holders }, feeds: c.feeds ? Object.entries(c.feeds).map(([id, f]) => ({ id, ...f })).sort((a, b) => b.t - a.t).slice(0, 8) : [], depthEst: Number.isFinite(c.depthEst) ? c.depthEst : null, depthSd: Number.isFinite(c.depthSd) ? c.depthSd : null } : v; });
 }
 function engSnapshot(world, force) {
