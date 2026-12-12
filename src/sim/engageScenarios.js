@@ -49,7 +49,7 @@ export const ENG_BLUE_DOCTRINE = {
 };
 export const ENG_RED_DOCTRINE = {
   patrolKn: 4, approachKn: 5, sprintKn: 16, evadeKn: 14, quietKn: 4,
-  patrolDepthM: 80, quietDepthM: 150, evadeDepthM: 250,
+  patrolDepthM: 80, quietDepthM: 150, evadeDepthM: 250, useLayer: true, // v94 useLayer: choose depths from the water (edRedDepths); false = these fixed depths
   fireRangeM: 12000, idealFireM: 7000, fireEllipseM: 4500, sprintDriftS: 600, sprintSafeM: 35000, salvo: 2, spreadDeg: 6, reserveForHvu: 2,
   counterFire: true, counterFireRangeM: 6500, counterFireEllipseM: 2500,
   evadeSprintS: 300, evadeS: 1200, tmaLegS: 420, tmaLegDeg: 35, reattack: true, decoy: true, decoyRangeM: 3000,

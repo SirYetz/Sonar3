@@ -16,6 +16,8 @@ import { estimate, ellipse } from './track.js';
 import { adviseManoeuvre } from './tma.js';
 import { layPattern } from './buoys.js';
 import { makeRng, hashSeed } from '../common/rng.js';
+import { terrainDepth } from './area.js';
+import { buildEnvironment, sspMetrics, DEFAULT_BATHY } from '../physics/environment.js';
 import { ENG_WEAPONS, ENG_SENSORS, ENG_DECOY, ENG_NM, ENG_DAMAGED_SPEED_FRAC } from './engageScenarios.js';
 import { esTrackError, esEvent, esBearing, esBrgTxt, esKyd, esNmTxt, esRank, esRef, esDatumRadius, esNorm360, esUmpireSalvo, esUmpireShot, ES_CLASS_LABEL } from './engageSense.js';
 
@@ -562,6 +564,57 @@ export function edRedTarget(world, sub) {
   const hvu = hvs.some(c => c.hint === 'high-value') && hvs.length > 1 ? hvs.map(c => ({ c, d: edDist(sub, edEst(c)) })).sort((a, b) => a.d - b.d || b.c.nMeas - a.c.nMeas)[0].c : hvs.sort((a, b) => b.nMeas - a.nMeas)[0];
   return { hvu: hvu || null, all: cs };
 }
+// ---------- v94: the red submarine reads the water ----------
+// The sonic layer depth (SLD) and below-layer gradient (BLG) of the engagement's ocean (the analytic provider's own layer, else sspMetrics of the
+// scenario's sound-speed profile), worked out once per run. A layer counts when it is at least 25 m deep and the speed falls below it (BLG < 0:
+// a shadow zone forms under it). Imported gridded water varies by place; the scenario's base profile stands for all of it [simplification].
+export function edLayer(world) {
+  if (world._layer) return world._layer;
+  let L = { sld: 0, blg: NaN, axis: NaN, critical: NaN, from: 'none' };
+  try {
+    if (world.provider && world.provider.name === 'analytic') L = { sld: world.env && world.env.layerDepthM > 0 ? world.env.layerDepthM : 0, blg: -1, axis: NaN, critical: NaN, from: 'analytic' };
+    else if (world.scenario.ocean) {
+      const env = buildEnvironment({ ocean: world.scenario.ocean, bathy: { ...DEFAULT_BATHY, type: 'flat', depth: 1500 }, rmax: 1000 }), { c, dz, nz } = env.profile, z = [], cc = [];
+      for (let i = 0; i < nz; i += 2) { z.push(i * dz); cc.push(c[i]); }
+      const m = sspMetrics(z, cc); L = { sld: m.sld || 0, blg: m.blg, axis: m.axis, critical: m.critical, from: 'profile' };
+    }
+  } catch { /* keep no layer */ }
+  return (world._layer = L);
+}
+const ED_LAYER_MIN_M = 25, ED_SEABED_CLEAR_M = 30;
+/**
+ * Depths the red submarine uses here, from the water: { patrol, quiet, evade, deepest, sld, below, layer, why }.
+ * - deepest: the class limit, kept ED_SEABED_CLEAR_M off the seabed under the boat.
+ * - with a layer: the patrol depth is the doctrine's, moved clear of the layer when it is within 15 m of it (straddling the layer gives the worst
+ *   of both); quiet approach and evasion at least 'below' (SLD + max(30 m, SLD/2)), under the layer and out of the hull sonars' direct path,
+ *   never shallower than the doctrine's own depths.
+ * - no room under the layer (shallow water): keep low, close to the seabed. No useful layer: the doctrine's fixed depths.
+ * doctrine.red.useLayer === false keeps the fixed depths (the pre-v94 behaviour).
+ */
+export function edRedDepths(world, sub) {
+  const D = world.scenario.doctrine.red, C = PLATFORM_CLASSES[sub.cls] || {}, area = world.scenario.area;
+  let water = Infinity; try { if (area) water = terrainDepth(area, sub.x, sub.y); } catch { /* open water */ }
+  const deepest = Math.max(20, Math.min(C.maxDepthM ?? 300, Number.isFinite(water) ? water - ED_SEABED_CLEAR_M : Infinity));
+  const fixed = { patrol: Math.min(D.patrolDepthM, deepest), quiet: Math.min(D.quietDepthM, deepest), evade: Math.min(D.evadeDepthM, deepest), deepest, sld: 0, below: NaN, layer: false };
+  if (D.useLayer === false) return { ...fixed, why: 'fixed depths' };
+  const L = edLayer(world), sld = Math.round(L.sld || 0);
+  if (!(sld >= ED_LAYER_MIN_M) || L.blg >= 0) return { ...fixed, why: 'no useful layer' };
+  if (deepest < sld + 25) return { patrol: Math.min(D.patrolDepthM, deepest), quiet: deepest, evade: deepest, deepest, sld, below: NaN, layer: true, why: `no room under the ${sld} m layer: low, near the seabed` };
+  const below = Math.min(deepest, Math.round(sld + Math.max(30, sld / 2)));
+  const off = z => (Math.abs(z - sld) < 15 ? (z < sld ? Math.max(20, sld - 20) : below) : z);
+  return { patrol: off(Math.min(D.patrolDepthM, deepest)), quiet: Math.max(below, Math.min(D.quietDepthM, deepest)), evade: Math.max(below, Math.min(D.evadeDepthM, deepest)), deepest, sld, below, layer: true, why: `layer at ${sld} m` };
+}
+/** Evasion depth against a threat: put the layer between the boat and the sensor. from.kind 'dip' (dipping sonar, below the layer) or 'buoy' send
+ *  the boat deeper still if there is room (150 m under the dome), else up into the layer; a ship's hull sonar or a torpedo: the usual deep evasion. */
+export function edRedEvadeDepth(world, sub, from) {
+  const R = edRedDepths(world, sub); if (!R.layer || !Number.isFinite(R.below)) return { z: R.evade, R, why: R.why };
+  const zt = from && from.kind === 'dip' ? world.scenario.doctrine.blue.helo.dipDepthM : from && from.kind === 'buoy' ? ENG_SENSORS.buoyA.depth : null;
+  if (zt != null && zt > R.sld) {
+    if (R.deepest >= zt + 150) return { z: Math.min(R.deepest, Math.max(R.evade, zt + 150)), R, why: `well under the ${from.kind === 'dip' ? 'dipping sonar' : 'buoy'} (~${zt} m)` };
+    return { z: Math.max(20, Math.round(R.sld / 2)), R, why: `up into the layer, above the ${from.kind === 'dip' ? 'dipping sonar' : 'buoy'} (~${zt} m), layer at ${R.sld} m` };
+  }
+  return { z: R.evade, R, why: `under the layer at ${R.sld} m` };
+}
 function edRedSay(world, sub, kind, text) { esEvent(world, 'red', kind, `${sub.name} ${text}`); }
 export function edRedFire(world, sub, c, n, why) {
   const D = world.scenario.doctrine.red, e = edEst(c), W = ENG_WEAPONS.hwt;
@@ -583,18 +636,19 @@ export function edRedFire(world, sub, c, n, why) {
 export function edRedEvade(world, sub, from, sprint, why) {
   const D = world.scenario.doctrine.red, st = sub.doc, away = esBearing(from.x, from.y, sub.x, sub.y), side = edWrap(sub.course - away) >= 0 ? 1 : -1;
   st.state = 'evade'; st.t0 = world.t; st.evadeCourse = esNorm360(away + side * 60); st.sprintUntil = sprint ? world.t + D.evadeSprintS : world.t; st.until = world.t + D.evadeS;
-  edOrder(sub, st.evadeCourse, sprint ? D.sprintKn : D.quietKn, D.evadeDepthM);
+  const ev = edRedEvadeDepth(world, sub, from); st.evadeDepth = ev.z;
+  edOrder(sub, st.evadeCourse, sprint ? D.sprintKn : D.quietKn, st.evadeDepth);
   /* log only: one line per submarine and reason per 180 s (the order is still re-issued every tick); outcomes are unchanged */
   const lk = sub.id + '|' + why; if (!world.redEvadeLog) world.redEvadeLog = new Map();
   if (world.t - (world.redEvadeLog.get(lk) ?? -1e9) < 180) return;
   world.redEvadeLog.set(lk, world.t);
-  edRedSay(world, sub, 'evade', `evades (${why}): course ${esBrgTxt(st.evadeCourse)}, ${sprint ? `sprint ${D.sprintKn} kn then creep` : `creep ${D.quietKn} kn`}, deep to ${D.evadeDepthM} m`);
+  edRedSay(world, sub, 'evade', `evades (${why}): course ${esBrgTxt(st.evadeCourse)}, ${sprint ? `sprint ${D.sprintKn} kn then creep` : `creep ${D.quietKn} kn`}, ${st.evadeDepth < sub.z - 5 ? 'up' : 'down'} to ${Math.round(st.evadeDepth)} m (${ev.why})`);
 }
 // Barrier planner: a submarine with a transit goal (sub.transit {x, y, speedKn, depthM}) heads for it at its own speed and depth, never begins an
 // approach, evades torpedoes (above) and active sonar close aboard, and counter-fires at a prosecuting escort as in the approach doctrine.
 function edRedTransit(world, sub, T, aw, D) {
   const st = sub.doc, G = sub.transit;
-  if (st.state === 'evade' && world.t < st.until) { edOrder(sub, st.evadeCourse, world.t < st.sprintUntil ? D.sprintKn : D.quietKn, D.evadeDepthM); return; }
+  if (st.state === 'evade' && world.t < st.until) { edOrder(sub, st.evadeCourse, world.t < st.sprintUntil ? D.sprintKn : D.quietKn, st.evadeDepth ?? edRedDepths(world, sub).evade); return; }
   st.state = 'transit';
   const counter = aw && world.t - aw.lastT < 120 && aw.kind === 'ship' && aw.estRange < 12000;
   if (counter && D.counterFire && sub.weaponsLeft.hwt > 0 && world.t - (st.counterT || -1e9) > 600) {
@@ -605,7 +659,7 @@ function edRedTransit(world, sub, T, aw, D) {
       if (edRedFire(world, sub, esc, 1, 'counter-fire at a prosecuting escort')) { edRedEvade(world, sub, edEst(esc), true, 'after counter-fire'); return; }
     }
   }
-  if (counter && aw.estRange < 7000 && world.t - (st.counterEvadeT || -1e9) > 1500) { st.counterEvadeT = world.t; const b = aw.bearing * ED_DEG; edRedEvade(world, sub, { x: sub.x + aw.estRange * Math.sin(b), y: sub.y + aw.estRange * Math.cos(b) }, false, 'counter-detected an active sonar close aboard'); return; }
+  if (counter && aw.estRange < 7000 && world.t - (st.counterEvadeT || -1e9) > 1500) { st.counterEvadeT = world.t; const b = aw.bearing * ED_DEG; edRedEvade(world, sub, { kind: aw.kind, x: sub.x + aw.estRange * Math.sin(b), y: sub.y + aw.estRange * Math.cos(b) }, false, 'counter-detected an active sonar close aboard'); return; }
   /* area planner: a loitering boat (transit.loop) steers round its loop points in turn, the next one when within ED_LOOP_REACH_M */
   if (G.loop && G.loop.length) {
     let q = G.loop[(st.loopK || 0) % G.loop.length];
@@ -626,7 +680,7 @@ export function edRedTick(world) {
     const alarm = [...world.alarms.red.values()].filter(a => world.t - a.lastT <= 30 && Math.hypot(a.last.x - sub.x, a.last.y - sub.y) < 7000).sort((a, b) => edDist(a.last, sub) - edDist(b.last, sub))[0];
     if (alarm) {
       if (st.alarmTorp !== alarm.torpId) { st.alarmTorp = alarm.torpId; edRedEvade(world, sub, alarm.last, true, 'torpedo in the water'); }
-      else { st.sprintUntil = Math.max(st.sprintUntil, world.t + 60); edOrder(sub, st.evadeCourse, D.sprintKn, D.evadeDepthM); }
+      else { st.sprintUntil = Math.max(st.sprintUntil, world.t + 60); edOrder(sub, st.evadeCourse, D.sprintKn, st.evadeDepth ?? edRedDepths(world, sub).evade); }
       if (D.decoy && edDist(alarm.last, sub) < D.decoyRangeM) edDecoy(world, sub);
       continue;
     }
@@ -635,7 +689,7 @@ export function edRedTick(world) {
     if (st.state === 'patrol') {
       if (T.hvu || T.all.some(c => esRank(c.cls) >= 2)) { st.state = 'approach'; st.legT = world.t; edRedSay(world, sub, 'order', `begins approach on ${(T.hvu || T.all[0]).id} (${(T.hvu || T.all[0]).hint || 'unclassified'})`); }
       else {
-        if (world.t - (st.legT || -1e9) > 900) { st.legT = world.t; st.legSign = -(st.legSign || 1); edOrder(sub, sub.patrolCourse + 30 * st.legSign, D.patrolKn, D.patrolDepthM); }
+        if (world.t - (st.legT || -1e9) > 900) { st.legT = world.t; st.legSign = -(st.legSign || 1); edOrder(sub, sub.patrolCourse + 30 * st.legSign, D.patrolKn, edRedDepths(world, sub).patrol); }
         continue;
       }
     }
@@ -644,17 +698,17 @@ export function edRedTick(world) {
         if (sub.damaged || !(sub.weaponsLeft.hwt > 0)) { st.state = 'escape'; edRedSay(world, sub, 'order', `breaks off and escapes${sub.damaged ? ' (damaged)' : ' (weapons expended)'}`); }
         else if (D.reattack && T.all.length) { st.state = 'approach'; st.legT = world.t; edRedSay(world, sub, 'order', 're-attacks: returns to the approach'); }
         else { st.state = 'escape'; edRedSay(world, sub, 'order', 'no contact held after evasion; escapes'); }
-      } else { edOrder(sub, st.evadeCourse, world.t < st.sprintUntil ? D.sprintKn : D.quietKn, D.evadeDepthM); continue; }
+      } else { edOrder(sub, st.evadeCourse, world.t < st.sprintUntil ? D.sprintKn : D.quietKn, st.evadeDepth ?? edRedDepths(world, sub).evade); continue; }
     }
     if (st.state === 'escape') {
       const ref = T.all[0] ? edEst(T.all[0]) : null, c = ref ? esBearing(ref.x, ref.y, sub.x, sub.y) : sub.course;
-      edOrder(sub, c, D.quietKn + 1, D.evadeDepthM);
+      edOrder(sub, c, D.quietKn + 1, st.evadeDepth ?? edRedDepths(world, sub).evade);
       continue;
     }
     if (sub.damaged) { st.state = 'escape'; continue; }
     // approach / attack
     const tgt = T.hvu || T.all.slice().sort((a, b) => esRank(b.cls) - esRank(a.cls) || b.nMeas - a.nMeas)[0];
-    if (!tgt) { if (world.t - Math.max(...world.pictures.red.contacts.map(c => c.lastT), 0) > 1800) { st.state = 'patrol'; } edOrder(sub, sub.course, D.quietKn, D.quietDepthM); continue; }
+    if (!tgt) { if (world.t - Math.max(...world.pictures.red.contacts.map(c => c.lastT), 0) > 1800) { st.state = 'patrol'; } edOrder(sub, sub.course, D.quietKn, edRedDepths(world, sub).quiet); continue; }
     const e = edEst(tgt), el = { major: esTrackError(world, tgt) }, rng = edDist(sub, e);
     // counter-fire at a prosecuting escort that is pinging close aboard
     if (counter && D.counterFire && sub.weaponsLeft.hwt > (T.hvu ? D.reserveForHvu : 0)) {
@@ -667,7 +721,7 @@ export function edRedTick(world) {
       }
     }
     if (counter && aw.estRange < 7000 && !(T.hvu && rng < D.fireRangeM && el.major < D.fireEllipseM)) {
-      if (world.t - (st.counterEvadeT || -1e9) > 1500) { st.counterEvadeT = world.t; const b = aw.bearing * ED_DEG; edRedEvade(world, sub, { x: sub.x + aw.estRange * Math.sin(b), y: sub.y + aw.estRange * Math.cos(b) }, false, 'counter-detected an active sonar close aboard'); continue; }
+      if (world.t - (st.counterEvadeT || -1e9) > 1500) { st.counterEvadeT = world.t; const b = aw.bearing * ED_DEG; edRedEvade(world, sub, { kind: aw.kind, x: sub.x + aw.estRange * Math.sin(b), y: sub.y + aw.estRange * Math.cos(b) }, false, 'counter-detected an active sonar close aboard'); continue; }
     }
     // fire inside idealFireM, or inside fireRangeM once the range stops closing (closest point of approach) or the boat is counter-detected
     const svx0 = sub.speed * Math.sin(sub.course * ED_DEG), svy0 = sub.speed * Math.cos(sub.course * ED_DEG), closing = (e.x - sub.x) * (e.vx - svx0) + (e.y - sub.y) * (e.vy - svy0) < -0.5 * rng;
@@ -696,7 +750,7 @@ export function edRedTick(world) {
     if (sprint && !st.sprinting && world.t - (st.sprintLogT ?? -1e9) >= 900 && (st.sprintLogT = world.t)) edRedSay(world, sub, 'order', `sprints at ${D.sprintKn - 2} kn to regain attack position (target est. ${esKyd(rng)})`);
     st.sprinting = sprint;
     if (sprint) { const ix2 = edIntercept(sub.x, sub.y, (D.sprintKn - 2) * DYN_KN, e.x, e.y, e.vx, e.vy); if (ix2) course = ix2.course; }
-    edOrder(sub, course, sprint ? D.sprintKn - 2 : D.approachKn, sprint ? D.patrolDepthM : D.quietDepthM);
+    { const RD = edRedDepths(world, sub); edOrder(sub, course, sprint ? D.sprintKn - 2 : D.approachKn, sprint ? RD.patrol : RD.quiet); if (!sprint && RD.layer && !st.layerSaid) { st.layerSaid = true; edRedSay(world, sub, 'order', `goes quiet at ${RD.quiet} m for the approach (${RD.why}${Number.isFinite(RD.below) ? ', under it' : ''})`); } }
   }
 }
 /** Seeded rng helper for doctrine choices that need one (keyed by seed, label and time). */

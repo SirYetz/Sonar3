@@ -1389,3 +1389,11 @@ The user asked to keep this round to fixes and adjustments. These come back afte
 - Scenario files keep p.loadout / p.home / p.readyMin (optional, no version change). engageFromScenario: applyLoadout over EFS_LOADS, chosen home (warning if missing), readyMin → readyAtS; efsDefaultLoad exported.
 - Guide updated. Tests: tests/loadout.test.mjs (16), tools/loadout_check.mjs (browser), plus engagefromscenario/scenario/multisonar/guide/uiref/feedback87/demo.
 - Published v93: full 1797039313-b8ac, section 1797039315-8c77.
+
+## v94 — the red submarine reads the water (2026-12-12)
+- sim/engageDoctrine.js: edLayer(world) (analytic provider's layer, else sspMetrics of the scenario profile, once per run); edRedDepths(world, sub) → patrol/quiet/evade/deepest from SLD, BLG, class limit and water under the boat (30 m clear): quiet/evade at least SLD + max(30, SLD/2); patrol kept unless within 15 m of the layer; no room under the layer → low near the seabed; no layer → fixed. edRedEvadeDepth puts the layer between boat and sensor (dip/buoy threat: 150 m under the dome or up into the layer). Approach logs "goes quiet at N m … (layer at X m, under it)" once; evade log says up/down to N m and why.
+- ENG_RED_DOCTRINE.useLayer (true); red Approach rule shows "Read the water {useLayer}"; Evasion text updated. Awareness kind passed into evade.
+- Demos: convoy, datum, twoSubs unchanged; barrier 10 → 17 with a new story (scan of 1–30: blue FULL stories at 2, 7, 11, 17, 18, 20).
+- Guide: "How the red submarine uses the water". Tests: tests/redlayer.test.mjs (15), all engage* tests, planner tests, engage_check, demo_check, uiref pass.
+- Not yet: the blue side doesn't choose VDS/towed depth from the layer automatically; imported gridded water uses the base profile for the layer.
+- Published v94: full 1797040773-2da5, section 1797040775-3b61.
