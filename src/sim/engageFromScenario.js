@@ -6,6 +6,7 @@
 // (shown in the Engagement briefing).
 import { PLATFORM_CLASSES, DYN_KN } from './dynamics.js';
 import { OCEAN_PRESETS } from '../physics/presets.js';
+import { unitSonars, sonarName } from './sensors.js';
 import { engValidateScenario, ENG_NM } from './engageScenarios.js';
 
 // Sonar preset of a unit -> engagement sensor (ENG_SENSORS key). A warship always also has its hull sonar (as the built-in escorts do).
@@ -86,9 +87,19 @@ export function efsScenarioFromState(state, opts = {}) {
     if (!p.cls) warnings.push(`${nm}: no class set; treated as a generic ${PLATFORM_CLASSES[cls].label.replace(/ \(generic\)/, '').toLowerCase()}`);
     const L = EFS_LOADS[cls] || { weapons: {}, decoys: 0 }, course = Number.isFinite(p.order && p.order.course) ? p.order.course : p.course, speedMs = Number.isFinite(p.order && p.order.speed) ? p.order.speed : p.speed;
     const d = { id: p.id, name: String(nm).slice(0, 32), side: p.side, cls, x: p.x, y: p.y, course: efsNorm(course || 0), speedKn: Math.round(efsKn(speedMs) * 10) / 10, weapons: { ...L.weapons }, decoys: L.decoys, sensors: [] };
-    const pre = p.sonar && p.sonar.preset, s0 = pre ? EFS_SENSOR_OF_PRESET[pre] : undefined;
+    /* v92: every sonar the unit carries (unitSonars), not only the one in use; a towed array or VDS keeps the depth and frequency set on the unit */
+    const SN = unitSonars(p), own = {};
     if (p.kind === 'surface') {
-      if (cls !== 'merchant') { d.sensors.push('hull'); if (s0 && s0 !== 'hull' && s0 !== 'dip' && s0 !== 'subBow') d.sensors.push(s0); if (pre && !(pre in EFS_SENSOR_OF_PRESET) ) warnings.push(`${nm}: sonar "${pre}" has no engagement sensor; hull sonar only`); }
+      if (cls !== 'merchant') {
+        d.sensors.push('hull');
+        for (const sn of SN) {
+          const k = EFS_SENSOR_OF_PRESET[sn.preset];
+          if (!(sn.preset in EFS_SENSOR_OF_PRESET)) { warnings.push(`${nm}: sonar "${sonarName(sn)}" has no engagement sensor; left out`); continue; }
+          if (!k || k === 'dip' || k === 'subBow') continue;
+          if (!d.sensors.includes(k)) d.sensors.push(k);
+          if (k === 'towed' || k === 'vds') own[k] = { depthM: Math.round(sn.depth), freqHz: Math.round(sn.f) };
+        }
+      }
       else if (p.sonar) warnings.push(`${nm}: a merchant carries no sonar in engagements`);
       if (L.radiatedDB) { d.radiatedDB = L.radiatedDB; d.radiatedRefKn = L.radiatedRefKn; }
       d.role = hvuSrc && p.id === hvuSrc.id ? 'hvu' : 'escort';
@@ -103,8 +114,10 @@ export function efsScenarioFromState(state, opts = {}) {
       /* v67: the search and attack unit the Planner chose (a prosecution's lead/support role, or a custom plan's prosecute task) forms first */
       const sauRole = p.prosecutePlan && (p.prosecutePlan.role === 'lead' || p.prosecutePlan.role === 'support') ? p.prosecutePlan.role : p.customTask && p.customTask.kind === 'prosecute' ? (p.customTask.role === 'support' ? 'support' : 'lead') : null;
       if (sauRole && cls !== 'merchant') d.plan = { ...(d.plan || { sensors: {} }), sau: sauRole };
+      if (Object.keys(own).length) d.plan = { active: false, noActive: false, ...(d.plan || {}), sensors: { ...own, ...((d.plan && d.plan.sensors) || {}) } };
     } else if (p.kind === 'submarine') {
-      d.role = 'sub'; d.depthM = Math.max(20, Math.round(p.z || 100)); d.sensors = ['subBow', 'subFlank', 'intercept']; d.radiatedDB = L.radiatedDB; d.tsDB = L.tsDB; d.placed = true;
+      d.role = 'sub'; d.depthM = Math.max(20, Math.round(p.z || 100)); d.sensors = ['subBow', 'subFlank', 'intercept'];
+      { const tw = SN.find(sn => sn.preset === 'towed'); if (tw) { d.sensors.splice(2, 0, 'towed'); d.plan = { active: false, noActive: false, sensors: { towed: { depthM: Math.round(tw.depth), freqHz: Math.round(tw.f) } } }; } } d.radiatedDB = L.radiatedDB; d.tsDB = L.tsDB; d.placed = true;
       if (Array.isArray(p.waypoints) && p.waypoints.length) warnings.push(`${nm}: red submarines follow the red doctrine, not waypoints`);
       const T = TH ? TH[kRed++] : null;
       if (T) { const g = efsThreatGoal(T, p); if (g) d.transit = g; warnings.push(`${nm}: plays Planner threat ${kRed}, ${T.kind === 'area' ? (T.behaviour === 'transit' ? 'transits through ' : 'loiters in ') : ''}${EFS_THREAT_WORDS[T.kind] || 'red doctrine'}`); }

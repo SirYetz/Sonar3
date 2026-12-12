@@ -9,7 +9,7 @@ import { validityWarnings, modelLimitMask, limitSpansAt } from '../physics/valid
 import { reciprocityCheck } from '../physics/reciprocity.js';
 import { TARGET_PRESETS, SONAR_PRESETS, OCEAN_PRESETS } from '../physics/presets.js';
 import { DEFAULT_AREA, DEFAULT_PLATFORMS, DEFAULT_ROLES, pairRangeBearing, terrainDepth, terrainIsLand } from '../sim/area.js';
-import { resolveRoles, sonarFromPreset, SENSOR_PRESET_FOR_KIND } from '../sim/sensors.js';
+import { resolveRoles, sonarFromPreset, SENSOR_PRESET_FOR_KIND, unitSonars, sonarSelOf, useUnitSonar, sonarName } from '../sim/sensors.js';
 import { radialBathy, radialWater } from '../sim/radial.js';
 import { terrainKey } from '../sim/terraingrid.js';
 import { activeOceanGrid, ogStats } from '../sim/oceangrid.js';
@@ -434,6 +434,7 @@ const plan = (APP_FULL ? createPlanView : sstPlanStub)({ state, $, makeConfig, m
 function setRole(kind, id) {
   const P = state.platforms; let txt = '';
   if (kind === 'sensor') { const u = P.find(p => p.id === id); if (!u) return; if (!u.sonar) { u.sonar = sonarFromPreset(SENSOR_PRESET_FOR_KIND[u.kind]); txt = ` It was given a default ${u.kind === 'helicopter' ? 'dipping sonar' : 'sonar'}; edit it in the Units tab or the Sonar group.`; } state.sensorId = u.id; if (state.targetId === u.id) state.targetId = null; txt = `Sensor unit: ${u.name}.` + txt; }
+  else if (kind === 'sonar') { const u = secSensor(); if (!u || unitSonars(u).length < 2) return; useUnitSonar(u, +id); state.sonar = u.sonar; sfxClamp = null; txt = `${u.name} now uses its ${sonarName(u.sonar)} in the Section and the Sonar group.`; }
   else if (kind === 'target') { state.targetId = id && id !== state.sensorId && P.some(p => p.id === id) ? id : null; const t = secTarget(); if (t && t.kind === 'submarine') state.target.depth = Math.max(1, Math.round(t.z)); if (t) state._secBearing = null; txt = t ? `Target unit: ${t.name}.` : 'No target unit: the Section uses a chosen bearing.'; }
   if (kind !== 'targetDepth') { const notes = aliasSonar(); if (notes.length) txt = (txt ? txt + ' ' : '') + notes.join('; ') + '.'; }
   cache = {}; sweep = null; syncBounds(); syncBanner(); controls.refresh(); plan.roleUI();
@@ -465,7 +466,11 @@ function syncBanner() {
   $('secBannerText').innerHTML = `<b>Sensor</b> ${appEsc(o.name)} (${appEsc((SONAR_PRESETS[state.sonar.preset] || { label: state.sonar.preset }).label)}, ${Math.round(state.sonar.depth)} m) · <b>looking</b> ${Math.round(secBearing())}° true${fixed ? ' (chosen bearing)' : tg ? ' toward <b>target</b> ' + appEsc(tg.name) : ''}. Change either in Scenario &gt; Units, or right-click a unit on the map. The terrain is the map terrain${nciSeabedLabel(state) ? ' (' + appEsc(nciSeabedLabel(state).replace(/^Seabed: g/, 'g')) + ')' : ''}${nciOceanLabel(state) ? `. <b>${appEsc(nciOceanLabel(state))}</b>` : ''}${nf ? `; the water follows the ${nf} front${nf > 1 ? 's/eddies' : '/eddy'} on the map (Scenario, Ocean tab)` : ''}.`;
   if (!APP_FULL) { $('secBannerText').innerHTML = $('secBannerText').innerHTML.replace('Change either in Scenario &gt; Units, or right-click a unit on the map.', 'Change either in Sensor and target (left).').replace(/ on the map \(Scenario, Ocean tab\)/, ' (from the scenario file)'); $('secToPlan').hidden = true; }
   $('secBack').hidden = !fixed || !tg; $('secBack').textContent = tg ? `Look toward ${tg.name} again` : 'Follow the target again';
-  const so = $('sonarOwner'); if (so) so.innerHTML = `The sonar of the <b>sensor unit, ${appEsc(o.name)}</b>. Every unit has its own sonar: choose the sensor unit in ${APP_FULL ? 'Scenario &gt; Units' : 'Sensor and target'}.`;
+  const so = $('sonarOwner'), L = unitSonars(o);
+  if (so) so.innerHTML = `The sonar of the <b>sensor unit, ${appEsc(o.name)}</b>${L.length > 1 ? `, which carries ${L.length}: choose which one below` : ''}. Every unit has its own sonar${APP_FULL ? 's' : ''}: choose the sensor unit in ${APP_FULL ? 'Scenario &gt; Units' : 'Sensor and target'}.`;
+  /* v92: a unit with several sonars (hull and towed array, say): the one the Section uses */
+  const row = $('secSonarRow'), sel = $('secSonarSel');
+  if (row && sel) { row.hidden = L.length < 2; const sig = L.map(sonarName).join('\u0001'); if (sel.dataset.sig !== sig) { sel.innerHTML = L.map((x, i) => `<option value="${i}">${appEsc(sonarName(x))}</option>`).join(''); sel.dataset.sig = sig; } sel.value = String(sonarSelOf(o)); }
 }
 const appEsc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const VIEW_HINTS = { ocean: 'Ocean data: look into an ocean file: fields by depth and time, the water column at any point, ship and submarine for a section.', section: 'Section: range-depth view of what the sensor unit\'s sonar hears toward the target unit.', scenario: 'Scenario: build the situation: units, sensors, ocean, coverage. Right-click a unit for more.', planner: 'Planner: let the solver propose plans for your forces, then apply one to the scenario.', engage: 'Engagement: watch a living engagement play out.' };
@@ -1377,7 +1382,9 @@ function init() {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => result && render());
   $('hover').textContent = hoverText(null);
   setupScenarioPanel(syncTabs, syncSide);
-  { const b = $('c_sonar_preset'), body = b && b.closest('.secbody'); if (body) { const d = document.createElement('div'); d.id = 'sonarOwner'; d.className = 'hint'; body.prepend(d); } }
+  { const b = $('c_sonar_preset'), body = b && b.closest('.secbody'); if (body) { const d = document.createElement('div'); d.id = 'sonarOwner'; d.className = 'hint'; body.prepend(d);
+    const r = document.createElement('label'); r.id = 'secSonarRow'; r.hidden = true; r.title = 'This unit carries more than one sonar: the Section, the Sonar group and the coverage of the unit in use follow this choice. Add or remove sonars in Scenario > Units.';
+    r.innerHTML = '<span>Sonar in use</span> <select id="secSonarSel" aria-label="Sonar of the sensor unit in use"></select>'; d.after(r); $('secSonarSel').addEventListener('change', e => setRole('sonar', e.target.value)); } }
   setupFreqBox();
   syncBanner(); if ($('viewHint')) $('viewHint').textContent = VIEW_HINTS.section;
   recompute();

@@ -1373,3 +1373,12 @@ The user asked to keep this round to fixes and adjustments. These come back afte
 - castimport.js: "Check the text…" button → report panel, Copy report (no values), Copy full report, Save full report (cast-check.txt). Guide article and docs/JJVV.md updated.
 - Tests: jjvv.test 29/29, ssp.test clean, castimport_check all pass (both builds), guide.test 136/136, uiref_check pass.
 - Published v91: full 1797037607-d625, section 1797037609-23b8.
+
+## v92 — several sonars per unit (2026-12-12)
+- sim/sensors.js: p.sonars (2..4) + p.sonarSel, p.sonar = the one in use (authoritative; unitSonars() rebuilds the list around it, so JSON copies stay right). useUnitSonar / addUnitSonar / removeUnitSonar / syncUnitSonars / sonarName; cleanSonar keeps an optional name. sensorList now has one entry per sonar (in-use keeps the unit id, others 'unit:2'…), with unitId / sonarIndex; pairList carries each pair's sonar.
+- Scenario > Units: Sonars list, Add sonar (towed array first for ships/subs), Remove, Use in Section, Type + Name. Editing a sonar not in use leaves the Section alone.
+- Section (both builds): "Sonar in use" selector in the Sonar group when the sensor unit has more than one (setRole 'sonar').
+- Coverage combines every sonar (1 - prod(1-Pi)); detection log has a pair per sonar (uses the pair's own sonar). Scenario files: optional sonars/sonarSel, no version change; bad list ignored with a warning.
+- Play it out (engageFromScenario): every sonar maps to a sensor; towed/VDS carry the unit's depth and frequency through plan.sensors; a submarine with a towed array gets 'towed'.
+- Guide updated. Tests: tests/multisonar.test.mjs (24), tools/multisonar_check.mjs (browser, both builds), sensors/scenario/engagefromscenario/guide tests, uiref, feedback87, review, demo, castimport checks pass.
+- Published v92: full 1797038851-5ba9, section 1797038853-daa3.

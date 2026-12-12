@@ -486,9 +486,10 @@ button.linkBtn { background:none; border:0; color:var(--accent); text-decoration
         <div class="ppRow"><button type="button" id="pfWp" aria-pressed="false" title="Click the map to add waypoints for the selected unit; it steers through them in order">Add waypoints</button><button type="button" id="pfWpUndo" title="Remove the last waypoint">Undo waypoint</button><button type="button" id="pfWpClear" title="Remove all waypoints of the selected unit">Clear waypoints</button></div>
       </div>
       <div id="planSensor" hidden>
-        <div class="ppRow"><label class="ppList"><b>Sonar of this unit</b> <select id="psPreset"></select></label></div>
+        <div class="ppRow" id="psListRow"><label class="ppList" title="A unit can carry up to four sonars (hull and towed array, say). Each detects on its own; the one in use is the one the Section shows"><b>Sonars</b> <select id="psList" aria-label="Sonars of this unit"></select></label><button type="button" id="psAdd" title="Add another sonar to this unit (up to four)">Add sonar</button><button type="button" id="psDel" title="Remove the sonar shown below">Remove</button><button type="button" id="psUse" title="Make the sonar shown below the one in use: the Section, the Sonar group and right-click Show section use it">Use in Section</button></div>
+        <div class="ppRow"><label class="ppList"><b>Type</b> <select id="psPreset"></select></label><label class="ppList">Name <input type="text" id="psName" maxlength="32" style="width:120px" placeholder="(type name)" aria-label="Sonar name"></label></div>
         <div class="ppGrid"><label>Depth <span class="ofin"><input type="number" id="psDepth"> m</span></label><label>Frequency <span class="ofin"><input type="number" id="psF"> Hz</span></label><label>Bandwidth <span class="ofin"><input type="number" id="psB"> Hz</span></label><label>Directivity <span class="ofin"><input type="number" id="psDI"> dB</span></label><label>Source level <span class="ofin"><input type="number" id="psSL"> dB</span></label><label>Vertical beam <span class="ofin"><input type="number" id="psBeamV"> °</span></label><label>Tilt (+ down) <span class="ofin"><input type="number" id="psTilt"> °</span></label></div>
-        <div class="hint">Source level 0 = passive only.</div>
+        <div class="hint" id="psHint">Source level 0 = passive only.</div>
       </div>
       <div id="pfNote" class="hint" style="min-height:2.8em;margin:0 2px"></div>
           </div>

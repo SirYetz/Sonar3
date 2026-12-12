@@ -18,7 +18,7 @@ import { runLab, summariseRuns, defaultLab, LAB_LIMITS, SWEEP_PARAMS, sweepValue
 import { deployDecoy, decoyActive, evasionOrder, cleanDecoy, DECOY_DEFAULTS } from '../sim/countermeasure.js';
 import { layPattern, BUOY_PATTERNS, MAX_BUOYS } from '../sim/buoys.js';
 import { BFD_PURPOSES, bfdLookup, bfdRanges, bfdRuleSpacing, bfdSweep, bfdDropPlan, bfdDropWords, bfdGeoFromBox, bfdGeoAbout, bfdLayout } from '../sim/buoyfield.js';
-import { pairList, sensorList, sonarFromPreset, cleanSonar, SONAR_LIMITS, userSide, SENSOR_PRESET_FOR_KIND } from '../sim/sensors.js';
+import { pairList, sensorList, sonarFromPreset, cleanSonar, SONAR_LIMITS, userSide, SENSOR_PRESET_FOR_KIND, unitSonars, sonarSelOf, useUnitSonar, addUnitSonar, removeUnitSonar, sonarName, syncUnitSonars, UNIT_MAX_SONARS } from '../sim/sensors.js';
 import { contactList } from '../sim/detlog.js';
 import { SONAR_PRESETS } from '../physics/presets.js';
 import { planField } from '../sim/planfield.js';
@@ -81,7 +81,7 @@ export function createPlanView({ state, $, makeConfig, makePd, cssv, onStatus, o
   const fullRect = L => toPx(L, -L.half, L.half);
   const COVER_RGB = [[214, 64, 64, 150], [238, 196, 40, 170], [52, 168, 84, 170], [20, 20, 20, 150]], COVER_NAME = ['Not detectable', 'Possible', 'Probable'];
   const covParams = () => { const g = id => +$(id).value, lo = Math.min(97, Math.max(1, g('cvLo') || 10)) / 100, hi = Math.min(99, Math.max(lo * 100 + 1, g('cvHi') || 50)) / 100; return { mode: $('cvMode').value, lo, hi }; };
-  const coverSensors = (plats = state.platforms) => sensorList(plats, state.sensorId).filter(s => s.id === state.sensorId || s.platform.side === userSide(plats, state.sensorId));
+  const coverSensors = (plats = state.platforms) => sensorList(plats, state.sensorId).filter(s => s.unitId === state.sensorId || s.platform.side === userSide(plats, state.sensorId));
   const coverSig = () => JSON.stringify([envHash(fanCfg()), terrainKey(state.area.terrain), state.area.sizeM, { ...state.target, marker: null }, state.noise, state.det, state.reverb, state.view.rmax, covParams().mode, +$('cvSpan').value, coverSensors().map(s => [s.id, Math.round(s.platform.x), Math.round(s.platform.y), s.sonar])]);
   function coverImage() {
     const R = P.cov.res; if (!R) return null; const n = R.n, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), im = g.createImageData(n, n);
@@ -437,7 +437,7 @@ export function createPlanView({ state, $, makeConfig, makePd, cssv, onStatus, o
   function queueSample() {
     const c = C(); if (state._det === undefined || state._det === null) { state._det = []; P.recQ = []; }
     if (P.recQ.length >= REC_QMAX) { P.recDropped = (P.recDropped || 0) + 1; return; }
-    const o = own(); P.recQ.push({ t: c.t, ox: o.x, oy: o.y, cs: pairs().map(k => { const p = state.platforms[k.contactIndex], sp = state.platforms[k.sensorIndex], sn = sp.sonar; return { id: k.id, sx: sp.x, sy: sp.y, sonar: { ...sn }, x: p.x, y: p.y, z: depthOf(p), sp: { course: sp.course, speed: sp.speed, cls: sp.cls, z: sp.z }, cp: { course: p.course, speed: p.speed, cls: p.cls, z: depthOf(p) } }; }), sig: detSig() }); c.recNext = c.t + REC_EVERY; processQueue();
+    const o = own(); P.recQ.push({ t: c.t, ox: o.x, oy: o.y, cs: pairs().map(k => { const p = state.platforms[k.contactIndex], sp = state.platforms[k.sensorIndex], sn = k.sonar || sp.sonar; return { id: k.id, sx: sp.x, sy: sp.y, sonar: { ...sn }, x: p.x, y: p.y, z: depthOf(p), sp: { course: sp.course, speed: sp.speed, cls: sp.cls, z: sp.z }, cp: { course: p.course, speed: p.speed, cls: p.cls, z: depthOf(p) } }; }), sig: detSig() }); c.recNext = c.t + REC_EVERY; processQueue();
   }
   async function processQueue() {
     if (P.recBusy) return; P.recBusy = true; let again = false;
@@ -755,12 +755,19 @@ export function createPlanView({ state, $, makeConfig, makePd, cssv, onStatus, o
       rt.innerHTML = '<option value="">None: a chosen bearing</option>' + L.filter(p => p.id !== state.sensorId).map(p => `<option value="${htmlEsc(p.id)}">${htmlEsc(p.name)}</option>`).join(''); rs.dataset.sig = sig; }
     rs.value = state.sensorId || ''; rt.value = state.targetId || '';
   }
+  // v92: the sonar shown in the editor (P.sonEdit, an index into unitSonars) is not necessarily the one in use (sonarSelOf)
+  const edSonar = p => { const L = unitSonars(p); if (!L.length) return null; if (!(P.sonEditOf === p.id && P.sonEdit < L.length)) { P.sonEditOf = p.id; P.sonEdit = sonarSelOf(p); } return L[P.sonEdit]; };
   function syncSensorUI() {
     const p = state.platforms[P.sel], own0 = p.id === state.sensorId, is = !!p.sonar;
     $('pfIsSensor').checked = is; $('pfIsSensor').disabled = own0; $('pfIsSensor').title = own0 ? 'This is the sensor unit: choose another sensor unit before removing its sonar' : '';
     $('planSensor').hidden = !is; if (!is) return;
-    $('psPreset').value = SONAR_PRESETS[p.sonar.preset] ? p.sonar.preset : '';
-    for (const [id, k] of SF) if (document.activeElement !== $(id)) $(id).value = Math.round(p.sonar[k] * 10) / 10;
+    const L = unitSonars(p), sn = edSonar(p), inUse = sonarSelOf(p), sig = p.id + '|' + inUse + '|' + L.map(sonarName).join('\u0001'), ls = $('psList');
+    if (ls.dataset.sig !== sig) { ls.innerHTML = L.map((x, i) => `<option value="${i}">${i + 1} ${esc(sonarName(x))}${L.length > 1 && i === inUse ? ' (in use)' : ''}</option>`).join(''); ls.dataset.sig = sig; }
+    ls.value = String(P.sonEdit); $('psAdd').disabled = L.length >= UNIT_MAX_SONARS; $('psDel').hidden = L.length < 2; $('psUse').hidden = L.length < 2; $('psUse').disabled = P.sonEdit === inUse;
+    $('psPreset').value = SONAR_PRESETS[sn.preset] ? sn.preset : '';
+    if (document.activeElement !== $('psName')) { $('psName').value = sn.name || ''; $('psName').placeholder = SONAR_PRESETS[sn.preset] ? SONAR_PRESETS[sn.preset].label : 'name'; }
+    for (const [id, k] of SF) if (document.activeElement !== $(id)) $(id).value = Math.round(sn[k] * 10) / 10;
+    $('psHint').textContent = 'Source level 0 = passive only.' + (L.length > 1 ? ` Each sonar detects on its own: the coverage map and the detection log count all ${L.length}; the Section shows the one in use${own0 ? '' : ' when this unit is the sensor unit'}. A towed array or dipping sonar sets its own depth here.` : '');
   }
   // ---------- sonobuoy field design (v75, sim/buoyfield.js): spacing, number, depth and drop plan from the physics ----------
   // One buoy's draft radial fan at the field centre (same chain as the coverage map), moved to every buoy position; each candidate depth is compared.
@@ -862,11 +869,18 @@ export function createPlanView({ state, $, makeConfig, makePd, cssv, onStatus, o
   }
   function setupSensor(lock) {
     $('psPreset').innerHTML = Object.entries(SONAR_PRESETS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
-    $('pfIsSensor').addEventListener('change', e => { const p = state.platforms[P.sel]; if (p.id === state.sensorId || lock()) { syncSensorUI(); return; } if (e.target.checked) p.sonar = sonarFromPreset(DEFAULT_SENSOR[p.kind]); else delete p.sonar; syncClockUI(); draw(); drawDet(); });
+    $('pfIsSensor').addEventListener('change', e => { const p = state.platforms[P.sel]; if (p.id === state.sensorId || lock()) { syncSensorUI(); return; } if (e.target.checked) p.sonar = sonarFromPreset(DEFAULT_SENSOR[p.kind]); else delete p.sonar; syncUnitSonars(p); syncClockUI(); draw(); drawDet(); });
+    /* v92: several sonars per unit */
+    $('psList').addEventListener('change', e => { const p = state.platforms[P.sel]; P.sonEditOf = p.id; P.sonEdit = +e.target.value; syncSensorUI(); });
+    $('psAdd').addEventListener('click', () => { const p = state.platforms[P.sel]; if (!p.sonar || lock()) return; const k = addUnitSonar(p, p.kind === 'surface' || p.kind === 'submarine' ? 'towed' : DEFAULT_SENSOR[p.kind]); if (k < 0) return; P.sonEditOf = p.id; P.sonEdit = k; sonarEdited(p); syncSensorUI(); syncClockUI(); draw(); drawDet(); onStatus(`${p.name} now carries ${unitSonars(p).length} sonars. The new one is shown below; set its type and depth.`, false); });
+    $('psDel').addEventListener('click', () => { const p = state.platforms[P.sel], i = P.sonEdit, wasUse = i === sonarSelOf(p), nm = sonarName(unitSonars(p)[i]); if (lock() || !removeUnitSonar(p, i)) return; P.sonEdit = sonarSelOf(p); if (wasUse && p.id === state.sensorId && onRoles) onRoles('sensor', p.id); else sonarEdited(p); syncSensorUI(); syncClockUI(); draw(); drawDet(); onStatus(`Removed the ${nm} from ${p.name}.`, false); });
+    $('psUse').addEventListener('click', () => { const p = state.platforms[P.sel], i = P.sonEdit; if (p.id === state.sensorId && onRoles) onRoles('sonar', i); else useUnitSonar(p, i); syncSensorUI(); draw(); });
+    $('psName').addEventListener('input', e => { const p = state.platforms[P.sel], sn = edSonar(p); if (!sn) return; const v = e.target.value.trim().slice(0, 32); if (v) sn.name = v; else delete sn.name; syncSensorUI(); syncClockUI(); sonarEdited(p); });
     /* the sensor unit's sonar object IS the live Section sonar (app.js keeps them as one object), so it is edited in place, never replaced */
     const sonarEdited = p => { if (p.id === state.sensorId && onSonarEdited) onSonarEdited(); };
-    $('psPreset').addEventListener('change', e => { const p = state.platforms[P.sel]; if (!p.sonar || lock()) { syncSensorUI(); return; } Object.assign(p.sonar, sonarFromPreset(e.target.value)); syncSensorUI(); sonarEdited(p); draw(); drawDet(); });
-    for (const [id, k] of SF) $(id).addEventListener('input', e => { const p = state.platforms[P.sel]; if (!p.sonar || e.target.value === '' || !Number.isFinite(+e.target.value)) return; if (lock()) { syncSensorUI(); return; } p.sonar[k] = Math.min(SONAR_LIMITS[k][1], Math.max(SONAR_LIMITS[k][0], +e.target.value)); sonarEdited(p); drawDet(); });
+    const edInUse = p => P.sonEdit === sonarSelOf(p);
+    $('psPreset').addEventListener('change', e => { const p = state.platforms[P.sel], sn = p.sonar && edSonar(p); if (!sn || lock()) { syncSensorUI(); return; } const nm = sn.name; Object.assign(sn, sonarFromPreset(e.target.value)); if (nm) sn.name = nm; syncSensorUI(); if (edInUse(p)) sonarEdited(p); draw(); drawDet(); });
+    for (const [id, k] of SF) $(id).addEventListener('input', e => { const p = state.platforms[P.sel], sn = p.sonar && edSonar(p); if (!sn || e.target.value === '' || !Number.isFinite(+e.target.value)) return; if (lock()) { syncSensorUI(); return; } sn[k] = Math.min(SONAR_LIMITS[k][1], Math.max(SONAR_LIMITS[k][0], +e.target.value)); if (edInUse(p)) sonarEdited(p); drawDet(); });
   }
   function setupPlat() {
     const lock = () => { if (C().t > 0) { onStatus('Press Reset time before adding, removing or routing platforms.', false); return true; } return false; };

@@ -11,16 +11,64 @@ export function sonarFromPreset(key) {
 export function cleanSonar(s) {
   if (!s || typeof s !== 'object') return null; const d = sonarFromPreset(s.preset), out = { preset: SONAR_PRESETS[s.preset] ? s.preset : d.preset };
   for (const k of Object.keys(SONAR_LIMITS)) out[k] = Number.isFinite(s[k]) ? clamp(s[k], SONAR_LIMITS[k]) : d[k];
+  if (typeof s.name === 'string' && s.name.trim()) out.name = s.name.trim().slice(0, 32);
   return out;
 }
+// ---------- several sonars per unit (v92) ----------
+// A unit may carry up to UNIT_MAX_SONARS sonars (hull and towed array, say): p.sonars is the list and p.sonarSel the one IN USE, which is also p.sonar
+// (the same object). p.sonar stays the authoritative copy of the one in use (the Section edits it in place, and a JSON copy may separate the two), so
+// every reader goes through unitSonars(p). A unit with one sonar needs no list (p.sonars may be absent); a unit with none has neither.
+export const UNIT_MAX_SONARS = 4;
+/** The unit's sonars, the one in use being p.sonar itself: [] when it has none. */
+export function unitSonars(p) {
+  if (!p || !p.sonar || typeof p.sonar !== 'object') return [];
+  if (!Array.isArray(p.sonars) || p.sonars.length < 2) return [p.sonar];
+  const k = sonarSelOf(p); return p.sonars.map((s, i) => (i === k ? p.sonar : s));
+}
+export const sonarSelOf = p => (Array.isArray(p.sonars) && p.sonars.length > 1 && Number.isInteger(p.sonarSel) ? Math.min(p.sonars.length - 1, Math.max(0, p.sonarSel)) : 0);
+/** Make p.sonars / p.sonarSel / p.sonar consistent (p.sonar wins for the one in use); a one-sonar unit drops the list. Mutates and returns p. */
+export function syncUnitSonars(p) {
+  if (!p.sonar || typeof p.sonar !== 'object') { delete p.sonars; delete p.sonarSel; return p; }
+  const L = unitSonars(p);
+  if (L.length < 2) { delete p.sonars; delete p.sonarSel; return p; }
+  p.sonarSel = sonarSelOf(p); p.sonars = L; return p;
+}
+/** Use sonar i of the unit (the Section, coverage of the unit in use and the left Sonar group follow it). Returns the sonar now in use. */
+export function useUnitSonar(p, i) {
+  const L = unitSonars(p); if (!L.length) return null;
+  const k = Math.min(L.length - 1, Math.max(0, i | 0));
+  if (L.length > 1) { p.sonars = L; p.sonarSel = k; }
+  p.sonar = L[k]; return p.sonar;
+}
+/** Add a sonar (from a preset) to the unit, up to UNIT_MAX_SONARS; it is not put in use. Returns its index, or -1. */
+export function addUnitSonar(p, preset) {
+  const L = unitSonars(p); if (!L.length) { p.sonar = sonarFromPreset(preset); return 0; }
+  if (L.length >= UNIT_MAX_SONARS) return -1;
+  const sel = sonarSelOf(p); p.sonars = [...L, sonarFromPreset(preset)]; p.sonarSel = sel; return p.sonars.length - 1;
+}
+/** Remove sonar i (never the last one: untick Has sonar for that). The one in use moves to the first when it was removed. Returns true when removed. */
+export function removeUnitSonar(p, i) {
+  const L = unitSonars(p); if (L.length < 2 || i < 0 || i >= L.length) return false;
+  const sel = sonarSelOf(p), rest = L.filter((_, j) => j !== i), nsel = i === sel ? 0 : sel > i ? sel - 1 : sel;
+  p.sonar = rest[nsel]; if (rest.length > 1) { p.sonars = rest; p.sonarSel = nsel; } else { delete p.sonars; delete p.sonarSel; }
+  return true;
+}
+/** Display name of a sonar: its own name, else the preset label. */
+export function sonarName(s) { return (s && s.name) || (s && SONAR_PRESETS[s.preset] ? SONAR_PRESETS[s.preset].label : (s && s.preset) || 'sonar'); }
 // Every unit owns its sonar (a `sonar` object); none is special. The Section view and the coverage overlay use the SENSOR UNIT (state.sensorId) and
 // look toward the TARGET UNIT (state.targetId, or a chosen bearing when it is null): see resolveRoles.
 // Default sonar preset for a unit of each kind when it is made a sensor.
 export const SENSOR_PRESET_FOR_KIND = { surface: 'hullLF', submarine: 'subBow', helicopter: 'dipping', fixedwing: 'buoy', buoy: 'buoy' };
-// [{id, name, index, platform, sonar}]: every unit that carries a sonar, the sensor unit (sensorId) first, the rest in list order.
+// [{id, unitId, name, index, platform, sonar, sonarIndex}]: every SONAR of every unit that carries one, the sensor unit (sensorId) first, the rest in list
+// order. The sonar in use keeps the unit's id (so one-sonar scenarios are exactly as before); a unit's other sonars get id 'unit:2', 'unit:3' (list
+// position + 1) and the sonar's name after the unit's. Coverage maps combine all of them (P = 1 - prod(1 - Pi)) and the detection log has a pair each.
 export function sensorList(platforms, sensorId = null) {
-  const all = platforms.map((p, i) => ({ p, i })).filter(({ p }) => p.sonar && typeof p.sonar === 'object').map(({ p, i }) => ({ id: p.id, name: p.name, index: i, platform: p, sonar: p.sonar }));
-  const k = all.findIndex(s => s.id === sensorId); if (k > 0) all.unshift(...all.splice(k, 1));
+  const all = [];
+  platforms.forEach((p, i) => {
+    const L = unitSonars(p), sel = sonarSelOf(p), many = L.length > 1;
+    L.forEach((sn, k) => all.push({ id: k === sel ? p.id : `${p.id}:${k + 1}`, unitId: p.id, name: many ? `${p.name} ${sonarName(sn)}` : p.name, index: i, platform: p, sonar: sn, sonarIndex: k, inUse: k === sel }));
+  });
+  const first = all.filter(s => s.unitId === sensorId); if (first.length) { const rest = all.filter(s => s.unitId !== sensorId); return [...first.sort((a, b) => b.inUse - a.inUse), ...rest]; }
   return all;
 }
 // Contacts of one sensor: the target unit (targetId) whatever its side, plus every other-side surface ship or submarine; never the sensor itself.
@@ -31,7 +79,7 @@ export function contactsOf(platforms, sensor, targetId = null) {
 // All sensor-contact pairs: [{id: 'sensorId>contactId', name, sensorId, sensorIndex, contactId, contactIndex}]. With one sensor the name is just the contact's.
 export function pairList(platforms, sensorId = null, targetId = null) {
   const ss = sensorList(platforms, sensorId), out = [];
-  for (const s of ss) for (const c of contactsOf(platforms, s, targetId)) out.push({ id: s.id + '>' + c.id, name: ss.length > 1 ? `${s.name} > ${c.name}` : c.name, sensorId: s.id, sensorIndex: s.index, contactId: c.id, contactIndex: c.index });
+  for (const s of ss) for (const c of contactsOf(platforms, s, targetId)) out.push({ id: s.id + '>' + c.id, name: ss.length > 1 ? `${s.name} > ${c.name}` : c.name, sensorId: s.id, unitId: s.unitId, sensorIndex: s.index, sonar: s.sonar, sonarIndex: s.sonarIndex, contactId: c.id, contactIndex: c.index });
   return out;
 }
 // The side the user plays: the sensor unit's side, blue when that unit is neutral or missing.

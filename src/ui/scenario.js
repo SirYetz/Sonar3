@@ -1,4 +1,4 @@
-import { cleanSonar, resolveRoles } from '../sim/sensors.js';
+import { cleanSonar, resolveRoles, syncUnitSonars, UNIT_MAX_SONARS } from '../sim/sensors.js';
 // Scenario files: versioned JSON snapshot of everything the user can set. DOM-free so it is testable in Node.
 import { cleanLab } from '../sim/labrun.js';
 import { cleanPlatformDynamics } from '../sim/dynamics.js';
@@ -94,10 +94,15 @@ export function parseScenario(text, defaults) {
     /* v<=8 files: platform 0 was the own ship (its sonar was the 'sonar' section, a sonar object on it was ignored) and platform 1 the primary contact */
     const legacy = doc.version <= 8;
     if (Array.isArray(sv) && sv.length >= (legacy ? 2 : 1) && sv.length <= 64 && sv.every(good) && new Set(sv.map(p => p.id)).size === sv.length)
-      return sv.map((p, i) => ({ id: p.id, name: typeof p.name === 'string' ? p.name.slice(0, 40) : p.id, side: p.side, kind: p.kind, x: p.x, y: p.y, z: p.z, course: p.course, speed: Math.max(0, Math.min(400, p.speed)), ...(p.field && (!legacy || i > 1) ? { field: true } : {}), ...(p.sonar && (!legacy || i > 0) ? { sonar: cleanSonar(p.sonar) } : {}), ...(() => { const d = cleanPlatformDynamics(p), { warnings: dw, ...dyn } = d; dw.forEach(w => warnings.push(`Platform ${String(p.id).slice(0, 24)}: ${w}`)); return dyn; })() }));   /* class, order and waypoints (with optional hold and dip) validated by sim/dynamics.js */
+      return sv.map((p, i) => ({ id: p.id, name: typeof p.name === 'string' ? p.name.slice(0, 40) : p.id, side: p.side, kind: p.kind, x: p.x, y: p.y, z: p.z, course: p.course, speed: Math.max(0, Math.min(400, p.speed)), ...(p.field && (!legacy || i > 1) ? { field: true } : {}), ...(p.sonar && (!legacy || i > 0) ? { sonar: cleanSonar(p.sonar) } : {}), ...(p.sonar && !legacy && Array.isArray(p.sonars) && p.sonars.length > 1 && p.sonars.length <= UNIT_MAX_SONARS && p.sonars.every(q => q && typeof q === 'object' && !Array.isArray(q)) ? { sonars: p.sonars.map(cleanSonar), sonarSel: Number.isInteger(p.sonarSel) ? p.sonarSel : 0 } : {}), ...(() => { const d = cleanPlatformDynamics(p), { warnings: dw, ...dyn } = d; dw.forEach(w => warnings.push(`Platform ${String(p.id).slice(0, 24)}: ${w}`)); return dyn; })() }));   /* class, order and waypoints (with optional hold and dip) validated by sim/dynamics.js */
     warnings.push(`Ignored invalid platform list (needs ${legacy ? 'at least 2 platforms in a version ' + doc.version + ' file' : 'at least 1 unit'}, unique ids, known kind/side, finite numbers, at most 64; waypoints at most 32 each)`); return null;
   };
-  if (doc.state.platforms !== undefined) { const pl = checkPlatforms(doc.state.platforms); if (pl) state.platforms = pl; }
+  if (doc.state.platforms !== undefined) {
+    const pl = checkPlatforms(doc.state.platforms);
+    if (pl) { state.platforms = pl; for (const q of pl) syncUnitSonars(q); }
+    /* v92 (optional, additive, no version change): several sonars per unit, p.sonars (2..UNIT_MAX_SONARS) and p.sonarSel; p.sonar is the one in use */
+    if (pl && Array.isArray(doc.state.platforms)) doc.state.platforms.forEach((q, i) => { if (q && q.sonars !== undefined && pl[i] && !pl[i].sonars && !(Array.isArray(q.sonars) && q.sonars.length < 2)) warnings.push(`Ignored invalid sonar list of ${pl[i].name} (2 to ${UNIT_MAX_SONARS} sonars, the unit must have a sonar)`); });
+  }
   /* The Section-only build (build.mjs --section) leaves out the lab, Planner and Engagement modules: their sections are then carried through as plain data */
   const scRaw = v => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : null);
   if (doc.state.lab !== undefined) { if (typeof cleanLab === 'function') { const r = cleanLab(doc.state.lab); state.lab = r.lab; warnings.push(...r.warnings); } else state.lab = scRaw(doc.state.lab); }
